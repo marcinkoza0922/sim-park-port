@@ -12,7 +12,7 @@ binary is a placeholder.
 | `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`, `smk` (video frames to PNG). |
 | `crates/park-platform` | library | Platform layer on winit + wgpu: the `Game` trait and `Config`, an 8-bit indexed `Framebuffer` and per-frame `Palette` presented by a shader (R8 index texture + palette texture), integer scaling with letterboxing (`scaling`), input mapped to framebuffer pixels (`Event`, `Key`), frame pacing (`pacing`), the window lifecycle with surface recreation on suspend/resume (`window`), and a headless path (`headless`: offscreen GPU render to PNG, CPU reference in `convert`). Design: [`../design/platform.md`](../design/platform.md). |
 | `crates/park-viewer` | binary | Asset browser on `park-platform`: archives, sprite groups and frames, animation playback, palettes, a palette view; `--screenshot` renders one frame headless. |
-| `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd`, `bmp`, `smacker` targets. Nightly only: `cd fuzz && cargo +nightly fuzz run <target>`. |
+| `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd`, `bmp`, `smacker` targets. Synthetic seed corpora from `gen_seeds` (`src/seeds/`; `bmp` and `smacker` have none yet), and `fuzz_all` runs every target for a time budget. Nightly only; see `fuzz/README.md`. |
 
 ## Data flow
 
