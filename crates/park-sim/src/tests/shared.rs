@@ -180,7 +180,7 @@ fn passes_a_to_d_test_live_presence_when_a_type_is_drawn() {
 
 #[test]
 fn the_weekly_arrival_places_natural_types_on_a_random_tile() {
-    let mut sim = park();
+    let mut sim = bare_park();
     sim.state.arrivals = vec![DEER, ObjectType::VISITOR];
     let events = week(&mut sim);
     assert_eq!(sim.arrival_queue(), [ObjectType::VISITOR], "one a week");
