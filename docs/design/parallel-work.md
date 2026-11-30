@@ -351,7 +351,9 @@ question in the spec it concerns.
 is in [`sim.md`](sim.md) "Wave 3 contract". 3F merged 2026-11-30 (design note
 [`pda.md`](pda.md)). 3A and 3B merged 2026-11-30 (M4 hash `0xcc51_711e_8f2c_7e55`; plants and animals
 scenarios pinned). O4 merged 2026-11-30 ([`long-runs.md`](../research/observations/long-runs.md):
-no spec contradicted; plants.md question 3 opened). 3C, 3D and 3E running.
+no spec contradicted; plants.md question 3 opened). 3C merged 2026-11-30 (M4 hash
+`0x33a5_b274_4ecc_ae8a`: the bench's visitor now pays at the year-end, as in O3a). 3D and 3E
+running.
 
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
@@ -502,6 +504,13 @@ synthetic tables plus a `sim-harness` scenario over the player's data; updates `
 subsection per subsystem: decisions, deviations, open questions) or `game-shell.md`; spec
 contradictions go to "Questions from implementation" in the spec concerned. A rule change that
 moves the M4 hash re-records it with the reason.
+
+**Scenario checks** (decided after 3C, whose visitors changed the animals scenario's random
+draws): a scenario's pinned hash fixes its exact run; its plausibility checks must hold for
+any run the rules allow, not for one lucky draw order. Each merged subsystem shifts the shared
+generator, so a check that fails after a rebase is loosened or made statistical (several
+seeds), never re-tuned to the new trajectory. 3C loosened the animals scenario's cottontail
+boom (seen in about 1 seed in 8) to "the cottontails breed".
 
 | ID | Task | Specs | Owns | Size |
 |---|---|---|---|---|
