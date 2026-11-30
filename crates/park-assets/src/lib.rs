@@ -50,7 +50,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 /// All game data, loaded from one game directory.
 #[derive(Debug)]
 pub struct GameData {
-    dir: GameDir,
+    /// `None` for data built from in-memory archives.
+    dir: Option<GameDir>,
     /// In [`ArchiveName::ALL`] order.
     archives: [Archive; 4],
     index: FlatIndex,
@@ -71,7 +72,16 @@ impl GameData {
             Archive::open(&path).map_err(Error::format(name.path()))
         });
         let [main, sounds, pda, rizzo] = archives;
-        let archives = [main?, sounds?, pda?, rizzo?];
+        let mut data = Self::from_archives([main?, sounds?, pda?, rizzo?])?;
+        data.dir = Some(dir);
+        Ok(data)
+    }
+
+    /// Builds the data from archives already in memory, in [`ArchiveName::ALL`] order (main,
+    /// sounds, PDA, Rizzo). Tests use it with synthetic archives (`spd::Builder`); the main
+    /// archive needs a palette (type 4 ID 0) and an object table (type 3 group 1, which may
+    /// be empty).
+    pub fn from_archives(archives: [Archive; 4]) -> Result<Self> {
         let index = FlatIndex::new(&archives);
 
         let main = &archives[0];
@@ -91,7 +101,7 @@ impl GameData {
         }
         let sprites =
             index.ids(ResourceType::SPRITE).map(|id| (id, OnceLock::new())).collect();
-        Ok(Self { dir, archives, index, palette, objects, anim_defs, sprites })
+        Ok(Self { dir: None, archives, index, palette, objects, anim_defs, sprites })
     }
 
     /// Finds the game directory (`--game-dir`, `$SIMPARK_DIR`, then `./SIMPARK`) and loads it.
@@ -100,8 +110,9 @@ impl GameData {
         Self::load(dir)
     }
 
-    pub fn dir(&self) -> &GameDir {
-        &self.dir
+    /// The game directory, `None` for data built by [`Self::from_archives`].
+    pub fn dir(&self) -> Option<&GameDir> {
+        self.dir.as_ref()
     }
 
     pub fn archive(&self, name: ArchiveName) -> &Archive {
@@ -169,5 +180,35 @@ impl GameData {
     /// Raw DWD bytes of Rizzo voice clip `number` (`RIZZO.SPD`, type 10).
     pub fn rizzo_voice(&self, number: u32) -> Option<&[u8]> {
         self.resource(ResourceType::RIZZO_VOICE, number)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use park_formats::spd::Builder;
+
+    use super::*;
+
+    fn archive(build: impl FnOnce(&mut Builder)) -> Archive {
+        let mut b = Builder::new();
+        build(&mut b);
+        Archive::parse(b.build()).unwrap()
+    }
+
+    #[test]
+    fn builds_from_synthetic_archives() {
+        let main = archive(|b| {
+            let mut palette = vec![0u8; 768];
+            palette[3 * 20..3 * 20 + 3].copy_from_slice(&[1, 2, 3]); // stored blue, green, red
+            b.group(ResourceType::PALETTE, 0, vec![Some(palette)]);
+            b.group(ResourceType::OBJECT_TABLE, 1, Vec::new());
+        });
+        let empty = || archive(|_| {});
+        let data = GameData::from_archives([main, empty(), empty(), empty()]).unwrap();
+        assert_eq!(data.palette().color(20), [3, 2, 1]);
+        assert_eq!(data.palette().color(255), [255, 255, 255]);
+        assert!(data.objects().is_empty());
+        assert!(data.dir().is_none());
+        assert!(data.sprite(3001).is_none());
     }
 }
