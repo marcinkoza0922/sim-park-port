@@ -5,6 +5,7 @@ mod extract;
 mod ini;
 mod list;
 mod objects;
+mod prk;
 mod sheet;
 mod smk;
 mod source;
@@ -106,6 +107,17 @@ enum Command {
         #[arg(long)]
         csv: bool,
     },
+    /// Dump a saved park (.PRK) as text.
+    Prk {
+        /// The .PRK file
+        file: PathBuf,
+        /// Also print the terrain as a character map
+        #[arg(long)]
+        map: bool,
+        /// Print every population history ring
+        #[arg(long)]
+        histories: bool,
+    },
     /// Show the parsed SIMPARK.INI and where its paths resolve.
     Ini {
         /// INI file [default: SIMPARK.INI in the game directory]
@@ -166,6 +178,9 @@ fn run(cli: Cli, out: &mut impl io::Write) -> anyhow::Result<()> {
         Command::Objects { id, csv } => {
             let format = if csv { objects::Format::Csv } else { objects::Format::Table };
             objects::run(out, &source::open(game_dir, "main")?, id, format)
+        }
+        Command::Prk { file, map, histories } => {
+            prk::run(out, game_dir, &file, prk::Options { map, histories })
         }
         Command::Ini { file } => ini::run(out, game_dir, file.as_deref()),
     }

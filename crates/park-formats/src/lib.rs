@@ -14,6 +14,7 @@ pub mod game_dir;
 pub mod ini;
 pub mod object_table;
 pub mod palette;
+pub mod prk;
 mod reader;
 pub mod rizzo_script;
 pub mod spd;
