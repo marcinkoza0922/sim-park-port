@@ -193,7 +193,7 @@ sample,unix_ms,elapsed_s,date,money,raw_date,raw_money,shot
 glyphs); `raw_date` and `raw_money` keep the text with `?` for unknown glyphs. Samples follow a
 fixed schedule (start + *k* × interval), so a slow capture doesn't shift later ones. Rows are
 flushed as they are taken, so an interrupted run (Ctrl+C) keeps its log. Screenshots are
-dropped unless `--shots` is given, which keeps each as `<out>/NNNNNN.png` (about 0.3 MB each)
+dropped unless `--shots` is given, which keeps each as `<out>/NNNNNN.png` (up to about 0.3 MB each)
 and names it in the `shot` column. The run ends after `--count` samples or `--duration`
 seconds, or when the game exits; without either it runs until the game exits or is
 interrupted. `--out` defaults to `$SIMPARK_REF/samples/<unix ms>/`.
