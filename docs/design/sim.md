@@ -6,11 +6,12 @@ ticks. Behaviour comes from the reviewed specs in `docs/research/behaviour/`
 `plants.md` R5, `animals.md` R6, `visitors.md` R7); this note records the decisions the port
 makes on top of them.
 
-Status: wave 2 tasks 2A and 2F. Calendar and climate, money, placement and removal for every
+Status: wave 2 tasks 2A, 2F and 2H. Calendar and climate, money, placement and removal for every
 category, terrain changes, path joins, card availability and ratings, the arrival queue's
 enqueue rules, random maps, saves and the `sim-harness` binary are in. 2F brought them in
 line with R5–R7 and added the creature and facility state the renderer draws from (turning
-states, use phases). The weekly ecology (health, feeding, reproduction, growth, arrivals)
+states, use phases). 2H moved the climate update to the start of the week and made occupied
+land a terrain refusal (the M4 comparison's differences A and B). The weekly ecology (health, feeding, reproduction, growth, arrivals)
 and the per-tick movement of animals, visitors and facility animations are wave 3 (3A–3E);
 the hooks they plug into are in place.
 
@@ -206,9 +207,11 @@ checking against the original are repeated under [Open questions](#open-question
 - `Sim::new` has no park: placement and the bulldozer are refused (`NotAllowed`), cheats
   are ignored and ticks do nothing until `NewPark` (or a load of a saved park).
 - `NewMap` replaces the whole park with a fresh map and closes any open park. `NewPark` keeps
-  the current terrain (all land if no map was generated), resets everything else, and sets
-  the temperature for the start step. The vegetation stays green and the cold level 0 until
-  the first weekly update, as R1 says.
+  the current terrain (all land if no map was generated), resets everything else, and runs
+  the first week's climate update at once (temperature, vegetation and cold level for the
+  start step), since the port starts the first week when the park starts. The original
+  shows whatever the previous park left (`prk.md`) for the 0–5 s before its first week
+  starts; the port doesn't reproduce that artefact.
 - **Moisture** (settled by `plants.md` §7): new maps start moist on water and on land
   below height 110 (R2's "soil bit" is the moist bit, so `Terrain` has one flag). Making a
   tile water sets it, nothing clears it, and it is saved and loaded with the park.
@@ -398,8 +401,9 @@ Questions for research (also in the 2A hand-off):
 8. ~~**Rating, moist case.**~~ Answered (`plants.md` §7): wet → moderate, moderate → dry.
 9. ~~**New animals.**~~ Answered (`animals.md` §8): at the centre, walking in a random
    direction chosen by species.
-10. **Temperature before the first weekly update** of a new park: what does the original
-    hold (it matters only for displays)?
+10. ~~**Temperature before the first weekly update.**~~ Moot since 2H: the port runs the
+    first climate update when the park starts. (The original keeps the previous park's
+    values until then, `prk.md`.)
 
 Questions from 2F (the sync with R5–R7):
 
