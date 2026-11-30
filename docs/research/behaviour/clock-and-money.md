@@ -109,19 +109,36 @@ confirm. (confidence: high for the formula, low for the meaning)
 - **Frames.** The game redraws on a fixed 125 ms frame (8 frames/s). Once a frame's 125 ms are
   up, it runs a batch of simulation work and starts the next frame. (confidence: high)
 - **Week length.** A week's simulation work runs in a fixed order (below). The next week may not
-  *start* until **5000 ms** after the current week started. On any modern machine the work
-  finishes well within that, so **one week = 5 s, one month = 20 s, one year = 240 s**. On slow
-  hardware a week stretched to however long the work took. (confidence: high for the 5000 ms
-  floor)
-- **Work batching (original only).** The work for one week is split into small units: one unit
-  per species per pass, plus a few park-wide units. Each frame runs *r* units, where
-  *r* = ⌊(*W* + 247) / 40⌋ and *W* = Σ over species that currently have at least one
-  individual in the park of 4 (for one plant category, probably trees) or 3 (all others). A
-  frame never runs more than *W* + 208 units. *W* and *r* are recomputed every 5 s. With an
-  empty park *r* = 6. The batching makes a week take roughly 5 s even on 1996 hardware.
-  **A port should not reproduce it:** run each week's work atomically, then wait until 5 s
-  after the week started. (confidence: medium for the exact constants, high that it doesn't
-  change behaviour on fast machines)
+  *start* until **5000 ms** after the current week started. The work itself is spread over
+  frames at a limited rate (next bullet), so it takes about 4–5 s of real time on *any*
+  machine, not just slow ones. A week therefore lasts max(5 s, time to finish its work), which
+  is 5 s in practice. The first week of a month has the most work and can run to about 5.1 s in
+  a park holding nearly every species. So **one week ≈ 5 s, one month ≈ 20 s, one year ≈
+  240 s**. (confidence: high for the 5000 ms floor, medium for the work-time estimates)
+- **Work batching (original only).** The work for one week is split into small units:
+  - 1 unit for the climate update and 1 for each of the two park-wide updates;
+  - for passes A–D, 1 unit per species present in the park, plus about 1 extra unit per pass.
+    Species with no individuals are skipped at no cost, except possibly the first one drawn;
+  - for the final pass, 1 unit for **every** object-table record (207 in the retail data),
+    whether or not it is present.
+
+  That is roughly *U* = 213 + 2*P* + *P*<sub>B</sub> units per week, plus *P* + 1 in the first
+  week of each month, where *P* is the number of species present and *P*<sub>B</sub> the number
+  of those in pass B's category.
+  - **Units per frame.** Each 125 ms frame runs min(*r* · *k*, *W* + 208) units, where
+    *r* = ⌊(*W* + 247) / 40⌋ and *W* = Σ over species present of 4 (pass B's category, probably
+    trees) or 3 (all others). *k* = ⌈(ms by which the frame overran its 125 ms) / 125⌉ is the
+    catch-up factor: normally 1, larger after a slow frame or a stall.
+  - **Rate updates.** *W* and *r* are recomputed on a free-running 5-second cycle that starts
+    when the program starts. At a recompute when the clock is **not** running (paused, or no park
+    open), *r* is set to 0. See [Starting and resuming the clock](#starting-and-resuming-the-clock).
+  - **Examples.** Empty park: *r* = 6, *U* ≈ 213, work ≈ 4.5 s. Very full park (*P* ≈ 200):
+    *r* ≈ 22, *U* ≈ 680 (≈ 880 in a month's first week), work ≈ 3.9 s (≈ 5.1 s).
+  - **A port need not reproduce the batching:** run each week's work at once, increment the
+    step about 4.5 s after the week starts (or at once, if exact date-change timing doesn't
+    matter), and start the next week 5 s after the previous start.
+
+  (confidence: medium for the constants and unit counts)
 
 **Order of events in one week** (the step counter *s* is incremented at the end):
 
@@ -134,6 +151,9 @@ confirm. (confidence: high for the formula, low for the meaning)
 5. A final per-species pass over all species.
 6. *s* ← *s* + 1. If the new *s* is a multiple of 48 (the first week of January), apply the
    **year-end budget** (below) immediately.
+
+Because of the batching, step 6 (when the date display changes) comes about 4–5 s *after*
+step 2 of the same week, close to the end of the 5 s window, not at its start.
 
 The contents of the passes belong to other subsystems (growth, animals, visitors). For this
 spec, what matters is that monthly logic runs on week 0 of each month, and that the year-end
@@ -155,6 +175,18 @@ redrawn when the balance or *t* changes. (confidence: high)
   top menu)
 - The clock is stopped while a park is being created or loaded, and starts running when the
   park view opens (new game) or after a successful load. (confidence: medium-high)
+
+#### Starting and resuming the clock
+
+When the clock starts (park view opened for a new or loaded park) or is unpaused, simulation
+work resumes at the next tick of the free-running 5-second rate cycle. That is **0–5 s later**,
+depending on where the cycle happens to be. The exception is unpausing before any tick has
+passed during the pause: the rate was never zeroed, so work resumes on the next frame. The
+first week of a new or loaded park begins with that first unit of work; there is no extra 5 s
+wait, because the week timer is already in the past. (confidence: medium-high)
+
+A port can start the first week as soon as the park view opens. The 0–5 s jitter is an artefact
+and is not worth reproducing.
 - Whether opening the PDA, a modal dialog or losing window focus pauses the clock was not
   established. See the open questions.
 
@@ -252,11 +284,20 @@ hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000.
 
 | Entries | Kind | When applied | Amount |
 |---|---|---|---|
-| 24, 25 | promotion to Chipmunk level ("*" message) | when the player opens the message and then closes it, once | $1,000 |
-| 26, 27 | promotion to Duck level | same | $2,500 |
-| 28, 29 | promotion to Owl level | same | $5,000 |
-| 30, 31 | promotion to Wolf level | same | $10,000 |
-| 32, 33 | promotion to Elk level | same | $25,000 |
+| 26 or 27 | promotion from Skink to Duck Class ("*" message) | when the player opens the message and then closes it, once | $2,500 |
+| 29 | promotion from Duck to Owl Class | same | $5,000 |
+| 30 or 31 | promotion from Owl to Wolf Class | same | $10,000 |
+| 32 or 33 | promotion from Wolf to Elk Class | same | $25,000 |
+| 24, 25, 28 | never sent in normal play (see below) | same, if they were sent | $1,000, $1,000, $5,000 |
+
+**One promotion email per promotion.** Each promotion sends exactly one email. Where a pair
+is listed, the game picks one of the two at random with equal odds; each pays only when it is
+the one sent. The Skink→Duck, Owl→Wolf and Wolf→Elk promotions use these pairs. The Duck→Owl
+promotion always sends entry 29. Entries 24 and 25 ("Chipmunk level", $1,000) and 28 (the
+second Owl text) are never chosen, so their bonuses are never paid in normal play. Chipmunk
+isn't one of the game's five ranger classes (Skink, Duck, Owl, Wolf, Elk), so 24 and 25 look
+like leftovers. (confidence: high for which entries each promotion uses; medium that nothing
+else ever sends 24, 25 or 28)
 | 0 | gazebo rental, "Little boo-hoo Bobby" ("?" message) | when the player accepts (Yes) | $200; 8 visitors |
 | 1 | gazebo rental, wedding | accept | $500; 16 visitors |
 | 2 | gazebo rental, pond-scum club | accept | $300; 13 visitors |
@@ -299,7 +340,7 @@ lines)
 | Starting step | 17 (year 0, May, week 1) | hard-coded | high |
 | Minimum real time between week starts | 5000 ms | hard-coded | high |
 | Frame period | 125 ms | hard-coded | high |
-| Work units per frame | ⌊(*W* + 247)/40⌋, max *W* + 208, recomputed every 5000 ms | hard-coded | medium |
+| Work units per frame | min(⌊(*W* + 247)/40⌋ · *k*, *W* + 208), rate recomputed every 5000 ms on a free-running cycle, 0 while the clock is stopped | hard-coded | medium |
 | Starting money Easy / Medium / Hard | 15,000 / 10,000 / 5,000 | hard-coded | high |
 | Yearly Tax Revenue Easy / Medium / Hard | 5,000 / 4,000 / 3,000 | hard-coded | high |
 | Park Revenue per visitor per year | $10 | hard-coded | high |
@@ -335,7 +376,11 @@ the values, medium that "Hi" is displayed with the same −50 offset as "Lo")
   `'00`.
 - **Starting money counted as Park Revenue** on the year-0 budget panel.
 - **Partial first year.** The game starts in May, so the first year-end comes after 31 weeks
-  (about 2 min 35 s at full speed).
+  (about 2 min 35 s at full speed, plus the 0–5 s start delay).
+- **Years past 99.** The year is printed with a minimum of two digits and no maximum, so year
+  100 shows as `Jan '100` in the park view, `Jan. '100` in email dates, and "Budget For Year
+  100" on the budget panel. There is no wrap or upper limit. Whether `'100` fits in the date
+  field on screen is unverified.
 - **Email bonuses all land in Eco Awards**, including gazebo rental fees, which the player might
   expect under Park Revenue. (The original routes exactly one email ID, entry 72 "Overnight
   camping", to Park Revenue, but that email carries no money, so in practice nothing ever does.)
@@ -364,9 +409,12 @@ the values, medium that "Hi" is displayed with the same −50 offset as "Lo")
 Checks for O1/O3 in the patched original:
 
 1. **Week length:** from a new game, time 12 consecutive month changes on the date display.
-   Expect 20 s ± a frame per month (240 s per year), with or without many objects in the park.
-2. **Start date and year format:** a new game shows `May '00`. The first change to `Jun` comes
-   after 3 weeks (≈15 s). `Jan '01` appears after 31 weeks (≈155 s).
+   Expect 20 s per month (240 s per year). Months in a park holding nearly every species may
+   run a fraction of a second longer.
+2. **Start date and year format:** a new game shows `May '00`. Timing from the moment the park
+   view opens: the first step change comes after the 0–5 s start delay plus ≈4.5 s of work, so
+   at ≈4.5–9.5 s. `Jun` appears ≈10 s after that, at ≈14.5–19.5 s, and `Jan '01` at ≈155–160 s.
+   Repeat a few times: the spread of the first change should cover about 5 s.
 3. **Starting money:** new games on Easy, Medium and Hard start with 15,000, 10,000 and 5,000.
    The PDA budget shows "Budget For Year 0", Park Revenue equal to the starting money, and
    everything else 0.
@@ -380,13 +428,14 @@ Checks for O1/O3 in the patched original:
    sound and places nothing. With a People Stuff item, nothing happens and there is no sound.
 7. **Cheat:** typing WARBUCKS sets money to 100,000 exactly (try it from both below and above
    100,000).
-8. **Pause:** while paused the date never advances. After unpausing, the next week change comes
-   within ≤5 s.
+8. **Pause:** while paused the date never advances. After a pause longer than 5 s, the next
+   step change comes 0–5 s (restart delay) plus the rest of that week's work after unpausing,
+   so within about 10 s.
 9. **Season icon:** it changes in the 3rd week of March, June, September and December
    (≈10 s into those months).
 10. **Vegetation:** by the formula, a Continental Cool park (low −20 °F, high 70 °F) turns
-    autumn-coloured at *t* = 30 (3rd week of August), bare at *t* = 35 (4th week of
-    September), and green again at *t* = 17 (2nd week of May). Check these switch points in the
+    autumn-coloured at *t* = 30 (3rd week of August), enters the winter state at *t* = 35
+    (4th week of September), and turns green again at *t* = 17 (2nd week of May). Check these switch points in the
     running game.
 11. **Free-unit quirk:** accept a 40-tree gift, then flip the card pages back and forth a few
     times without placing anything. If the gift is used up or the card goes back to the full
@@ -414,7 +463,9 @@ Open questions:
 - Exact meaning of the cold level (ice, snow?). Hand it to R2.
 - What triggers promotions, gazebo requests and gift offers (email/ranger subsystem, not covered
   here).
-- Whether a saved park stores the in-week progress or only the step (2D / `.PRK` work).
+- Saved parks: the save records which pass of the week is in progress and the random generator
+  state, but not which species that pass has already visited (see answer 3 below). The byte
+  layout is 2D / `.PRK` work.
 
 ## Questions from implementation
 
@@ -423,16 +474,113 @@ From the wave 1 spec review (2026-11-29):
 1. **First week.** When a new game starts or a park is loaded, does the first week begin as soon
    as the park view opens, or 5 s later? This changes the ≈15 s and ≈155 s figures in
    "How to verify" item 2.
+
+   **Answer:** Neither exactly. The week timer is already in the past when a park opens,
+   so the first week isn't held back by 5 s. But simulation work only flows at a nonzero rate
+   after the next tick of a free-running 5-second cycle, and the rate is zeroed at every tick
+   while no park is running. So the first week's climate update happens **0–5 s** after the
+   park view opens (uniformly, depending on timing). Its step change follows about 4.5 s later
+   in a fresh park. Loading a saved park behaves the same: the clock starts after a successful
+   load, with the same 0–5 s delay. Expected figures are now ≈14.5–19.5 s to `Jun` and
+   ≈155–160 s to `Jan '01`. The body ("Starting and resuming the clock", "Real-time pacing",
+   and "How to verify" items 2 and 8) has been updated. A port may start the first week
+   immediately; the jitter is an artefact. (confidence: medium-high)
+
 2. **Work-batching cap.** "Never more than W + 208 units" can never bind, since
    ⌊(W+247)/40⌋ ≤ W+208 for all W ≥ 0. Does it mean something else (per week?), or is it
    redundant?
+
+   **Answer:** The spec left out a factor. Units per frame are *r* · *k*, where *k* is the
+   number of 125 ms periods by which the frame overran its deadline, rounded up. *k* is 1 on a
+   frame that ran on time and larger after a slow frame (a full redraw, scrolling) or a stall
+   (window drag, a blocking dialog). The cap *W* + 208 limits that catch-up burst to one
+   frame's worth. It never binds when *k* = 1, so on modern hardware it is effectively
+   redundant. The body now gives the formula min(*r* · *k*, *W* + 208). (confidence: high for
+   the formula)
+
 3. **Pause in the middle of a week.** In the original's batched scheme, does pausing partway
    through a week have any observable effect?
+
+   **Answer:** Only on timing. The week's work stops where it is and continues from the same
+   point. Nothing is redone or skipped. Observable effects:
+   - The climate update for that week has already happened, but the date doesn't change until
+     the remaining work finishes after resuming.
+   - If one of the 5-second rate ticks falls inside the pause, work resumes only at the next
+     tick (0–5 s after unpausing). Otherwise it resumes at once.
+   - The paused week lasts roughly its work time + the pause + that restart delay. The 5 s
+     floor counts wall-clock time from the week's start, pause included, so the next week
+     starts as soon as the work finishes. The calendar is not shifted beyond that.
+   - While paused, some species have had their current pass for the week and others haven't;
+     the difference shows only in figures inspected mid-pause.
+
+   A related effect comes from **saving partway through a week**. The save records which pass
+   is in progress and the random generator state, but not which species that pass has already
+   visited. After loading, the pass restarts over every species, so species already visited
+   before the save get that pass twice in that week. (confidence: medium-high for the timing,
+   medium for the save behaviour)
+
 4. **Random order of species passes.** Which random generator and seeding decide that order? It
    may belong to another subsystem's spec, but a deterministic simulation needs it.
+
+   **Answer:** The game has a single random generator shared by everything that needs
+   randomness: pass order, email choices, gazebo visitor placement, disasters, Rizzo and more.
+   - **Algorithm.** It is the classic linear congruential generator from the C standard's
+     example: state ← (state · 1,103,515,245 + 12,345) mod 2³², and each draw yields
+     ⌊state / 65,536⌋ mod 32,768 (a 15-bit value). A value in 0…*n*−1 is taken as draw
+     mod *n*. Some callers use only the lowest one or two bits of the draw for a coin flip or a
+     1-in-4 choice.
+   - **Seeding.** It is never seeded from the clock: the state is 0 when the program starts.
+     The state is saved with a park and restored on load. A new game doesn't reset it, so a
+     new park's sequence depends on everything drawn earlier in the session.
+   - **Pass order.** For each pass the game takes the list of all object-table entries in
+     ascending ID order. It repeatedly picks a position at random among the entries still
+     unvisited (draw mod number remaining), visits that species, and moves the last unvisited
+     entry into the vacated position. Species skipped for having no individuals are removed
+     the same way.
+
+   Exact reproduction would require matching every random draw in the game, in the same
+   order, including draws triggered by the player's actions. That isn't practical. The port
+   should use its own seeded generator and aim for the same distributions, not the same
+   sequences. (confidence: high for the generator and seeding, medium-high for the
+   pass-order procedure)
+
 5. **Promotion emails.** Each level lists two entries (e.g. 24 and 25). Are they variants, and
    do both pay?
+
+   **Answer:** They are alternative texts, and only one is sent per promotion, so only one
+   pays.
+   - **Pairs.** Skink→Duck sends 26 or 27, Owl→Wolf sends 30 or 31, and Wolf→Elk sends 32
+     or 33, each picked 50/50.
+   - **Duck→Owl** always sends 29.
+   - **Never sent:** 24 and 25 ("Chipmunk level", $1,000) and 28 (an Owl variant). "Chipmunk"
+     isn't one of the game's ranger classes.
+
+   The four promotions are worth $2,500, $5,000, $10,000 and $25,000. The Email money table has
+   been corrected; it previously listed every entry as paying. (confidence: high for the
+   choices, medium that no other path ever sends 24, 25 or 28)
+
 6. **Emails 48 and 53** are listed as moving no money. What are they?
+
+   **Answer:** Flavour messages that mention money:
+   - **48**, from Ranger Pat, subject "$$$$$$$?", is a complaint about the ranger's own budget
+     ("Where oh where has our funding gone?").
+   - **53**, from Ranger Sue, subject "Overcrowding", mentions "increased outhouse costs" from
+     too many visitors.
+
+   Neither has any money effect; there is no outhouse or upkeep cost in the budget. They were
+   listed only so nobody implements a charge from their text. (confidence: high)
+
 7. **Years past 99.** What does the date display show when the year reaches 100?
+
+   **Answer:** The year is formatted with at least two digits and no maximum, so year 100
+   appears as `Jan '100` in the park view and `Jan. '100` in email dates, and the budget panel
+   reads "Budget For Year 100". The step counter has no practical limit, so nothing wraps.
+   Whether the three-digit year fits the on-screen date field (clipped or overflowing) wasn't
+   checked, and would take about 6⅔ hours of play to observe. Added to "Edge cases and quirks".
+   (confidence: high for the text, unknown for its on-screen fit)
+
 8. **Wording.** "How to verify" item 10 says "bare", while the state is called "winter". Are they
    the same state?
+
+   **Answer:** Yes. "Bare" meant the **winter** vegetation state; there is no fourth state.
+   Item 10 now says "winter state". (confidence: high)
