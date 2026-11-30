@@ -33,8 +33,12 @@ impl CheatBuffer {
     }
 }
 
-/// The new-mail flag: checks the mail count every 5 s; when it grew, plays 20084 and flashes
-/// (visible and hidden alternately every 500 ms, 16 changes, then gone).
+/// The new-mail flag (`events.md` §5): every 5 s, once it isn't flashing, it compares the
+/// mailbox size with the size it saw at its previous check; when it grew, the caller plays
+/// 20084 and the flag flashes (visible and hidden alternately every 500 ms, 16 changes, then
+/// gone). The size seen is remembered at every check, and the shell keeps it across parks
+/// (`Common::mail_seen`), so a loaded park with more mail than the last mailbox flashes too.
+/// The caller runs it only while the park view is the active screen.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MailFlag {
     count: usize,
@@ -50,37 +54,41 @@ impl MailFlag {
     pub const CHANGES: u32 = 16;
     pub const SPRITE: u32 = 312;
 
-    pub fn new(now: u64, count: usize) -> Self {
-        Self { count, next_check: now + Self::CHECK_MS, ..Self::default() }
+    /// A flag that last saw `seen` messages; its first check is 5 s from `now`.
+    pub fn new(now: u64, seen: usize) -> Self {
+        Self { count: seen, next_check: now + Self::CHECK_MS, ..Self::default() }
     }
 
     /// Advances to `now` with the current mail count; true when the flag starts flashing
-    /// (the caller plays the sound).
+    /// (the caller plays the sound). No check is made while it flashes: one that fell due
+    /// meanwhile is made as soon as the flash ends.
     pub fn update(&mut self, now: u64, count: usize) -> bool {
-        let mut started = false;
-        if now >= self.next_check {
-            self.next_check = now + Self::CHECK_MS;
-            if count > self.count {
-                self.changes_left = Self::CHANGES;
-                self.visible = false;
-                self.next_change = now;
-                started = true;
-            }
-            self.count = count;
-        }
         while self.changes_left > 0 && now >= self.next_change {
             self.visible = !self.visible;
             self.changes_left -= 1;
             self.next_change += Self::CHANGE_MS;
         }
-        if self.changes_left == 0 && now >= self.next_change {
-            self.visible = false;
+        if self.changes_left > 0 || now < self.next_check {
+            return false;
         }
-        started
+        self.next_check = now + Self::CHECK_MS;
+        let grew = count > self.count;
+        self.count = count;
+        if grew {
+            self.changes_left = Self::CHANGES - 1;
+            self.visible = true;
+            self.next_change = now + Self::CHANGE_MS;
+        }
+        grew
     }
 
     pub fn visible(&self) -> bool {
         self.visible
+    }
+
+    /// The mailbox size seen at the last check.
+    pub fn seen(&self) -> usize {
+        self.count
     }
 }
 
@@ -121,5 +129,33 @@ mod tests {
         f.update(20_000, 1);
         assert!(!f.visible());
         assert!(!f.update(30_000, 1), "no new mail");
+    }
+
+    #[test]
+    fn mail_flag_checks_only_when_not_flashing() {
+        let mut f = MailFlag::new(0, 2);
+        assert!(f.update(5_000, 3));
+        // More mail during the flash: not checked until it ends at 12.5 s, then at once.
+        assert!(!f.update(10_000, 4));
+        assert!(!f.update(12_000, 4));
+        assert!(f.update(12_500, 4), "checked as soon as the flash ended");
+        assert_eq!(f.seen(), 4);
+    }
+
+    #[test]
+    fn mail_flag_ignores_a_full_mailbox_and_remembers_across_parks() {
+        // Full: an arrival drops the oldest, the size stays 19.
+        let mut f = MailFlag::new(0, 19);
+        assert!(!f.update(5_000, 19));
+        // A deletion and an arrival between checks cancel out.
+        let mut f = MailFlag::new(0, 5);
+        assert!(!f.update(5_000, 5));
+        // A new park view built from the size seen before: a loaded park with more mail
+        // flashes at its first check; one with less doesn't, and lowers the size seen.
+        let mut f = MailFlag::new(100_000, 3);
+        assert!(f.update(105_000, 6));
+        let mut f = MailFlag::new(0, 6);
+        assert!(!f.update(5_000, 1));
+        assert_eq!(f.seen(), 1);
     }
 }

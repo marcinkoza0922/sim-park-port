@@ -80,15 +80,10 @@ the commands `Identify`, `Mail { id, action }`, `SetGraphSlots`, `SetClimate`. T
 sends `SetScreen` (`Pda` when the PDA opens, `ParkView` when it closes, `Other` while the
 About box is up and back to `Pda` or `ParkView` after).
 
-Two local helpers remain, for what `park-sim` doesn't say:
-- `adapter::asks(entry)`: which entries ask Yes/No (`events.md` §4.4: 0–8, 36, 38, 39, 41,
-  42, 44, 63, 72). It belongs with 3D's mail rules (e.g. an `asks` on `Message` or a
-  function by entry).
-- `adapter::mail_date(calendar)`: the "May. '00" text (the mailbox keeps the `Calendar`).
-
-Not reachable from outside the sim: delivering a message, so `tests/pda.rs` checks the open
-message view only when the sim's own mail has delivered one (after 3D); the message view's
-layout was compared with a scratch run (below).
+Which messages ask Yes/No and their date text come from the sim (`park_sim::events::asks`,
+`events::mail_date`, 3D), replacing two local helpers. Tests deliver a message with
+`Sim::deliver_mail(entry)`: `tests/pda.rs` delivers "Overnight camping" (entry 72), opens
+it, answers Yes ($80 into Park Revenue, the buttons go) and goes Back.
 
 ## Testing
 
@@ -102,7 +97,7 @@ layout was compared with a scratch run (below).
 - `tests/pda.rs` (player's files): into a park, a few Alders and Armadillos, then every page
   from its tab or button: Identa-Species (wrong guess, Try Again, scrolling, right guess, the
   book to the Field Guide; `Identify` reaches the sim), Field Guide next/previous, checklist,
-  budget, Email (opening a message and Back, when the sim has mail),
+  budget, Email (a delivered camping permit: opening it, Yes, Back),
   Park Information, Census, Population Graphs (picker, scale), Change Park Location (region,
   confirmation, a click outside the box, OK), Name That Song (a round won), closing and
   reopening on the last page, the About box (only OK closes it, the sim runs on). Sounds are

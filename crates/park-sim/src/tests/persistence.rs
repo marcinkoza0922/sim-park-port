@@ -94,6 +94,8 @@ fn save_and_load_round_trip_the_whole_state() {
     let mut expected = sim.clone();
     expected.state.session = fresh;
     expected.view_mut().free_units.clear();
+    // The subsystems' session state is fresh too.
+    expected.subsystems = expected.registry.build();
     assert_eq!(loaded.state_hash(), expected.state_hash());
     assert_eq!(loaded.state, expected.state, "every other field, indexes included");
     assert_ne!(sim.state_hash(), expected.state_hash(), "the hash sees the session state");

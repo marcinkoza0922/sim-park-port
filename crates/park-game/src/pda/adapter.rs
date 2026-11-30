@@ -1,8 +1,7 @@
 //! The PDA's reads and writes on the sim, in one file: a snapshot of every type for the pages
 //! (`Catalogue`), the mailbox, and the commands (`Identify`, `Mail`, `SetGraphSlots`,
-//! `SetClimate`) of the wave 3 contract (`docs/design/sim.md`). Two helpers stand in for
-//! what `park-sim` doesn't say yet: [`asks`] (which entries ask Yes/No, 3D's) and
-//! [`mail_date`] (the date text of a message).
+//! `SetClimate`) of the wave 3 contract (`docs/design/sim.md`). Which messages ask Yes/No and
+//! their date text come from the sim's events rules (`park_sim::events`).
 
 use park_formats::object_table::Category;
 use park_sim::{Cause, Climate, Command, GraphYears, MailAction, MailId, ObjectType};
@@ -100,20 +99,8 @@ pub struct Message {
 impl Message {
     /// Whether the message asks Yes/No (fixed per entry, `events.md` §4.4).
     pub fn asks(&self) -> bool {
-        asks(self.entry)
+        park_sim::events::asks(self.entry)
     }
-}
-
-/// The entries that ask Yes/No (`events.md` §4.4): the gazebo rentals 0–8, gifts 36, 38, 39,
-/// 41, 44, volunteers 42, marshes 63 and camping 72. The sim will say this per message.
-pub fn asks(entry: u16) -> bool {
-    matches!(entry, 0..=8 | 36 | 38 | 39 | 41 | 42 | 44 | 63 | 72)
-}
-
-/// A message's date as the list shows it, "May. '00" (`pda.md` §7): the park view's date
-/// with a full stop after the month. (The sim's mailbox keeps the arrival `Calendar`.)
-pub fn mail_date(calendar: park_sim::Calendar) -> String {
-    crate::park::status::date_text(calendar).replacen(' ', ". ", 1)
 }
 
 /// Every object type as the pages see it now.
@@ -162,7 +149,7 @@ pub fn mailbox(c: &Common) -> Vec<Message> {
         .map(|m| Message {
             id: m.id.0,
             entry: m.entry,
-            date: mail_date(m.date),
+            date: park_sim::events::mail_date(m.date),
             read: m.read,
             answered: m.answered,
         })
@@ -197,22 +184,4 @@ pub fn set_graph_slots(c: &mut Common, slots: [Option<ObjectType>; 5]) {
 /// Change Park Location's "OK, Change".
 pub fn set_climate(c: &mut Common, climate: Climate) {
     send(c, Command::SetClimate(climate));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mail_dates() {
-        let cal = |step| park_sim::Calendar { step };
-        assert_eq!(mail_date(cal(17)), "May. '00");
-        assert_eq!(mail_date(cal(48 * 12 + 47)), "Dec. '12");
-    }
-
-    #[test]
-    fn yes_no_entries() {
-        assert!(asks(0) && asks(8) && asks(72) && asks(36));
-        assert!(!asks(9) && !asks(43) && !asks(59) && !asks(40));
-    }
 }

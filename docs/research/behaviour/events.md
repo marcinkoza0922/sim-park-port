@@ -634,3 +634,17 @@ Open questions:
    or on the next simulation step) was not traced.
 
 ## Questions from implementation
+
+1. **(3D) A stale mail rating when a source "rates nothing".** §3.1 says nothing is rated when
+   *N* = 0, and §3.4 rates the gazebo requests "none" without a Gazebo, while `rizzo.md` says
+   ratings a source doesn't set keep their old value. Read literally, a promotion rated due at
+   one evaluation and a park whose last species vanished before the next would be promoted
+   again at the next mail step (the pick only looks at the class), and a gazebo bulldozed
+   between two evaluations would still get a rental request. Does the mail rating keep its
+   old value in those cases, or is it cleared (by the rating, or by the mail step after the
+   pick)? The port sets it to 0 in both cases (no promotion without the criteria, no request
+   without a Gazebo); the Rizzo ratings are 3G's.
+2. **(3D) EMAIL with a rental that fails.** §4.5 says a rental whose individual finds no tile
+   in 500 draws aborts the rest of the Yes action. When the EMAIL cheat accepts every Yes/No
+   message, does such an abort stop the cheat (the remaining messages are not accepted) or
+   only that rental? The port goes on with the other messages.

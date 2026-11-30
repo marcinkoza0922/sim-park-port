@@ -97,7 +97,7 @@ peek-ended clicked
 rizzo-done
 mail 1 back
 climate tropical
-expect mail 0
+expect mail 1
 expect identified 0
 dump
 "#;

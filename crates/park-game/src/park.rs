@@ -115,7 +115,7 @@ impl ParkScreen {
             about: None,
             menu: MenuBar::default(),
             dialog: None,
-            mail: MailFlag::new(c.now, c.sim.mailbox().len()),
+            mail: MailFlag::new(c.now, c.mail_seen),
             calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
             facility_sound: reactions::FacilitySound::default(),
             cheats: CheatBuffer::default(),
@@ -431,6 +431,7 @@ impl ParkScreen {
         if self.mail.update(now, c.sim.mailbox().len()) {
             c.sounds.play(id::NEW_MAIL);
         }
+        c.mail_seen = self.mail.seen();
         let data = &c.data;
         if let Some(call) = self.calls.update(now, &c.sim, |n| data.sound(n).is_some()) {
             c.sounds.play(call);
