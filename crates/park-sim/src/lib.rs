@@ -43,6 +43,7 @@ mod terrain;
 mod tick;
 mod tile;
 mod view;
+pub mod visitors;
 mod weekly;
 
 #[cfg(test)]

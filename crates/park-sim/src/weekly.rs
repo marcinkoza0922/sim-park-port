@@ -62,6 +62,7 @@ impl Phase {
 /// `Box::new(plants::Plants::default()),`.
 pub fn registry() -> Vec<Box<dyn Subsystem>> {
     vec![
+        Box::new(crate::visitors::Visitors::default()),
         Box::new(crate::plants::Plants),
         Box::new(crate::animals::Animals::default()),
     ]
