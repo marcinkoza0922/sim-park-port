@@ -373,6 +373,24 @@ and O3c's reference side wait for it. O3c's port side is merged
 distributions match the specs; the reference protocol, steps 1–11, is written and ready, with
 `ref-driver save` and `menu`).
 
+R13 (answers to wave 3's questions, Rizzo's included) reviewed and committed 2026-11-30, and
+3H merged the same day: the port follows R13 (failed rentals still pay and complete, the
+census sort, Play Again, list-arrow repeat, cause totals not saved, `SAVE_VERSION` 5, the
+brood coin, the promotion's Rizzo rating, terrain-hint clearing, the snack scene), `prk.md`'s
+`NSPC` record is complete, and the combined scenario `scripts/wave3.sim` is pinned
+(`0x42bb_8bc5_3304_7ee8`; M4 `0x4376_86b4_d76f_ec6f`).
+
+**Left for wave 3** (all waiting for the GPU to work again):
+- O3c's reference side, steps 1–11 of
+  [`hazards-mail-comparison.md`](../research/observations/hazards-mail-comparison.md);
+- 3G's comparison of a peek and an appearance (positions, frame timing, the clock stall,
+  the snack-scene leftovers), first trying `ref-driver save` and `menu` on the real game.
+
+Follow-ups for later waves: dragging a PDA list's thumb (`pda.md` open question); how long
+the snack scene's leftover frame stays (3H keeps it until the view scrolls or an overlay
+opens); `cargo fmt` still isn't enforced (`park-assets`, `park-game/src/park.rs`,
+`ref-driver`, `sim-harness/src/dump.rs`).
+
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
 result boxes, a Yes/No message and the Name That Song game-over page with the reference game
