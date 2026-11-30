@@ -67,6 +67,7 @@ pub struct ParkScreen {
     pub menu: MenuBar,
     dialog: Option<Dialog<Ask>>,
     mail: MailFlag,
+    calls: reactions::AmbientCalls,
     cheats: CheatBuffer,
     next_tick: u64,
     started: u64,
@@ -101,6 +102,7 @@ impl ParkScreen {
             menu: MenuBar::default(),
             dialog: None,
             mail: MailFlag::new(c.now, reactions::mail_count(&c.sim)),
+            calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
             cheats: CheatBuffer::default(),
             next_tick: c.now + u64::from(TICK_MS),
             started: c.now,
@@ -362,6 +364,10 @@ impl ParkScreen {
         }
         if self.mail.update(now, reactions::mail_count(&c.sim)) {
             c.sounds.play(id::NEW_MAIL);
+        }
+        let data = &c.data;
+        if let Some(call) = self.calls.update(now, &c.sim, |n| data.sound(n).is_some()) {
+            c.sounds.play(call);
         }
         None
     }

@@ -27,3 +27,6 @@ anyhow.workspace = true
 clap.workspace = true
 log.workspace = true
 swash.workspace = true
+
+[dev-dependencies]
+png.workspace = true

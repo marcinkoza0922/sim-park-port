@@ -90,6 +90,56 @@ pub fn cards(sim: &Sim, category: Category) -> Vec<Card> {
         .collect()
 }
 
+/// Ambient creature calls (`interface.md`, Ambient calls): every 10 s, up to 20 random
+/// species; the first that has a call (sound 21000 + type) and at least one individual in the
+/// park sounds. The draw is the shell's own generator, not the sim's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AmbientCalls {
+    next_at: u64,
+    rng: u32,
+}
+
+impl AmbientCalls {
+    pub const PERIOD_MS: u64 = 10_000;
+    pub const TRIES: u32 = 20;
+    pub const CALL_BASE: u32 = 21_000;
+
+    pub fn new(now: u64, seed: u32) -> Self {
+        Self { next_at: now + Self::PERIOD_MS, rng: seed | 1 }
+    }
+
+    fn next(&mut self) -> u32 {
+        // xorshift32
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        self.rng
+    }
+
+    /// The call to play at `now`, if one is due and a species qualifies. `has_call` says
+    /// whether a type has a call sound.
+    pub fn update(&mut self, now: u64, sim: &Sim, has_call: impl Fn(u32) -> bool) -> Option<u32> {
+        if now < self.next_at {
+            return None;
+        }
+        self.next_at = now + Self::PERIOD_MS;
+        let types = u32::try_from(sim.tables().objects.len()).ok().filter(|&n| n > 0)?;
+        let view = sim.view();
+        for _ in 0..Self::TRIES {
+            let t = self.next() % types + 1;
+            let present = || {
+                let t = u16::try_from(t).unwrap_or(0);
+                view.creatures().any(|(_, c)| c.object_type.0 == t)
+                    || view.objects().any(|(_, o)| o.object_type.0 == t)
+            };
+            if has_call(Self::CALL_BASE + t) && present() {
+                return Some(Self::CALL_BASE + t);
+            }
+        }
+        None
+    }
+}
+
 /// The number of email messages, for the new-mail flag. The sim has no mail yet (wave 3).
 pub fn mail_count(_sim: &Sim) -> usize {
     0
