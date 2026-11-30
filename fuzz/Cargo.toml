@@ -17,6 +17,19 @@ libfuzzer-sys = "0.4.13"
 park-formats = { path = "../crates/park-formats" }
 park-smacker = { path = "../crates/park-smacker" }
 
+# Outside the root workspace, so its lint table doesn't apply; keep the tools pedantic-clean.
+# Check with: cargo +nightly clippy --manifest-path fuzz/Cargo.toml --all-targets
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"  # as in the workspace
+must_use_candidate = "allow"  # as in the workspace
+
+# Tools, not fuzz targets: `src/lib.rs` holds the seed generators used by `src/bin/gen_seeds.rs`
+# and `src/bin/fuzz_all.rs`. They are discovered automatically rather than listed as `[[bin]]`,
+# so `cargo fuzz list` (which reads the `[[bin]]` entries below) shows fuzz targets only.
+# New fuzz targets: add a `[[bin]]` entry below and a seed generator in `src/seeds/`.
+
 [[bin]]
 name = "spd"
 path = "fuzz_targets/spd.rs"
