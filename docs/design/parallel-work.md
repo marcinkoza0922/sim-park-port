@@ -347,7 +347,15 @@ question in the spec it concerns.
 
 ## Wave 3: simulation and interface (M5–M7)
 
-**Status: step 0 under way (2026-11-30).**
+**Status:** 3S (step 0) merged 2026-11-30; its as-built contract, with the deviations below,
+is in [`sim.md`](sim.md) "Wave 3 contract". 3F and O4 running; 3A and 3B launched.
+
+3S's deviations, accepted: an extra `disaster_roll` hook and the stages `Census`, `Pass` and
+`Rerated`; No Disasters and the mailbox storage in the core (3E and 3D own the rules);
+`World`, `State` and `Subsystem` public; `RenderTime` removed from `park-render`. Known
+transient: until 3G merges, a pending terrain hint forces an evaluation on every tick (nothing
+clears it without Rizzo), so with 3D merged and 3G not, three refused placements in a row
+mean a mail step per tick. 3D and 3G merge close together.
 
 **Goal (M5–M7 exit):** a park in `park-game` lives on its own: plants grow, seed, age and
 die; animals walk, forage, breed, starve and arrive; visitors walk the paths, use facilities,
