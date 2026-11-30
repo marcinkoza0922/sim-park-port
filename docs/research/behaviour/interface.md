@@ -163,18 +163,20 @@ Further fonts exist (Arial bold 14 and 22, Arial black 16, Times New Roman 12/16
 
 ### Colours
 
-Palette indices (RGB from the master palette, `SIMPARK.SPD` type 4 ID 0):
+Palette indices (RGB from the master palette, `SIMPARK.SPD` type 4 ID 0, which is stored blue,
+green, red; values corrected from an RGB reading by the coordinator on 2026-11-29, checked
+against the data):
 
 | Index | Colour | Use |
 |---|---|---|
-| 151 | #8FFFFF light cyan | launch screen text |
-| 56 | #07077B dark blue | launch text under the mouse, selected difficulty |
-| 173 | #006783 teal | "Choose a Park Location" |
-| 18 | #D3CB43 yellow | name field background |
-| 110 | #BBFFFF pale cyan | date and money text |
-| 93 | #C3E3E7 | park map panel fill |
-| 98, 101 | #435377, #131B2B | park map panel inner and outer border lines |
-| 245 | #976B1F | background of the map preview on the map choice screen |
+| 151 | #FFFF8F light yellow | launch screen text |
+| 56 | #7B0707 dark red | launch text under the mouse, selected difficulty |
+| 173 | #836700 dark gold | "Choose a Park Location" |
+| 18 | #43CBD3 turquoise | name field background |
+| 110 | #FFFFBB pale yellow | date and money text |
+| 93 | #E7E3C3 pale beige | park map panel fill |
+| 98, 101 | #775343, #2B1B13 (browns) | park map panel inner and outer border lines |
+| 245 | #1F6B97 blue | background of the map preview on the map choice screen |
 | 253 | #FF00FF | selected-card outline, park map viewport rectangle |
 | 0 | (black on screen; magenta in the file) | text shadow, tooltip text, name text |
 | 255 | (white on screen; green in the file) | tooltip background |
