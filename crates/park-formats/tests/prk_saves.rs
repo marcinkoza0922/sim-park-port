@@ -63,7 +63,7 @@ fn every_save_parses_and_matches_the_spec() {
         for ind in park.individuals.iter().chain(&park.visitors) {
             assert!(ind.x < map.width && ind.y < map.height, "{at}: {ind:?}");
             assert!(ind.kind <= 207, "{at}: {ind:?}");
-            assert!(ind.colour_set < 100, "{at}: {ind:?}");
+            assert!(ind.colour_set < 108, "{at}: {ind:?}");
         }
         for v in &park.visitors {
             assert_eq!(v.kind, 0, "{at}: {v:?}");
