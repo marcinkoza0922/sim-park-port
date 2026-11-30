@@ -365,7 +365,10 @@ implementation task is in (M4 hash `0x9b55_22b7_de02_3f0d`; the M4 money check a
 Blocked 2026-11-30: the NVIDIA Vulkan driver fails `vkCreateDevice` for every program, so
 gamescope, and with it the reference game, can't start. 3G's comparison of a peek and an
 appearance with the reference game (follow-ups in `game-shell.md`, `rizzo.md` questions 3–4)
-and O3c wait for it.
+and O3c's reference side wait for it. O3c's port side is merged
+([`hazards-mail-comparison.md`](../research/observations/hazards-mail-comparison.md): 100-seed
+distributions match the specs; the reference protocol, steps 1–11, is written and ready, with
+`ref-driver save` and `menu`).
 
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
