@@ -89,8 +89,10 @@ pub fn palette() -> [[u8; 3]; 256] {
 /// Builds the four archives and loads them.
 pub fn game_data() -> park_assets::Result<GameData> {
     let parse = |b: &Builder| {
-        Archive::parse(b.build())
-            .map_err(|source| park_assets::Error::Format { what: "synthetic archive".into(), source })
+        Archive::parse(b.build()).map_err(|source| park_assets::Error::Format {
+            what: "synthetic archive".into(),
+            source,
+        })
     };
     let main = parse(&main_archive())?;
     let empty = Builder::new();
@@ -123,12 +125,18 @@ fn main_archive() -> Builder {
 fn terrain_sprites(sprite: &mut impl FnMut(u32, Vec<Option<Canvas>>)) {
     use index as ix;
     sprite(ids::LAND, vec![Some(sprites::tile(ix::LAND, ix::LAND, 0))]);
-    sprite(ids::SNOW_BASE + 1, (0..3).map(|k| Some(sprites::tile(ix::SNOW + k, ix::LAND, 0))).collect());
+    sprite(
+        ids::SNOW_BASE + 1,
+        (0..3).map(|k| Some(sprites::tile(ix::SNOW + k, ix::LAND, 0))).collect(),
+    );
     let masks = |fill, rim| (0..16).map(|m| Some(sprites::tile(fill, rim, m))).collect();
     sprite(ids::DEEP, masks(ix::DEEP, ix::DEEP_RIM));
     sprite(ids::SHALLOW, masks(ix::SHALLOW, ix::SHALLOW_RIM));
     sprite(ids::PATH, masks(ix::PATH, ix::PATH_JOIN));
-    sprite(ids::BRIDGE, (0..3).map(|f| Some(sprites::tile(ix::BRIDGE + f, ix::BRIDGE + f, 0))).collect());
+    sprite(
+        ids::BRIDGE,
+        (0..3).map(|f| Some(sprites::tile(ix::BRIDGE + f, ix::BRIDGE + f, 0))).collect(),
+    );
     // Painting covers the whole canvas; clip the result back to the tile diamond.
     let clip = |c: Canvas| {
         let shape = sprites::tile(0, 0, 0);
@@ -136,7 +144,10 @@ fn terrain_sprites(sprite: &mut impl FnMut(u32, Vec<Option<Canvas>>)) {
         Canvas { pixels, ..c }
     };
     let marker = |i: u8| {
-        clip(sprites::tile(ix::MARKER + i, 0, 0).paint(|x, y| ((x + y) % 4 != 0).then_some(ix::LAND)))
+        clip(
+            sprites::tile(ix::MARKER + i, 0, 0)
+                .paint(|x, y| ((x + y) % 4 != 0).then_some(ix::LAND)),
+        )
     };
     sprite(ids::MARKER, (0..4).map(|i| Some(marker(i))).collect());
     let edge = |light_right: bool| {
@@ -189,7 +200,11 @@ fn object_sprites(sprite: &mut impl FnMut(u32, Vec<Option<Canvas>>)) {
         } else if category & 0x70 != 0 {
             set(&mut looks, 1, sprites::figure(30, 20, 12, [index::STILL_CREATURE; 9], 0));
         } else {
-            set(&mut looks, 1, sprites::block(footprint, index::GROUND, index::FACILITY, index::ACCENT, 30));
+            set(
+                &mut looks,
+                1,
+                sprites::block(footprint, index::GROUND, index::FACILITY, index::ACCENT, 30),
+            );
         }
     }
     let [dead, green, autumn, winter] = looks;

@@ -93,7 +93,8 @@ pub fn blit(fb: &mut Framebuffer, sprite: &Sprite, x: i32, y: i32, opts: Blit<'_
                 continue;
             }
             let Some(&index) = indices.get(src) else { continue };
-            let colour = opts.remap.and_then(|r| r.get(usize::from(index)).copied()).unwrap_or(index);
+            let colour =
+                opts.remap.and_then(|r| r.get(usize::from(index)).copied()).unwrap_or(index);
             if let Some(px) = pixels.get_mut(dst_row + usize::try_from(sx).unwrap_or(0)) {
                 *px = colour;
             }

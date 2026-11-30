@@ -16,8 +16,15 @@ use crate::{RenderTime, ids};
 pub enum Owner {
     /// Terrain, map edge and hidden-layer markers: never picked.
     Ground,
-    Object { id: ObjectId, category_byte: u8 },
-    Creature { id: ObjectId, category_byte: u8, visitor: bool },
+    Object {
+        id: ObjectId,
+        category_byte: u8,
+    },
+    Creature {
+        id: ObjectId,
+        category_byte: u8,
+        visitor: bool,
+    },
 }
 
 /// One sprite to draw.
@@ -86,7 +93,9 @@ impl Scene<'_> {
             Some(tile) => {
                 let occupant = self.view.object_at(tile);
                 let terrain = self.view.terrain(tile);
-                if let Some(sprite) = ids::terrain(terrain, self.view.cold_level, occupant.is_none()) {
+                if let Some(sprite) =
+                    ids::terrain(terrain, self.view.cold_level, occupant.is_none())
+                {
                     out.push(ground(sprite, false));
                 }
                 if let Some(id) = occupant {
@@ -261,7 +270,12 @@ pub fn band(rel: (i32, i32), side: u8) -> Option<(i32, i32)> {
 }
 
 /// The creature's sprite: its animation frame, or the still image without a definition.
-fn creature_sprite(art: &TypeArt, creature: &Creature, id: ObjectId, time: RenderTime) -> Option<u32> {
+fn creature_sprite(
+    art: &TypeArt,
+    creature: &Creature,
+    id: ObjectId,
+    time: RenderTime,
+) -> Option<u32> {
     let always = art.kind == park_formats::object_table::SpecialKind::JumpingFish;
     match &art.anim {
         Some(anim) => Anim::creature_frame(anim, creature, id, time, always),

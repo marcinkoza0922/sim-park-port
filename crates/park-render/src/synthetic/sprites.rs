@@ -1,5 +1,7 @@
 //! A sprite encoder and the shapes synthetic sprites are drawn with.
 
+use crate::{Camera, Rect};
+
 /// Encodes a sprite entry (`docs/formats/sprite.md`): opaque runs as literals, transparent
 /// runs as skips. `pixels` is row-major, `None` for transparent.
 pub fn encode(width: u16, height: u16, hotspot: (i16, i16), pixels: &[Option<u8>]) -> Vec<u8> {
@@ -30,13 +32,7 @@ fn encode_row(row: &[Option<u8>]) -> Vec<u8> {
     let mut i = 0;
     while i < row.len() {
         let opaque = row.get(i).is_some_and(Option::is_some);
-        let run = row
-            .iter()
-            .skip(i)
-            .take(256)
-            .take_while(|p| p.is_some() == opaque)
-            .count()
-            .max(1);
+        let run = row.iter().skip(i).take(256).take_while(|p| p.is_some() == opaque).count().max(1);
         let count = u8::try_from(run - 1).unwrap_or(u8::MAX);
         if opaque {
             body.extend_from_slice(&[1, count]);
@@ -60,7 +56,12 @@ pub struct Canvas {
 
 impl Canvas {
     pub fn new(width: u16, height: u16, hotspot: (i16, i16)) -> Self {
-        Self { width, height, hotspot, pixels: vec![None; usize::from(width) * usize::from(height)] }
+        Self {
+            width,
+            height,
+            hotspot,
+            pixels: vec![None; usize::from(width) * usize::from(height)],
+        }
     }
 
     /// Paints every pixel where `paint` returns a colour.
@@ -89,14 +90,26 @@ pub fn diamond_distance(x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
     (dx + dy, w * h)
 }
 
+/// The tile, relative to a footprint's bottom tile, that pixel (`x`, `y`) of a canvas with
+/// `hotspot` belongs to, using the renderer's own pixel-to-tile rule, so synthetic tiles
+/// cover the plane without gaps or overlaps.
+fn tile_of(x: i32, y: i32, hotspot: (i16, i16)) -> (i32, i32) {
+    // Origin (0, 0): tile (0, 0)'s anchor is at (0, 21).
+    let camera = Camera::new((0, 0), Rect::new(0, 0, 1, 1));
+    camera.tile_at(x + i32::from(hotspot.0), y + i32::from(hotspot.1) + 21)
+}
+
 /// A tile diamond 80 × 41 anchored at its bottom vertex, `fill` inside and `shore` along the
 /// sides set in `mask` (NE 1, SE 2, SW 4, NW 8).
 pub fn tile(fill: u8, shore: u8, mask: u8) -> Canvas {
-    Canvas::new(80, 41, (-40, -41)).paint(|x, y| {
-        let (d, full) = diamond_distance(x, y + 1, 80, 42);
-        if d > full {
+    let hotspot = (-40, -41);
+    Canvas::new(80, 41, hotspot).paint(move |x, y| {
+        // The pixel-to-tile rule gives each diamond's top vertex to a box that ends a row
+        // below it; the box to the right holds it at its left vertex.
+        if tile_of(x, y, hotspot) != (0, 0) && (x, y) != (0, 20) {
             return None;
         }
+        let (d, full) = diamond_distance(x, y + 1, 80, 42);
         let (right, top) = (x >= 40, y < 20);
         let side = match (right, top) {
             (true, true) => 1,
@@ -116,14 +129,14 @@ pub fn block(n: u8, ground: u8, body: u8, accent: u8, tall: u16) -> Canvas {
     let (w, gh) = (80 * n16, 42 * n16 - 1);
     let h = gh + tall;
     let hot = (-i16::try_from(w / 2).unwrap_or(0), -i16::try_from(h).unwrap_or(0));
-    let (wi, ti, gi) = (i32::from(w), i32::from(tall), i32::from(gh));
+    let (wi, ti, gi, ni) = (i32::from(w), i32::from(tall), i32::from(gh), i32::from(n16));
     let quarter = wi / 4;
     Canvas::new(w, h, hot).paint(move |x, y| {
         if x >= quarter && x < wi - quarter && y < ti + gi / 2 {
             return Some(if x < quarter + 3 { accent } else { body });
         }
-        let (d, full) = diamond_distance(x, y - ti + 1, wi, gi + 1);
-        (y >= ti && d <= full).then_some(ground)
+        let (tx, ty) = tile_of(x, y, hot);
+        (tx > -ni && tx <= 0 && ty > -ni && ty <= 0).then_some(ground)
     })
 }
 

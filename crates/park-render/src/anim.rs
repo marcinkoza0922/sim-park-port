@@ -29,7 +29,9 @@ pub struct Anim {
 impl Anim {
     pub fn new(def: &AnimDef) -> Self {
         let ids = |frames: Option<&Frames>| -> Vec<u32> {
-            frames.map_or_else(Vec::new, |f| f.iter().map(|n| def.base_id.saturating_add(n)).collect())
+            frames.map_or_else(Vec::new, |f| {
+                f.iter().map(|n| def.base_id.saturating_add(n)).collect()
+            })
         };
         Self {
             building: def.kind == Kind::Building,

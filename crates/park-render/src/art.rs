@@ -27,7 +27,8 @@ impl TypeArt {
         let green = ids::STILL_BASE + n32;
         let autumn = has(ids::AUTUMN_BASE + n32).unwrap_or(green);
         let winter = has(ids::WINTER_BASE + n32).unwrap_or(autumn);
-        let dead = has(ids::DEAD_BASE + n32).or_else(|| has(ids::WINTER_BASE + n32)).unwrap_or(green);
+        let dead =
+            has(ids::DEAD_BASE + n32).or_else(|| has(ids::WINTER_BASE + n32)).unwrap_or(green);
         let record = data.objects().get(n);
         Self {
             category_byte: record.map_or(0, |r| r.common.category_byte),

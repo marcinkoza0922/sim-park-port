@@ -29,7 +29,9 @@ pub fn compute_edges(view: &mut ParkView) {
         let neighbours = [i.checked_sub(128), Some(i + 1), Some(i + 128), i.checked_sub(1)];
         let mut edges = 0;
         for (bit, n) in [1u8, 2, 4, 8].into_iter().zip(neighbours) {
-            let Some(n) = n.filter(|&n| n < TILE_COUNT).and_then(Tile::from_index) else { continue };
+            let Some(n) = n.filter(|&n| n < TILE_COUNT).and_then(Tile::from_index) else {
+                continue;
+            };
             let other = view.level(n);
             let set = match level {
                 Level::Deep => other != Level::Deep,
@@ -49,11 +51,8 @@ pub fn compute_edges(view: &mut ParkView) {
 /// the footprint anchor.
 pub fn entrance(data: &GameData, object: &PlacedObject) -> Option<Tile> {
     let n = object.object_type.0;
-    let offset = data
-        .anim_def_for(n)
-        .and_then(|d| d.entry_tile)
-        .map(|e| (e.x, e.y))
-        .or_else(|| {
+    let offset =
+        data.anim_def_for(n).and_then(|d| d.entry_tile).map(|e| (e.x, e.y)).or_else(|| {
             let s = data.objects().get(n)?.body.structure()?.entrance()?;
             Some((i32::from(s.0), i32::from(s.1)))
         })?;
@@ -87,7 +86,11 @@ fn at(u: i32, v: i32) -> Option<Tile> {
 
 /// Places type `n` with its footprint from the object table; returns its handle if it fits.
 fn place(view: &mut ParkView, data: &GameData, n: u16, u: i32, v: i32) -> Option<ObjectId> {
-    let footprint = data.objects().get(n).and_then(|r| r.body.structure()).map_or(1, park_formats::object_table::Structure::side);
+    let footprint = data
+        .objects()
+        .get(n)
+        .and_then(|r| r.body.structure())
+        .map_or(1, park_formats::object_table::Structure::side);
     let object = PlacedObject {
         object_type: ObjectType(n),
         anchor: at(u, v)?,
@@ -209,7 +212,8 @@ mod tests {
     #[test]
     fn edges_follow_the_rule_and_wrap_rows() {
         let mut view = ParkView::new();
-        let deep = |x, y| (Tile::new(x, y).unwrap(), Terrain { level: Level::Deep, ..Terrain::default() });
+        let deep =
+            |x, y| (Tile::new(x, y).unwrap(), Terrain { level: Level::Deep, ..Terrain::default() });
         for (t, terrain) in [deep(0, 5), deep(10, 10), deep(11, 10)] {
             view.set_terrain(t, terrain);
         }

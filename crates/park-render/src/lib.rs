@@ -21,6 +21,8 @@ mod outline;
 mod overview;
 mod scene;
 pub mod synthetic;
+#[cfg(test)]
+mod tests;
 
 use std::sync::Arc;
 
@@ -38,7 +40,6 @@ pub use overview::colour as overview_colour;
 use crate::art::ArtTable;
 use crate::colours::ColourTable;
 use crate::scene::{Op, Owner, Scene};
-
 
 /// Milliseconds of wall-clock time, driving idle and looping animation (the renderer owns
 /// those frames; the sim has no decoration counters). Paused parks keep animating if the
@@ -89,7 +90,13 @@ pub struct ParkRenderer {
 impl ParkRenderer {
     pub fn new(data: Arc<GameData>) -> Self {
         let art = ArtTable::new(&data);
-        Self { data, art, colours: ColourTable::default(), last_time: RenderTime(0), ops: Vec::new() }
+        Self {
+            data,
+            art,
+            colours: ColourTable::default(),
+            last_time: RenderTime(0),
+            ops: Vec::new(),
+        }
     }
 
     pub fn data(&self) -> &GameData {
@@ -97,7 +104,13 @@ impl ParkRenderer {
     }
 
     /// Repaints the camera's viewport: terrain, objects, creatures, in painter order.
-    pub fn draw(&mut self, fb: &mut Framebuffer, view: &ParkView, camera: &Camera, time: RenderTime) {
+    pub fn draw(
+        &mut self,
+        fb: &mut Framebuffer,
+        view: &ParkView,
+        camera: &Camera,
+        time: RenderTime,
+    ) {
         self.draw_region(fb, view, camera, time, camera.viewport);
     }
 

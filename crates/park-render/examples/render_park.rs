@@ -17,7 +17,10 @@ use std::time::Instant;
 
 use park_assets::GameData;
 use park_platform::{Framebuffer, Palette, Size, convert, headless};
-use park_render::{Camera, OVERVIEW_BG_MAP_WINDOW, OVERVIEW_SIZE, Outline, ParkRenderer, Rect, RenderTime, demo, synthetic};
+use park_render::{
+    Camera, OVERVIEW_BG_MAP_WINDOW, OVERVIEW_SIZE, Outline, ParkRenderer, Rect, RenderTime, demo,
+    synthetic,
+};
 use park_sim::{Layers, Vegetation};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -28,7 +31,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .find(|a| !a.starts_with("--"))
         .map_or_else(|| PathBuf::from("target/scratch/render_park"), PathBuf::from);
     std::fs::create_dir_all(&out)?;
-    let data = Arc::new(if synthetic_data { synthetic::game_data()? } else { GameData::locate(None)? });
+    let data =
+        Arc::new(if synthetic_data { synthetic::game_data()? } else { GameData::locate(None)? });
     let palette = Palette::new(*data.palette().colors());
     let mut renderer = ParkRenderer::new(Arc::clone(&data));
     let base = demo::showcase(&data);
