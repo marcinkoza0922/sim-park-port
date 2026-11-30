@@ -17,8 +17,8 @@ otherwise.
 | encyclopedia pages in `.SPD` (type 6) | five `*`-terminated sections | [text-resources.md](text-resources.md#encyclopedia-pages-type-6) | `park_formats::encyclopedia` |
 | email in `.SPD` (type 7) | marker, sender, subject, one-line body | [text-resources.md](text-resources.md#email-type-7) | `park_formats::email` |
 | Rizzo scripts in `.SPD` (types 8, 9) | comma-separated token streams | [text-resources.md](text-resources.md#rizzo-scripts-types-8-and-9) | `park_formats::rizzo_script` |
-| object table in `.SPD` (type 3) | one record per plantable/placeable object | todo | — |
+| object table in `.SPD` (type 3) | one record per object type (207): name, price, life history, footprint | [object-table.md](object-table.md) | `park_formats::object_table` |
 | `DATA/*.SMK` | Smacker 2 video (public format; 19 files, no audio) | [smk.md](smk.md) | `park_smacker` (port of FFmpeg's) |
 | `DATA/SIMPARK.SMK` | the ranger certificate: a plain 8-bit Windows BMP despite its name | [bmp.md](bmp.md) | `park_formats::bmp` |
-| `SIMPARK.INI` | Windows INI: data paths, options | todo | — |
+| `SIMPARK.INI` | Windows INI: video directory, archive paths, tutorial | [ini.md](ini.md) | `park_formats::ini` |
 | `*.PRK` | saved parks | todo | — |
