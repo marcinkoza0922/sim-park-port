@@ -2,7 +2,7 @@
 //! lookups on the sim's tables.
 
 use park_formats::object_table::{Category, SpecialKind};
-use park_sim::{Card, Event, ObjectType, Refusal, Removal, Sim};
+use park_sim::{Card, DisasterKind, Event, ObjectType, Refusal, Removal, Sim};
 
 use crate::sound::id;
 
@@ -35,7 +35,34 @@ pub fn command_sounds(events: &[Event], sim: &Sim) -> Vec<u32> {
             }
             Event::Cheat(word) if word == "CATSNDOGS" => add(id::KUDZU),
             Event::Cheat(word) if word == "MERRYMERRY" => add(id::EMPTY),
+            Event::DisasterStarted(kind) => add(disaster_sound(*kind)),
             _ => {}
+        }
+    }
+    out
+}
+
+/// The sound a disaster plays when it starts (`hazards.md`: fire 4000, dump 4001, aliens
+/// 4002, kudzu 4003).
+pub fn disaster_sound(kind: DisasterKind) -> u32 {
+    match kind {
+        DisasterKind::Fire => id::FIRE,
+        DisasterKind::GarbageDump => id::GARBAGE_DUMP,
+        DisasterKind::Aliens => id::ALIENS,
+        DisasterKind::Kudzu => id::KUDZU,
+    }
+}
+
+/// The sounds a tick's events call for (3E: the random disasters' start sounds), each at most
+/// once, in event order.
+pub fn tick_sounds(events: &[Event]) -> Vec<u32> {
+    let mut out = Vec::new();
+    for e in events {
+        if let Event::DisasterStarted(kind) = e {
+            let n = disaster_sound(*kind);
+            if !out.contains(&n) {
+                out.push(n);
+            }
         }
     }
     out
@@ -198,5 +225,18 @@ mod tests {
         let sim = sim_with((45, 45), Some(UsePhase::Arriving));
         assert_eq!(slot.due(&sim, &camera), Some(20_085), "the later sound replaced the first");
         assert_eq!(slot.due(&sim, &camera), None, "played once");
+    }
+
+    #[test]
+    fn disasters_play_their_start_sounds() {
+        let events = [
+            Event::DisasterStarted(DisasterKind::GarbageDump),
+            Event::DisasterStarted(DisasterKind::Aliens),
+            Event::DisasterStarted(DisasterKind::GarbageDump),
+        ];
+        assert_eq!(tick_sounds(&events), [4001, 4002]);
+        assert_eq!(tick_sounds(&[Event::DisasterStarted(DisasterKind::Fire)]), [4000]);
+        let sim = sim_with((45, 45), None);
+        assert_eq!(command_sounds(&[Event::DisasterStarted(DisasterKind::Kudzu)], &sim), [4003]);
     }
 }

@@ -7,6 +7,37 @@ use park_formats::anim_def::AnimDef;
 use park_formats::object_table::{Category, ObjectRecord, ObjectTable, SpecialKind, resource};
 
 use crate::object::ObjectType;
+use crate::tile::Tile;
+
+/// The first alien picture's sprite (`hazards.md` §5: `COMPUTER.SPD` sprite group 14000).
+pub const ALIEN_PICTURE_BASE: u32 = 14_000;
+/// The number of alien pictures (entries 0–25).
+pub const ALIEN_PICTURES: u32 = 26;
+
+/// One alien picture (`hazards.md` §5): the map tiles its opaque pixels cover, pixel
+/// (*c*, *r*) on tile (*c*, *r*), in row order and left to right.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AlienPicture {
+    pub tiles: Vec<Tile>,
+}
+
+impl AlienPicture {
+    /// The picture of a sprite's opacity mask (`width` pixels per row, row-major); pixels
+    /// off the map are dropped.
+    pub fn from_mask(width: usize, opaque: &[bool]) -> Self {
+        let tiles = opaque
+            .iter()
+            .enumerate()
+            .filter(|&(_, &o)| o)
+            .filter_map(|(i, _)| {
+                let x = i32::try_from(i % width.max(1)).ok()?;
+                let y = i32::try_from(i / width.max(1)).ok()?;
+                Tile::new(x, y)
+            })
+            .collect();
+        Self { tiles }
+    }
+}
 
 /// Which optional images a type has. The game checks these once at load; they decide whether
 /// a type is buyable (card), seasonal, and whether a dead plant stays on the map.
@@ -31,6 +62,9 @@ pub struct Tables {
     pub art: BTreeMap<ObjectType, Art>,
     /// By object type (0 = visitor).
     pub anims: BTreeMap<ObjectType, AnimDef>,
+    /// The alien pictures by entry (0–25; a missing sprite is an empty picture). Empty in
+    /// tables built by hand unless a test sets them.
+    pub alien_pictures: Vec<AlienPicture>,
     links: Links,
 }
 
@@ -90,7 +124,7 @@ impl Tables {
         anims: BTreeMap<ObjectType, AnimDef>,
     ) -> Self {
         let links = Links::new(&objects, &art);
-        Self { objects, art, anims, links }
+        Self { objects, art, anims, alien_pictures: Vec::new(), links }
     }
 
     pub fn from_game_data(data: &GameData) -> Self {
@@ -115,7 +149,15 @@ impl Tables {
                 anims.insert(ObjectType(n), def.clone());
             }
         }
-        Self::new(objects, art, anims)
+        let mut tables = Self::new(objects, art, anims);
+        tables.alien_pictures = (0..ALIEN_PICTURES)
+            .map(|p| {
+                data.sprite(ALIEN_PICTURE_BASE + p).map_or_else(AlienPicture::default, |s| {
+                    AlienPicture::from_mask(usize::from(s.width), s.opacity())
+                })
+            })
+            .collect();
+        tables
     }
 
     /// Every type in the table, in table order.

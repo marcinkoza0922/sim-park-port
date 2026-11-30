@@ -1,0 +1,125 @@
+# Hazards (wave 3, task 3E; docs/design/sim.md "Hazards (3E)"): a fire spreading through a
+# grove and burning out, a path firebreak and a hydrant, a Garbage Dump with its rats, kudzu
+# started in a meadow and spreading, and an alien picture. Map seed 1996 (as M4), an Easy
+# Continental Warm park; (30–55, 40–60) is dry land.
+seed 1996
+newmap
+newpark "Hazard Park" easy continental-warm
+cheat WARBUCKS
+
+# A grove: elms on x 30–37, y 40–44, and a strip of daisies along it on y 45–46.
+place "American Elm" 30 40
+place "American Elm" 31 40
+place "American Elm" 32 40
+place "American Elm" 33 40
+place "American Elm" 34 40
+place "American Elm" 35 40
+place "American Elm" 36 40
+place "American Elm" 37 40
+place "American Elm" 30 41
+place "American Elm" 31 41
+place "American Elm" 32 41
+place "American Elm" 33 41
+place "American Elm" 34 41
+place "American Elm" 35 41
+place "American Elm" 36 41
+place "American Elm" 37 41
+place "American Elm" 30 42
+place "American Elm" 31 42
+place "American Elm" 32 42
+place "American Elm" 33 42
+place "American Elm" 34 42
+place "American Elm" 35 42
+place "American Elm" 36 42
+place "American Elm" 37 42
+place "American Elm" 30 43
+place "American Elm" 31 43
+place "American Elm" 32 43
+place "American Elm" 33 43
+place "American Elm" 34 43
+place "American Elm" 35 43
+place "American Elm" 36 43
+place "American Elm" 37 43
+place "American Elm" 30 44
+place "American Elm" 31 44
+place "American Elm" 32 44
+place "American Elm" 33 44
+place "American Elm" 34 44
+place "American Elm" 35 44
+place "American Elm" 36 44
+place "American Elm" 37 44
+place "Daisy" 30 45
+place "Daisy" 31 45
+place "Daisy" 32 45
+place "Daisy" 33 45
+place "Daisy" 34 45
+place "Daisy" 35 45
+place "Daisy" 36 45
+place "Daisy" 37 45
+place "Daisy" 30 46
+place "Daisy" 31 46
+place "Daisy" 32 46
+place "Daisy" 33 46
+place "Daisy" 34 46
+place "Daisy" 35 46
+place "Daisy" 36 46
+place "Daisy" 37 46
+# A swingset touching the daisies: a fire takes its whole footprint.
+place "Swingset" 33 48
+
+# A path as a firebreak east of the grove, and shrubs further east round a Fire Hydrant (it
+# protects the grove's east side partly: 44 % at x 37).
+place "Dirt Path" 38 39
+place "Dirt Path" 38 40
+place "Dirt Path" 38 41
+place "Dirt Path" 38 42
+place "Dirt Path" 38 43
+place "Dirt Path" 38 44
+place "Dirt Path" 38 45
+place "Dirt Path" 38 46
+place "Dirt Path" 38 47
+place "Fire Hydrant" 55 42
+place "Blueberry" 53 41
+place "Blueberry" 54 44
+place "Blueberry" 56 43
+place "Blueberry" 57 45
+
+# Random disasters off: the menu's disasters work anyway.
+no-disasters on
+week 1
+
+# -- fire --
+disaster fire
+week 60
+# -- dump --
+disaster dump
+week 1
+# -- kudzu --
+# A meadow for the kudzu, south of the grove (the only flowers left by now).
+place "Bluebell" 30 54
+place "Bluebell" 31 54
+place "Bluebell" 32 54
+place "Bluebell" 33 54
+place "Bluebell" 34 54
+place "Bluebell" 30 55
+place "Bluebell" 31 55
+place "Bluebell" 32 55
+place "Bluebell" 33 55
+place "Bluebell" 34 55
+place "Bluebell" 30 56
+place "Bluebell" 31 56
+place "Bluebell" 32 56
+place "Bluebell" 33 56
+place "Bluebell" 34 56
+place "Bluebell" 30 57
+place "Bluebell" 31 57
+place "Bluebell" 32 57
+place "Bluebell" 33 57
+place "Bluebell" 34 57
+
+disaster kudzu
+week 40
+# -- aliens --
+disaster aliens
+week 1
+dump

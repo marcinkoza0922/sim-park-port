@@ -17,7 +17,7 @@ const SCRIPT: &str = include_str!("../scripts/plants.sim");
 
 /// The state hash at the end of the plants scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const PLANTS_HASH: u64 = 0x0935_0f6b_4394_fa2a;
+const PLANTS_HASH: u64 = 0x210b_2e70_0274_1c1a;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
@@ -114,6 +114,8 @@ fn stage_weeks(tables: &Tables, card: ObjectType, seed: u32) -> Vec<(ObjectType,
         difficulty: Difficulty::Easy,
         climate: Climate::ContinentalWarm,
     });
+    // A random disaster (a fire, a dump or an alien picture, 3E) could take the tree.
+    sim.apply(Command::SetNoDisasters(true));
     sim.apply(Command::Place { object_type: card, tile: tile(64, 64) });
     let id = ObjectId(1);
     let mut stages = vec![];

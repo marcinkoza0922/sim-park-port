@@ -409,6 +409,10 @@ impl ParkScreen {
                 self.sync.resume(c);
                 let events = c.tick();
                 self.facility_sound.note(&events);
+                // 3E: the random disasters' start sounds.
+                for n in reactions::tick_sounds(&events) {
+                    c.sounds.play(n);
+                }
                 if !events.is_empty()
                     && let Overlay::Map(m) = &mut self.overlay
                 {
@@ -417,6 +421,8 @@ impl ParkScreen {
             }
         }
         self.sync.view(c, self.origin, self.layout.view);
+        // 3E: the fire loop while any fire burns (`hazards.md` §2).
+        c.sounds.set_fire(c.sim.any_fire());
         if let Some(p) = &mut self.pda {
             p.update(c);
         }

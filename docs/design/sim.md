@@ -489,7 +489,10 @@ mature tree, alive or dead, for the isolated trees, an Ice Plant gone or standin
 counts elm saplings live or dead. 3C re-recorded it as `0xdd63_90a3_5676_4bf6`: the
 scenario has no structures, so no visitor ever arrives and the play is unchanged; only the
 new `visitors` save section is in the hash. 3D re-recorded it as `0x0935_0f6b_4394_fa2a`:
-the events subsystem draws at its evaluations and mail arrives; the checks hold unchanged.)
+the events subsystem draws at its evaluations and mail arrives; the checks hold unchanged.
+3E re-recorded it as `0x210b_2e70_0274_1c1a`: the disaster roll draws every week (no
+disaster starts); the checks hold unchanged. The growth timing test turns No Disasters on,
+since a random fire, dump or alien picture can take its lone tree in 400 weeks.)
 
 ### Animals (3B)
 
@@ -594,7 +597,9 @@ without visitors, so it was a lucky trajectory: `tests/animals.rs` now asks only
 cottontails breed (more than the 3 placed). A plausibility check that doesn't depend on one
 trajectory would be better; see the 3C hand-off. 3D re-recorded it as
 `0x7212_ecd3_a953_3f69`: with the events subsystem's draws the cottontails die out before
-breeding, so the test now asks that some species bred; see "Events and mail (3D)".)
+breeding, so the test now asks that some species bred; see "Events and mail (3D)". 3E
+re-recorded it as `0xd7b6_493c_2b34_6a22`: the disaster roll's weekly draws, no disaster
+starts; the checks hold unchanged.)
 
 ### Visitors (3C)
 
@@ -700,7 +705,8 @@ count); litter's ground rules, replacing a flower without a death, the draw rule
 arithmetic, the 2 % rate, a can keeping the area clean, litter on water, Garbage's regain;
 remarks, ages and their save section, *V*. `sim-harness` runs `scripts/visitors.sim`
 (`tests/visitors.rs`, hash `0xecb8_63a9_951a_bddc`; 3D re-recorded it as
-`0xd103_1701_d18a_2e0f` for the events subsystem's draws and mail): an all-land park with a cross of
+`0xd103_1701_d18a_2e0f` for the events subsystem's draws and mail, 3E as
+`0xf713_979a_e0cc_d55c` for the disaster roll's weekly draws): an all-land park with a cross of
 paths, every shipped facility with its entrance on a path (MERRYMERRY for the
 Merry-Go-Round), a bridge over a dug pond, a trash can, a gazebo and a bench a week for half
 a year, to step 150. About 100 visits (11 of them to the Merry-Go-Round), 24–25 visitors
@@ -784,7 +790,8 @@ and one that finds no tile, EMAIL twice, `deliver_mail`, mail only at evaluation
 a third of them in an empty park, a promotion through the registry (with its unlock, its
 payment and the class saved), the hint transient, the session state, and a mid-run open.
 `park-game`'s `tests/pda.rs` delivers "Overnight camping" and answers Yes through the Email
-page. `sim-harness` runs `scripts/mail.sim` (`tests/mail.rs`, hash `0xf7c8_fb4a_6152_dd90`): four years on the
+page. `sim-harness` runs `scripts/mail.sim` (`tests/mail.rs`, hash `0xf7c8_fb4a_6152_dd90`;
+3E re-recorded it as `0xfc1a_7f1b_506a_f751`, see "Hazards (3E)"): four years on the
 M4 map with three good species per category and a Gazebo, then two to four more per
 category and ten identifications. The first evaluation promotes the park to Duck (26 or
 27, read for $2,500) and brings a camping permit and a rental request (both answered Yes:
@@ -805,6 +812,124 @@ six runs: the cottontail boom in three, the deer dying out in one), so `tests/an
 asks that some species bred (a weekly count rising by two or more, which arrivals can't do); and the
 visitors unit test of a swingset in the full tick asks for at least three visits in 4000
 ticks instead of more than five.
+
+### Hazards (3E)
+
+`park-sim/src/hazards.rs` and `hazards/` (`hazards.md` R9; kudzu's spread is 3A's,
+`plants.md` §8; fleeing fires is 3B's): the `Hazards` subsystem, between animals and events
+in the registry. Its only state is the four disaster pressures, session state (`f64`, saved
+as bits by `save_session`): zeroed by `new_park`, fresh after `Sim::load`, kept by
+`Sim::open` and `NewMap`, hashed. No Disasters is the core's (`SetNoDisasters`, park state).
+
+| Hook | Rule | Module |
+|---|---|---|
+| `disaster_roll` | §1: pressures grow (constant, then each product, one rounding each; *V* = `visitors::count`, live Campfires, Garbage and Pelicans), clamp (fire, kudzu's jump, aliens, dump), `rand(4)`, the case's test; case 2 also makes the alien test; a pressure resets when its test passes | `roll.rs` |
+| `command(StartDisaster)` | §1: any disaster at once, paused, with No Disasters, on top of others; the aliens refuse while an Alien Tile exists (after the picture draw) | `hazards.rs` |
+| `tick_species(190–192)` | §2: each fire in handle order, noting the next before it acts; `rand(10)`, `rand(18)` burn-out to Charred Ground, else a neighbour; the loop frame in `InUse { Using, frame }`, `rand(LLinger)` at each wrap | `fire.rs` |
+| `species(A, 189)` | §3: the Dump regains its vigor in health up to its max | `dump.rs` |
+| `cheat` | §6: HIALIENS, CATSNDOGS, SDI, PAVEME (each emits `Event::Cheat`) | `cheats.rs` |
+
+Starts (each emits `Event::DisasterStarted` and sets the session's disaster note, which 3D's
+general mail takes, only when the disaster actually happens):
+- **Fire** (`fire.rs`): up to 300 tries of the species scan (one discarded draw, positions
+  drawn without repetition, the next drawn before the taken type is examined) over tree,
+  shrub, grass/flower and people-stuff types with a live individual (not Dirt Path, awards,
+  fires, Charred Ground, Trash Can, Fire Hydrant; Packed Earth may be chosen and fails), a
+  random live individual, its anchor tile lit. Lighting: land, a fixed object, the hydrant
+  draw `rand(1000)` ≥ *P* (made for every such tile, firebreaks included), then a type that
+  burns. A structure burns whole, its footprint taken column by column (smallest *y* first in
+  each), creatures removed (`Removal::Fire`), one fire per tile, 191 for shrubs, 192 for
+  trees, 190 otherwise.
+- **Kudzu** (`kudzu.rs`): the same scan over shrubs and grasses/flowers (not Kudzu, Charred
+  Ground); a random live individual converted if on land (`Removal::Sim`, then the kudzu with
+  the attraction rules, as 3A's spread does). Started even if it stood on water; nothing with
+  no qualifying species (`hazards.md` question 1).
+- **Garbage Dump** (`dump.rs`): 100 tries of a corner `rand(128 − (f − 1))` per axis, *f* the
+  record's footprint (5); every tile land and not occupied; the square's objects and
+  creatures removed (`Removal::Disaster`), the dump placed, 20 + `rand(20)` Rats at
+  (*x*₀ + 6 − `rand(12)`, *y*₀ + 10 − `rand(12)`) clamped, redrawn until land and not
+  occupied, each a new individual (direction draw, attraction). After 501 refused positions
+  the remaining rats are dropped quietly (`hazards.md` question 2).
+- **Aliens** (`aliens.rs`): picture `rand(10)` (HIALIENS: 10 + `rand(16)`), from
+  `Tables::alien_pictures` (core, below); each opaque pixel's tile in row order loses its
+  fixed object (whole structures, fires, the dump) and gets an Alien Tile; creatures are
+  removed on land only. A missing or empty picture starts nothing.
+
+Decisions:
+- **Removal causes**: what fire takes is `Fire`; a fire burning out, kudzu's victim, SDI and
+  PAVEME are `Sim`; the dump's square and alien tiles' victims are `Disaster`.
+- **Attraction** (`OnAdded`): rats, CATSNDOGS's species and kudzu apply it (new
+  individuals); fires, Charred Ground, the dump, Alien Tiles and PAVEME's Packed Earth don't
+  (their records attract nothing and draw no visitor, so it changes nothing).
+- **Fire animation**: definitions are read at load, so the spec's open case (a draw every
+  tick before the definition is read) doesn't arise. A fire starts at loop entry 0 and
+  advances after its spread step, also on the tick it was created if it is visited then.
+- **The Water tool** needs nothing here: fire and the dump are land-only in the data, so the
+  core's level change removes them (no Charred Ground); Alien Tiles accept every level and
+  stay. The bulldozer's refusal of fire and the dump is the core's.
+- **Fire ambience and Rizzo**: the shell's (below) and the core's (Rizzo's try is forced idle
+  while a fire burns).
+
+Core changes (flagged, own commit): `Tables::alien_pictures` (`AlienPicture`, the tiles of
+sprites 14000–14025 read by `from_game_data`; empty in hand-built tables), `mod hazards` and
+the registry line; `tests/cards.rs`'s "not yet a cheat" check uses a non-word now that PAVEME
+is one.
+
+Shell (`park-game`, flagged edits): the Disasters menu (`park/menu.rs`): the four items send
+`StartDisaster`, checked while their disaster is in progress, and No Disasters toggles
+`SetNoDisasters`, checked while set; `park/reactions.rs` maps `DisasterStarted` to 4000–4003
+for commands and (new `tick_sounds`) for ticks, which `park.rs` plays; `sound.rs` loops 2005
+while any fire burns and background sounds are on (`Sounds::set_fire`, called every frame
+by the park view; it follows Sound Off, Background Sounds Off and the park view leaving).
+
+Tests: `hazards/tests/` on a synthetic table with every type the rules name (retail
+numbers) and 26 tiny alien pictures: pressure arithmetic bit for bit, the clamps and kudzu's
+jump, the counts, each case, a failed and a passed test with nothing to burn, the
+dump-then-alien case (and both starting in one roll), the core's gates (No Disasters, pause,
+a disaster in progress), the pressures' lifetime (open, new map, new park, load, hash); what
+burns and what doesn't (with the hydrant draw counted), dead plants, a structure's footprint
+order and its creatures, hydrant protection values, the start (empty park, water plants and
+Packed Earth only, a tree), the mean lifetime of an isolated fire (≈ 180 ticks), spreading,
+the visiting order (a new fire of the type visited unless its creator was last; a tree fire
+lit by a ground fire visited the same tick through the core's creature tick), the loop's
+wrap and its linger draw, the Water tool and the bulldozer, menu fires while paused and with
+No Disasters; the dump's square, rats and note, no room, rats with no room, the regain and
+the Water tool on the dump; kudzu on a flower, a shrub, water, with nothing to take, and its
+spread through 3A's rules; alien pictures over structures, fires and water, the refusal, the
+menu's and HIALIENS's picture ranges, SDI; CATSNDOGS, PAVEME; and a fire's note reaching 3D's
+mail. `park-game`'s `tests/disasters.rs` drives the menu headless: each item with its sound
+while paused, the fire loop, No Disasters. `sim-harness` runs `scripts/hazards.sim`
+(`tests/hazards.rs`, hash `0x2611_7d3e_92ae_e5e1`) on the M4 map: a grove of 40 elms with a
+strip of daisies and a swingset, a path firebreak, shrubs round a Fire Hydrant; a menu fire
+burns 37 elms, 14 daisies and the swingset over about 20 weeks and leaves 55 Charred Ground,
+the path and the hydrant's shrubs untouched; then a dump with its rats, kudzu started in a
+meadow planted after the fire and spreading through it, and an alien picture of about 700
+tiles. The test re-runs
+each disaster from the state before it and checks what holds for any run: fires only on
+land, never on the path or within the hydrant's full reach, burnt out within the phase,
+Charred Ground left; a 5 × 5 dump with 20–39 rats in their square and none on the heap;
+kudzu's note; the aliens' tiles exactly one of pictures 0–9, and a second invasion refused.
+
+Scenario checks moved by the disaster roll's weekly draws (no random disaster starts in any
+of them): M4, plants, animals, visitors and mail hashes re-recorded. The mail scenario's
+promotion to Owl held only on its old trajectory (on the new one a young plant dies before
+the evaluation after the identifications, and the park stays Duck), so `tests/mail.rs` now
+asks for Duck or better, with entry 29 exactly when the class is Owl; loosened, not
+re-tuned (`parallel-work.md`, Scenario checks).
+
+Reference comparison (`ref-driver`, own install root, one run): a new Easy park, WARBUCKS,
+paused, 40 American Elm saplings planted as a solid block, Disasters › Fire, unpaused, a
+screenshot a second. The reference lit one sapling; by 20 s about half the grove burned, the
+whole block (all 40 tiles) became Charred Ground, and the last fire went out 115 s after
+the start; an isolated sapling one tile off the block was untouched. The port on a 10 × 4
+block of saplings (20 seeds): the whole block burns in 15 of 20 runs (35–40 fires, the rest
+being map seeds that put tiles on water), the fire dies at once in 3 (one or two fires,
+which burn out before spreading: 1/18 per acting tick), and a full burn lasts 68–142 s
+(median about 100 s) with fires living 16–27 s on average (spec: 22.5 s). The reference's
+115 s sits inside that range; one reference run can't test the early burn-out odds.
+
+Open questions: `hazards.md` "Questions from implementation" 1 (the kudzu note with no
+qualifying species) and 2 (rat placement after 500 refusals).
 
 ## Decisions made without a spec
 
@@ -1077,7 +1202,10 @@ comparison), and by step 50 the visitor, an Eagle and a Vulture are in the park.
 objects and dates are unchanged. 3D re-recorded it (`0x31f9_4769_9215_f6a4`): the events
 subsystem rates its sources and makes the mail step at the three evaluations of the run
 (the first tick, 120 s and 240 s), drawing from the generator, and mail arrives in the
-mailbox; money (`expect money 19380`), the placed objects and dates are unchanged.
+mailbox; money (`expect money 19380`), the placed objects and dates are unchanged. 3E
+re-recorded it (`0x50ae_1a0a_0d96_142c`): the hazards subsystem rolls for a disaster after
+every week (`rand(4)` and the case's test; no disaster starts in the run), drawing from the
+generator; money, the placed objects and dates are unchanged.
 
 ## Testing
 

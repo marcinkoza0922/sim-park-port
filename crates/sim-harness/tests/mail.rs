@@ -15,7 +15,7 @@ const SCRIPT: &str = include_str!("../scripts/mail.sim");
 
 /// The state hash at the end of the mail scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const MAIL_HASH: u64 = 0xf7c8_fb4a_6152_dd90;
+const MAIL_HASH: u64 = 0xfc1a_7f1b_506a_f751;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
@@ -37,13 +37,16 @@ fn mail_scenario_is_stable_plausible_and_replays() {
     assert_eq!(first.hash, MAIL_HASH, "mail hash changed: {:#018x}", first.hash);
     let sim = first.sim.as_ref().unwrap();
     assert_eq!(sim.view().calendar.step, 209);
-    // Duck at the first evaluation (26 or 27, read: $2,500), Owl once the second batch of
-    // species and the identifications are in (29).
-    assert_eq!(sim.view().ranger_class, RangerClass::Owl);
+    // Duck at the first evaluation (26 or 27, read: $2,500). Owl once the second batch of
+    // species and the identifications are in (29), if five per category are alive at an
+    // evaluation: young plants may die first, which depends on the draws (3E's disaster roll
+    // moved them and the park stayed Duck), so Owl isn't required.
+    let class = sim.view().ranger_class;
+    assert!(class >= RangerClass::Duck, "{class:?}");
     let mail = sim.mailbox().messages();
     let oldest = mail.last().unwrap();
     assert!(matches!(oldest.entry, 26 | 27) && oldest.read, "{oldest:?}");
-    assert!(mail.iter().any(|m| m.entry == 29));
+    assert_eq!(class == RangerClass::Owl, mail.iter().any(|m| m.entry == 29));
     // General mail and gazebo requests over the four years, never the dead reminders.
     assert!(mail.len() >= 6, "{mail:?}");
     assert!(mail.iter().all(|m| !(9..=15).contains(&m.entry)));

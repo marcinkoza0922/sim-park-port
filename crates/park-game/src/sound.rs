@@ -43,8 +43,14 @@ pub mod id {
     pub const REGION: u32 = 20073;
     pub const NEW_MAP: u32 = 20074;
     pub const NEW_MAIL: u32 = 20084;
-    /// Microphone on Kudzu (kind 4), and the CATSNDOGS cheat.
+    /// The disasters' start sounds (`hazards.md`).
+    pub const FIRE: u32 = 4000;
+    pub const GARBAGE_DUMP: u32 = 4001;
+    pub const ALIENS: u32 = 4002;
+    /// Microphone on Kudzu (kind 4), the CATSNDOGS cheat, and the Kudzu disaster.
     pub const KUDZU: u32 = 4003;
+    /// Loops on top of the music while any fire burns (`hazards.md` §2).
+    pub const FIRE_LOOP: u32 = 2005;
 }
 
 /// The output side: an audio handle plus whatever keeps the device open.
@@ -83,6 +89,11 @@ pub struct Sounds {
     /// How many times the music was started from the beginning (tests, traces).
     music_starts: u32,
     loop_voice: Option<(u32, VoiceId)>,
+    /// A fire burns in the park (`hazards.md` §2): the fire loop is wanted.
+    fire_wanted: bool,
+    /// The fire loop is playing (or would be, without an output device).
+    fire_playing: bool,
+    fire_voice: Option<VoiceId>,
     /// Every sound that was started, in order (sound numbers).
     log: Vec<u32>,
 }
@@ -102,6 +113,9 @@ impl Sounds {
             music_playing: false,
             music_starts: 0,
             loop_voice: None,
+            fire_wanted: false,
+            fire_playing: false,
+            fire_voice: None,
             log: Vec::new(),
         }
     }
@@ -204,15 +218,51 @@ impl Sounds {
         self.effects_on = on;
         if !on {
             self.stop_loop();
+            self.fire_voice = None;
+            self.fire_playing = false;
             if let Some(out) = &mut self.output {
                 out.audio.stop_all(Some(park_audio::Bus::Effects), 0);
             }
         }
+        self.sync_fire();
     }
 
     pub fn set_music(&mut self, on: bool) {
         self.music_on = on;
         self.sync_music();
+    }
+
+    /// Whether any fire burns (`hazards.md` §2, Fire ambience): while one does, and the
+    /// background sounds are on, sound 2005 loops on top of the music; it stops with the last
+    /// fire. The park view calls this every frame.
+    pub fn set_fire(&mut self, burning: bool) {
+        self.fire_wanted = burning;
+        self.sync_fire();
+    }
+
+    /// Whether the fire loop is playing now (or would be, without an output device).
+    pub fn fire_playing(&self) -> bool {
+        self.fire_playing
+    }
+
+    fn sync_fire(&mut self) {
+        let should = self.fire_wanted && self.audible() && self.music_on && self.music_wanted;
+        if should == self.fire_playing {
+            return;
+        }
+        self.fire_playing = should;
+        if !should {
+            if let (Some(voice), Some(out)) = (self.fire_voice.take(), &mut self.output) {
+                out.audio.stop(voice, 0);
+            }
+            return;
+        }
+        self.log.push(id::FIRE_LOOP);
+        let Some(sound) = self.sound(id::FIRE_LOOP) else { return };
+        if let Some(out) = &mut self.output {
+            let params = PlayParams::default().looping(Looping::Forever);
+            self.fire_voice = Some(out.audio.play(&sound, params));
+        }
     }
 
     /// Whether the current screen wants the background music: only the park view does
@@ -224,6 +274,7 @@ impl Sounds {
     }
 
     fn sync_music(&mut self) {
+        self.sync_fire();
         let should = self.system_on && self.music_on && self.music_wanted;
         if should == self.music_playing {
             return;
