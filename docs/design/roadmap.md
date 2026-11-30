@@ -24,10 +24,10 @@ Sizes are relative effort: **S** about a day or two, **M** about a week, **L** s
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| D1 | **Project licence** | GPL-3.0-or-later · MIT/Apache-2.0 | GPL-3.0-or-later: allows porting LGPL references (D2). |
-| D2 | **Smacker video** | port FFmpeg's LGPL decoder · port libsmacker (LGPL) · write from public format docs | Port FFmpeg's decoder; the local `ffmpeg` is a bit-exact oracle. Keep it in its own LGPL crate. |
-| D3 | **Window and presentation** | winit + wgpu · winit + `pixels` · SDL3 | winit + wgpu, as in fearust: one 8-bit framebuffer uploaded as a texture, palette applied in a shader. |
-| D4 | **Audio output** | cpal · SDL3 audio | cpal; the mixer is our own (8-bit 22 kHz mono sources). |
+| D1 | **Project licence** | — | ✅ **Decided: GPL-3.0-or-later** (2026-11-29). Allows porting LGPL references (D2). |
+| D2 | **Smacker video** | — | ✅ **Decided: port FFmpeg's LGPL-2.1+ Smacker decoder to Rust** (2026-11-29), in its own crate licensed LGPL-2.1-or-later. The local `ffmpeg` is the bit-exact oracle. |
+| D3 | **Window and presentation** | — | ✅ **Decided: winit + wgpu** (2026-11-29): one 8-bit framebuffer uploaded as a texture, palette applied in a shader. |
+| D4 | **Audio output** | — | ✅ **Decided: cpal** (2026-11-29), with our own mixer (8-bit 22 kHz mono sources). |
 | D5 | **Saved parks (`.PRK`)** | compatible with the original · own format | Own format first; `.PRK` import later (M8), once the format is documented from observed saves. |
 | D6 | **Window size** | 640×480 only · resizable park view like the original's `RunInWindow` mode | Match the original: 640×480 menus, larger park view when the window allows it. |
 | D7 | **Default branch** | — | ✅ **Decided: `main`** (2026-11-29). |
@@ -63,9 +63,10 @@ true-colour patch for the original (kept outside the repo) so it can be observed
   WAV.
 
 ### M2 — Video, window, audio (M)
-- Smacker decoder (per D2), checked frame-by-frame against `ffmpeg`.
-- Platform layer (per D3/D4): window, 8-bit framebuffer to screen with integer scaling,
-  palette changes, mouse input, audio device and mixer.
+- `park-smacker` crate (LGPL-2.1-or-later, with `PROVENANCE.md`): Smacker decoder ported
+  from FFmpeg, checked frame-by-frame against `ffmpeg`.
+- Platform layer on winit + wgpu and cpal: window, 8-bit framebuffer to screen with integer
+  scaling, palette changes, mouse input, audio device and mixer.
 - Exit: the logo sequence plays with sound, then the main-menu background is shown.
 
 ### M3 — Research wave 1 (runs in parallel with M1–M2)
@@ -110,7 +111,7 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
 
 ## First steps
 
-1. Settle D1–D4. They're needed before the first crate lands.
+1. ~~Settle D1–D4.~~ Done 2026-11-29.
 2. Turn `members = []` in `Cargo.toml` into `["crates/*"]` and add `park-formats` and
    `park-tool` (M1).
 3. Write `docs/formats/spd.md` and `sprite.md` and the matching parsers, with tests over the

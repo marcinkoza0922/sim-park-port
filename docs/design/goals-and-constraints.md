@@ -4,6 +4,7 @@
 
 - Play SimPark on modern systems with the original game's look, sound and simulation behaviour.
 - The player supplies the original files; the port contains no original code or data.
+- Licence: GPL-3.0-or-later (`LICENSE`).
 
 ## Clean-room policy
 
@@ -102,8 +103,9 @@ in behavioural terms ("skips the 256-colour display check") and how to apply it.
   those descriptions.
 - Tests may read the player's game files, but fixtures committed to the repo must be synthetic.
 - **Third-party open-source code is different.** It may be ported when its licence is
-  compatible with the project's licence (e.g. a Smacker decoder from FFmpeg or libsmacker,
-  both LGPL). The ported code keeps its original licence and copyright notices in a header,
-  and a `PROVENANCE.md` names the upstream project, version and files. This applies only to
+  compatible with GPL-3.0-or-later (e.g. LGPL-2.1+, MIT, BSD, Apache-2.0, MPL-2.0), such as
+  FFmpeg's Smacker decoder (LGPL-2.1+). The ported code keeps its original licence and
+  copyright notices in a header, the crate's `license` field states that licence, and a
+  `PROVENANCE.md` names the upstream project, version and files. This applies only to
   independent open-source projects, never to code derived from the original game.
 - Game data never enters git. `.gitignore` excludes `/SIMPARK`.
