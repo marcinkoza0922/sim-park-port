@@ -3,6 +3,7 @@
 //! ```sh
 //! park-game [--game-dir DIR] [SAVED_PARK]
 //! park-game --script steps.txt --out frames/      # headless, no window
+//! park-game --script steps.txt --trace-every 1000  # and print the date, money and events
 //! ```
 
 mod logger;
@@ -51,6 +52,10 @@ struct Cli {
     /// Headless: print the screen name and the sounds played at the end
     #[arg(long)]
     trace: bool,
+    /// Headless: print a trace line (shell time, date, money, sim events, sounds) every MS
+    /// milliseconds of shell time; `trace` script lines print one at that point
+    #[arg(long, value_name = "MS")]
+    trace_every: Option<u64>,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -64,6 +69,7 @@ fn main() -> anyhow::Result<()> {
         save_dir: cli.save_dir.clone(),
         load: cli.park.clone(),
         view_size: None,
+        log_events: headless,
     };
     let shell = Shell::new(Common::new(data, output, options));
     let Some(script) = cli.script else {
@@ -80,11 +86,16 @@ fn main() -> anyhow::Result<()> {
     let text = std::fs::read_to_string(&script).with_context(|| script.display().to_string())?;
     std::fs::create_dir_all(&cli.out).with_context(|| cli.out.display().to_string())?;
     let mut run = Headless::new(shell, Size::DEFAULT);
-    if let Err(e) = run.run_script(&text, &cli.out) {
+    run.trace_every = cli.trace_every;
+    let result = run.run_script(&text, &cli.out);
+    let mut out = std::io::stdout().lock();
+    for line in &run.trace {
+        writeln!(out, "{line}")?;
+    }
+    if let Err(e) = result {
         bail!("{}: {e}", script.display());
     }
     if cli.trace {
-        let mut out = std::io::stdout().lock();
         writeln!(out, "screen: {}", run.shell.screen.name())?;
         writeln!(out, "sounds: {:?}", run.shell.common.sounds.log())?;
     }

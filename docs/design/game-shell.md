@@ -237,8 +237,20 @@ already gone. See the requests below.
   the eye, the map window moving the view and closing with `SetLayers`, WARBUCKS, and Park >
   Exit in the first week; the map rectangle at the bottom scroll limit, past the image and
   under the layer buttons.
-- `park-game --script FILE --out DIR [--trace]` runs a script headless and writes the `shot`
-  frames (format in `headless.rs`).
+- `park-game --script FILE --out DIR [--trace] [--trace-every MS]` runs a script headless and
+  writes the `shot` frames (format in `headless.rs`). Trace lines (a `trace [LABEL]` script
+  line, or one every MS of shell time) print the shell time, the screen, and with a park
+  open the date with its step and week, the money, the vegetation and cold level, then the
+  sim events (with their shell times) and the sounds started since the previous line, so a
+  comparison with the original needn't read glyphs from frames:
+
+  ```
+  95.025s park  Sep '00 s35 w3  $9,900  Winter cold 0  events: 94.800s DateChanged(Calendar { step: 35 }); 94.800s VegetationChanged(Winter)
+  ```
+
+  Headless runs keep every sim event with its shell time (`Options::log_events`,
+  `Common::event_log`). `--trace` prints the final screen and the whole sound log at the
+  end.
 
 ## Comparison with the original
 

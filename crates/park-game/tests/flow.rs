@@ -219,6 +219,29 @@ fn compass_eye_map_window_cheats_and_exit() {
 }
 
 #[test]
+fn trace_lines_show_the_date_money_and_events() {
+    let data = require_data!();
+    let options = Options { seed: Some(1), log_events: true, ..Options::default() };
+    let mut h = Headless::new(Shell::new(Common::new(data, None, options)), Size::DEFAULT);
+    into_park(&mut h);
+    h.run_script("trace here\nsleep 5000\ntrace", Path::new(".")).unwrap();
+    let [here, later] = h.trace.as_slice() else { unreachable!("{:?}", h.trace) };
+    assert!(
+        here.starts_with("here: ") && here.contains(" park  May '00 s17 w1  $10,000"),
+        "{here}"
+    );
+    assert!(here.contains("ParkStarted"), "{here}");
+    assert!(later.contains("May '00 s18 w2"), "{later}");
+    assert!(later.contains("DateChanged(Calendar { step: 18 })"), "{later}");
+    assert!(!later.contains("ParkStarted"), "only new events: {later}");
+    // One line per period of shell time.
+    h.trace.clear();
+    h.trace_every = Some(1_000);
+    h.sleep(3_000);
+    assert_eq!(h.trace.len(), 3, "{:?}", h.trace);
+}
+
+#[test]
 fn map_rectangle_hangs_past_the_image_under_the_buttons() {
     let data = require_data!();
     let mut h = run(data);
