@@ -9,6 +9,7 @@ binary is a placeholder.
 |---|---|---|
 | `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), 8-bit Windows bitmaps (`bmp`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
 | `crates/park-smacker` | library, **LGPL-2.1-or-later** | Smacker video: a Rust port of FFmpeg 8.1.3's demuxer and video decoder, frame-exact with it. Frames come out as 8-bit indices plus the 256-colour palette. Provenance in its `PROVENANCE.md`; design in `docs/design/video-decoding.md`. |
+| `crates/park-audio` | library | Audio runtime: a deterministic fixed-point mixer (voices with volume, loops, fades and a voice limit with stealing; effects and music buses), streamed looping music (`BACKGND.DWD`), `SoundBank` (sounds by game sound number), an offline renderer with WAV export, and cpal output behind the `cpal` feature. The game thread talks to the mixer through lock-free queues only. Design in `docs/design/audio.md`; `examples/play.rs` plays or renders any sound. |
 | `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`, `smk` (video frames to PNG). |
 | `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd`, `bmp`, `smacker` targets. Nightly only: `cd fuzz && cargo +nightly fuzz run <target>`. |
 

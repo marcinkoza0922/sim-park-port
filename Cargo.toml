@@ -27,7 +27,9 @@ park-formats = { path = "crates/park-formats" }
 park-smacker = { path = "crates/park-smacker" }
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
+cpal = "0.18.2"
 png = "0.18.1"
+rtrb = "0.4.1"
 thiserror = "2.0.21"
 
 # Dev/test speed: optimized dependencies (decoders, image/audio crates). Debug info and debug

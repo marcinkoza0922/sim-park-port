@@ -1,0 +1,30 @@
+[package]
+name = "park-audio"
+description = "Audio runtime: a deterministic mixer for SimPark's 8-bit sounds, streamed music and output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Real audio output through cpal (ALSA on Linux, CoreAudio, WASAPI, AAudio). Off by default so
+# the library builds without system audio libraries; the offline renderer is always available.
+cpal = ["dep:cpal"]
+
+[dependencies]
+park-formats.workspace = true
+rtrb.workspace = true
+thiserror.workspace = true
+cpal = { workspace = true, optional = true }
+
+[dev-dependencies]
+anyhow.workspace = true
+clap.workspace = true
+
+[[example]]
+name = "play"
+required-features = ["cpal"]
