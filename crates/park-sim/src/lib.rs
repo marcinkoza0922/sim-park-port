@@ -131,7 +131,9 @@ impl Sim {
         &self.state.arrivals
     }
 
-    /// Whether the MERRYMERRY cheat has been typed in this park.
+    /// Whether the MERRYMERRY cheat has been typed since this park was started or opened. It
+    /// isn't saved, and `NewMap`, `NewPark` and opening a park clear it (`objects.md`,
+    /// MERRYMERRY).
     pub fn merry_cheat(&self) -> bool {
         self.state.merry
     }
@@ -139,6 +141,12 @@ impl Sim {
     /// Whether `object_type`'s card is available (card picture, ranger class, cheat).
     pub fn is_available(&self, object_type: ObjectType) -> bool {
         cards::available(&self.tables, &self.state, object_type)
+    }
+
+    /// The invalid-terrain attempts counted so far for Rizzo's hint (`objects.md`, Natural
+    /// species step 4). It keeps counting past [`HINT_AFTER`] until Rizzo acts on the hint.
+    pub fn terrain_hint_count(&self) -> u32 {
+        self.state.hint.count
     }
 
     /// The list price of `object_type`, ignoring free units.
@@ -238,10 +246,13 @@ impl Sim {
         cards::cards(&self.tables, &self.state, category)
     }
 
-    /// A hash of the whole sim state (FNV-1a over [`Self::save`]): equal on every platform
-    /// for the same seed and commands.
+    /// A hash of the whole sim state (FNV-1a over [`Self::save`] followed by what a save
+    /// leaves out: MERRYMERRY and the free units): equal on every platform for the same seed
+    /// and commands.
     pub fn state_hash(&self) -> u64 {
-        fnv1a(&self.save())
+        let mut bytes = self.save();
+        bytes.extend(save::session(&self.state));
+        fnv1a(&bytes)
     }
 
     /// Serializes the park in our own format (decision D5; `docs/design/sim.md`).
@@ -249,11 +260,24 @@ impl Sim {
         save::save(&self.state, &self.subsystems)
     }
 
-    /// Restores a park written by [`Self::save`].
+    /// Restores a park written by [`Self::save`] in a new session: no free units, as after
+    /// a restart of the original.
     pub fn load(tables: Tables, bytes: &[u8]) -> Result<Self, LoadError> {
         let mut subsystems = weekly::registry();
         let state = save::load(bytes, &mut subsystems)?;
         Ok(Self { tables, state, subsystems })
+    }
+
+    /// Park > Open within this session: replaces the park with one written by
+    /// [`Self::save`], keeping the session's free units (`objects.md`: they aren't saved, and
+    /// Open doesn't reset them). On error the sim is unchanged.
+    pub fn open(&mut self, bytes: &[u8]) -> Result<(), LoadError> {
+        let mut subsystems = weekly::registry();
+        let mut state = save::load(bytes, &mut subsystems)?;
+        state.view.free_units = std::mem::take(&mut self.state.view.free_units);
+        self.state = state;
+        self.subsystems = subsystems;
+        Ok(())
     }
 }
 
@@ -264,8 +288,11 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
         .fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
-/// Replaces the park with `view`, clearing everything that belongs to a park.
-fn reset_park(state: &mut State, view: ParkView) {
+/// Replaces the park with `view`, clearing everything that belongs to a park. The session's
+/// free units carry over (`objects.md`: neither Park > New nor Open resets them), and the
+/// MERRYMERRY cheat is lost (the ranger-class unlocks are reapplied at every park start).
+fn reset_park(state: &mut State, mut view: ParkView) {
+    view.free_units = std::mem::take(&mut state.view.free_units);
     state.view = view;
     state.tick_in_week = 0;
     state.individuals.clear();

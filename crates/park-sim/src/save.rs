@@ -1,4 +1,4 @@
-//! Our own save format (roadmap D5), version 2. Layout: `docs/design/sim.md`, Save format.
+//! Our own save format (roadmap D5), version 3. Layout: `docs/design/sim.md`, Save format.
 //! It covers the whole sim state, so `Sim::state_hash` (FNV-1a over these bytes) is a hash
 //! of the state.
 
@@ -19,7 +19,7 @@ use crate::view::{Layers, ParkView};
 use crate::weekly::Subsystem;
 
 pub const MAGIC: &[u8; 4] = b"SPRK";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 fn corrupt(what: impl Into<String>) -> LoadError {
     LoadError::Corrupt(what.into())
@@ -83,7 +83,6 @@ pub fn save(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
     w.u32(state.rng.state());
     w.u32(state.tick_in_week);
     w.bool(state.park_open);
-    w.bool(state.merry);
     w.bool(state.hint.last.is_some());
     let h = state.hint.last.unwrap_or(TileState {
         level: Level::Land,
@@ -143,11 +142,6 @@ fn save_view(w: &mut Writer, v: &ParkView) {
         w.i32(m.0);
     }
     w.u8(index_of(&RangerClass::ALL, &v.ranger_class));
-    w.len(v.free_units.len());
-    for (t, n) in &v.free_units {
-        w.u16(t.0);
-        w.u16(*n);
-    }
     w.u8(v.layers.0);
     w.bool(v.beauregard);
     w.bool(v.paused);
@@ -183,6 +177,20 @@ fn save_view(w: &mut Writer, v: &ParkView) {
     }
 }
 
+/// The state a save leaves out, for the state hash: the MERRYMERRY flag u8, then the free
+/// units (count, then type u16 and units u16 each, in type order). Neither the original nor
+/// the port saves them (`docs/design/sim.md`, Save format).
+pub fn session(state: &State) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.bool(state.merry);
+    w.len(state.view.free_units.len());
+    for (t, n) in &state.view.free_units {
+        w.u16(t.0);
+        w.u16(*n);
+    }
+    w.into_bytes()
+}
+
 /// Restores what [`save`] wrote into `state` and `subsystems` (fresh ones from the registry).
 pub fn load(bytes: &[u8], subsystems: &mut [Box<dyn Subsystem>]) -> Result<State, LoadError> {
     let rest = bytes.strip_prefix(MAGIC).ok_or(LoadError::BadMagic)?;
@@ -195,7 +203,6 @@ pub fn load(bytes: &[u8], subsystems: &mut [Box<dyn Subsystem>]) -> Result<State
     state.rng = crate::rng::Rng::new(r.u32()?);
     state.tick_in_week = r.u32()?;
     state.park_open = r.bool()?;
-    state.merry = r.bool()?;
     let has_hint = r.bool()?;
     let hint = TileState {
         level: level_from(r.u8()?)?,
@@ -258,9 +265,6 @@ fn load_view(r: &mut Reader<'_>) -> Result<ParkView, LoadError> {
         people_stuff: m()?,
     };
     v.ranger_class = from_index(&RangerClass::ALL, r.u8()?, "ranger class")?;
-    for _ in 0..r.len(4)? {
-        v.free_units.insert(ObjectType(r.u16()?), r.u16()?);
-    }
     v.layers = Layers(r.u8()?);
     v.beauregard = r.bool()?;
     v.paused = r.bool()?;

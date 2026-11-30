@@ -41,6 +41,36 @@ fn strips_follow_the_side() {
 }
 
 #[test]
+fn pieces_of_off_map_tiles_are_never_drawn() {
+    // R12 (§8): creatures are gathered only when an on-map tile is painted, so the piece an
+    // off-map tile would paint is lost and the creature is cut at the map edge.
+    let pieces_at = |at: (i32, i32), motion| {
+        // The camera puts `at` where `T` is in the default view.
+        let camera = crate::Camera::new(
+            (at.0 - (T.0 - 50), at.1 - (T.1 - 50)),
+            crate::Rect::new(0, 0, 640, 480),
+        );
+        let mut view = ParkView::new();
+        view.insert_creature(creature(101, at, 24, motion));
+        let art = crate::art::ArtTable::new(&data());
+        let mut out = Vec::new();
+        let scene =
+            crate::scene::Scene { art: &art, view: &view, camera: &camera, time: RenderTime(0) };
+        scene.build(camera.viewport, &mut out);
+        let (ax, _) = camera.anchor(at.0, at.1);
+        owned(&out, creatures_only)
+            .iter()
+            .map(|op| (op.clip.x - ax, op.clip.right() - 1 - ax))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pieces_at((5, 20), WALK_X), [(-120, -41), (-40, -1), (0, 119)], "inside");
+    assert_eq!(pieces_at((0, 20), WALK_X), [(-40, -1), (0, 119)], "x = 0 loses X − 120 … X − 41");
+    assert_eq!(pieces_at((20, 0), WALK_Y), [(0, 39), (-120, -1)], "y = 0 loses X + 40 … X + 119");
+    assert_eq!(pieces_at((127, 20), WALK_X), [(-120, -41), (-40, -1)], "x = 127");
+    assert_eq!(pieces_at((20, 127), WALK_Y), [(40, 119), (0, 39)], "y = 127");
+}
+
+#[test]
 fn simple_creatures_and_visitors_draw_whole_once() {
     let mut view = ParkView::new();
     view.insert_creature(creature(130, T, 24, WALK_X));

@@ -179,11 +179,15 @@ fn subsystems_run_in_r1_order_with_monthly_gating() {
     expected.extend([Phase::B]); // trees only
     expected.extend(vec![Phase::D; all]);
     expected.extend([Phase::ParkWide1, Phase::ParkWide2]);
-    expected.extend(vec![Phase::Final; all]);
+    // The final pass visits every type in the table, absent ones included (plants.md §1).
+    let types = sim.tables().objects.len();
+    expected.extend(vec![Phase::Final; types]);
     assert_eq!(phases, expected);
-    let a: std::collections::BTreeSet<_> =
-        log.lock().unwrap().iter().filter(|e| e.0 == Phase::A).map(|e| e.1).collect();
-    assert_eq!(a.len(), 3, "each species once");
+    let of = |phase| -> std::collections::BTreeSet<_> {
+        log.lock().unwrap().iter().filter(|e| e.0 == phase).map(|e| e.1).collect()
+    };
+    assert_eq!(of(Phase::A).len(), 3, "each present species once");
+    assert_eq!(of(Phase::Final).len(), types, "each type once");
     // Steps 18, 19, then 20 (week 0 of June) has the monthly pass.
     for _ in 0..2 {
         week(&mut sim);

@@ -75,6 +75,10 @@ pub struct Common {
     /// Set when a tool, card or PDA tab was chosen: the tooltip hides until the pointer
     /// reaches another control.
     pub dismiss_tip: bool,
+    /// The window is the active application (it has the focus and isn't suspended). The
+    /// park view's frames stop while it isn't (`clock-and-money.md`, Background and modal
+    /// dialogs).
+    pub active: bool,
 }
 
 impl Common {
@@ -122,6 +126,7 @@ impl Common {
             commands: Vec::new(),
             event_log: log_events.then(Vec::new),
             dismiss_tip: false,
+            active: true,
             data,
         }
     }

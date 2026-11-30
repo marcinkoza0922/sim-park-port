@@ -11,7 +11,8 @@ use crate::object::{Creature, ObjectId, ObjectType, PROGRESS_CENTRE, PlacedObjec
 use crate::state::{HintCounter, World, resolve};
 use crate::tile::{Dir, Level, Tile};
 
-/// The invalid-terrain hint fires on this many consecutive attempts.
+/// The invalid-terrain hint is first raised on this many consecutive attempts, then again on
+/// every further one until Rizzo acts on it ([`World::clear_terrain_hint`]).
 pub const HINT_AFTER: u32 = 3;
 
 impl World<'_> {
@@ -113,6 +114,8 @@ impl World<'_> {
             })
         };
         self.add_individual(id, placed);
+        // Only a successful natural-species placement resets the hint count.
+        self.state.hint = HintCounter::default();
         self.placed(id, placed, card.category, cost);
     }
 
@@ -142,14 +145,15 @@ impl World<'_> {
 
     /// The common end of every successful placement.
     fn placed(&mut self, id: ObjectId, placed: ObjectType, category: Category, cost: Money) {
-        self.state.hint = HintCounter::default();
         self.emit(Event::Placed { id, object_type: placed });
         self.charge(category, cost);
         self.on_added(placed);
     }
 
-    /// Refuses on terrain and counts toward Rizzo's hint: on land, consecutive attempts on
-    /// the same complete tile state count up; the third raises the hint.
+    /// Refuses on terrain and counts toward Rizzo's hint (`objects.md`, Natural species step
+    /// 4): on land, consecutive attempts on the same complete tile state count up, and the
+    /// third and every later one raise the hint. Attempts on water neither count nor change
+    /// the remembered state.
     fn invalid_terrain(&mut self, c: ObjectType, tile: Tile) {
         self.refuse(c, Refusal::Terrain);
         if self.state.view.level(tile) != Level::Land {
@@ -162,9 +166,15 @@ impl World<'_> {
         } else {
             *hint = HintCounter { last: Some(state), count: 1 };
         }
-        if hint.count == HINT_AFTER {
+        if hint.count >= HINT_AFTER {
             self.emit(Event::TerrainHint { species: c });
         }
+    }
+
+    /// Rizzo has acted on the terrain hint: the count goes back to 0 (`rizzo.md`, terrain
+    /// hint). The remembered tile state is kept, so the next matching attempt counts 1.
+    pub fn clear_terrain_hint(&mut self) {
+        self.state.hint.count = 0;
     }
 
     fn place_structure(&mut self, card: &ObjectRecord, tile: Tile) {

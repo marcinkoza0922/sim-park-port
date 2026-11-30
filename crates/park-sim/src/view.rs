@@ -63,7 +63,8 @@ pub struct ParkView {
     pub money: Money,
     pub budget: Budget,
     pub ranger_class: RangerClass,
-    /// Free units per type (gift emails).
+    /// Free units per type (gift emails). Session state, as in the original: not saved, and
+    /// kept by `NewMap`, `NewPark` and `Sim::open` (`objects.md`, free units).
     pub free_units: BTreeMap<ObjectType, u16>,
     pub layers: Layers,
     /// The BEAUREGARD cheat: every visitor drawn in the same colours.

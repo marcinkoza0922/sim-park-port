@@ -89,8 +89,12 @@ impl Scene<'_> {
         };
         match Tile::new(x, y) {
             None => {
+                // Off-map positions get the filler and edge sprites only: creatures are
+                // gathered only when an on-map tile is painted, so a creature's pieces that
+                // belong to an off-map tile are never drawn (§8; R12).
                 let (sprite, mirrored) = ids::edge(x, y);
                 out.push(ground(sprite, mirrored));
+                return;
             }
             Some(tile) => {
                 let occupant = self.view.object_at(tile);
@@ -147,7 +151,7 @@ impl Scene<'_> {
         }
         let still = art.still(object.look(self.view.vegetation));
         match (&art.anim, object.in_use) {
-            // A visit in progress: the still (AltBase's frame 0 if it has one), then the
+            // A visit in progress: the still (or the `AltBase` sprite), then the
             // phase's frame in the visitor's colours (`visitors.md` §5).
             (Some(anim), Some(use_)) if !object.dead => {
                 out.push(op(anim.alt_still.unwrap_or(still), Remap::None));

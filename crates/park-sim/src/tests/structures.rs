@@ -168,6 +168,16 @@ fn bulldozer_removes_target_else_tile_object_else_dries() {
         [Event::Removed { id: elm, object_type: ELM_SAPLING, cause: Removal::Bulldozer }]
     );
     assert_eq!(sim.view().budget.plants, Money(50), "no refund");
+    // The tile fallback takes the fixed object whatever its layer: a plant hidden behind its
+    // marker (no pixel pick) is still bulldozed by clicking its tile (R12).
+    let hidden = placed_id(&place(&mut sim, BLUEBELL, tile(21, 20)));
+    sim.apply(Command::SetLayers(crate::Layers::NONE));
+    let ev = sim.apply(Command::Bulldoze { tile: tile(21, 20), target: None });
+    assert_eq!(
+        ev,
+        [Event::Removed { id: hidden, object_type: BLUEBELL, cause: Removal::Bulldozer }]
+    );
+    sim.apply(Command::SetLayers(crate::Layers::ALL));
     // Empty land: nothing. Water: dried one level.
     let ev = sim.apply(Command::Bulldoze { tile: tile(20, 20), target: None });
     assert_eq!(ev, Vec::<Event>::new());

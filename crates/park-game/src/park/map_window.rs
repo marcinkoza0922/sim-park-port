@@ -14,7 +14,8 @@ pub const LAYER_ON_BASE: u32 = 2900;
 pub const LAYER_OFF_BASE: u32 = 2910;
 pub const BUTTON_W: i32 = 45;
 pub const BUTTON_H: i32 = 46;
-/// The map is raised by half of (button height + 5), rounded down, for the button row.
+/// The map is raised by half of (button height + 5) for the button row: −51 / 2 truncated
+/// toward zero (R12, `park-rendering.md` §12).
 const RAISE: i32 = 25;
 
 /// Where the window's parts sit for a park view rectangle.

@@ -1,6 +1,7 @@
 //! The sim's whole mutable state ([`State`]) and the context rules run in ([`World`]).
 //!
-//! Everything in `State` is saved (`save.rs`), so `Sim::state_hash` covers it. Rules are
+//! Everything in `State` is saved (`save.rs`) except the MERRYMERRY flag and the free units;
+//! `Sim::state_hash` covers the save and those two. Rules are
 //! methods on `World`, spread over one module per concern (`place`, `remove`, `terrain`,
 //! `paths`, `cards`, `arrivals`, `weekly`).
 
@@ -60,7 +61,8 @@ pub struct State {
     pub hint: HintCounter,
     /// The arrival queue: types waiting to arrive, newest first (a stack, `arrivals.rs`).
     pub arrivals: Vec<ObjectType>,
-    /// The MERRYMERRY cheat was typed: the Merry-Go-Round is available at $200.
+    /// The MERRYMERRY cheat was typed: the Merry-Go-Round is available at $200. Not saved;
+    /// cleared by `NewMap`, `NewPark` and loading (`objects.md`, MERRYMERRY).
     pub merry: bool,
 }
 

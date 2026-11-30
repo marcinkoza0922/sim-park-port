@@ -20,7 +20,8 @@ pub struct Builder {
     pub rng_state: u32,
     pub step: u32,
     pub week_phase: u16,
-    pub temperature: u16,
+    pub temperature: u8,
+    pub ranger_class: u8,
     pub difficulty: u8,
     /// `CRET` records.
     pub individuals: Vec<Individual>,
@@ -49,6 +50,7 @@ impl Default for Builder {
             step: 17,
             week_phase: 7,
             temperature: 103,
+            ranger_class: 0,
             difficulty: 1,
             individuals: Vec::new(),
             visitors: Vec::new(),
@@ -90,8 +92,7 @@ impl Builder {
         out.extend_from_slice(&self.rng_state.to_le_bytes());
         out.extend_from_slice(&self.step.to_le_bytes());
         out.extend_from_slice(&self.week_phase.to_le_bytes());
-        out.extend_from_slice(&self.temperature.to_le_bytes());
-        out.push(self.difficulty);
+        out.extend_from_slice(&[self.temperature, self.ranger_class, self.difficulty]);
         out.resize(stat::LEN, 0);
         out
     }

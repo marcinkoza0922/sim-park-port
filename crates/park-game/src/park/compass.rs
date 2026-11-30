@@ -5,10 +5,6 @@
 pub const EYE_RADIUS: i32 = 12;
 /// Distance from the centre at or beyond which a held scroll pauses (2 × 42).
 pub const RING_LIMIT: i32 = 84;
-/// One step every this many milliseconds while held, one per 125 ms frame (8 a second, as
-/// observed by O2 and O3a; the specs' 100 ms is their open question); the first comes on the
-/// press.
-pub const STEP_MS: u64 = 125;
 /// The lit centre eye.
 pub const EYE_SPRITE: u32 = 9;
 
@@ -103,19 +99,24 @@ pub fn try_step(origin: (i32, i32), dir: Dir8, map: (i32, i32)) -> Option<(i32, 
     ((-12..=map.0 - 9).contains(&x) && (-2..=map.1 + 1).contains(&y)).then_some((x, y))
 }
 
-/// A held scroll.
+/// A held scroll. It steps once per park frame (125 ms) while a direction is active
+/// (`park-rendering.md` §11, R12): the original's "at least 100 ms since the last step" test
+/// runs once per frame and re-arms from the time of the step, so every frame passes it, and
+/// while no direction is active the reference is kept 100 ms in the past. So the first step
+/// comes on the first frame after the press (0–125 ms later), then one per frame, 8 a
+/// second, and a direction that starts or resumes (out of the eye or back inside the ring)
+/// steps on the next frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scroll {
-    /// When the next step is due.
-    pub next_at: u64,
-    /// The current direction; `None` while the pointer is out of range.
+    /// The current direction; `None` while the pointer is in the eye or out of range.
     pub dir: Option<Dir8>,
 }
 
 impl Scroll {
-    /// Starts a scroll at time `now` with the pointer at (`dx`, `dy`) from the centre.
-    pub fn start(now: u64, dx: i32, dy: i32) -> Self {
-        let mut s = Self { next_at: now, dir: None };
+    /// Starts a scroll with the pointer at (`dx`, `dy`) from the centre. Nothing moves until
+    /// the next frame.
+    pub fn start(dx: i32, dy: i32) -> Self {
+        let mut s = Self { dir: None };
         s.steer(dx, dy);
         s
     }
@@ -128,15 +129,13 @@ impl Scroll {
         };
     }
 
-    /// Steps due by `now`, applied to `origin` with the limits of a `map`-sized park.
-    pub fn advance(&mut self, now: u64, origin: &mut (i32, i32), map: (i32, i32)) {
-        while now >= self.next_at {
-            if let Some(d) = self.dir
-                && let Some(o) = try_step(*origin, d, map)
-            {
-                *origin = o;
-            }
-            self.next_at += STEP_MS;
+    /// One park frame: a step in the current direction, if any, applied to `origin` with the
+    /// limits of a `map`-sized park.
+    pub fn frame(&mut self, origin: &mut (i32, i32), map: (i32, i32)) {
+        if let Some(d) = self.dir
+            && let Some(o) = try_step(*origin, d, map)
+        {
+            *origin = o;
         }
     }
 }
@@ -195,37 +194,24 @@ mod tests {
     }
 
     #[test]
-    fn held_scroll_steps_once_per_frame_from_the_press() {
+    fn held_scroll_steps_once_per_frame_from_the_next_frame() {
         let map = (128, 128);
         let mut origin = (60, 60);
-        let mut s = Scroll::start(1000, 0, -30);
-        s.advance(1000, &mut origin, map);
-        assert_eq!(origin, (59, 59), "first step on the press");
-        s.advance(1124, &mut origin, map);
-        assert_eq!(origin, (59, 59));
-        s.advance(1375, &mut origin, map);
-        assert_eq!(origin, (56, 56));
+        let mut s = Scroll::start(0, -30);
+        assert_eq!(origin, (60, 60), "nothing on the press itself");
+        s.frame(&mut origin, map);
+        assert_eq!(origin, (59, 59), "the first frame after the press steps");
+        s.frame(&mut origin, map);
+        s.frame(&mut origin, map);
+        assert_eq!(origin, (57, 57), "then one per frame");
         s.steer(0, 5);
-        s.advance(1625, &mut origin, map);
-        assert_eq!(origin, (56, 56), "paused in the eye");
+        s.frame(&mut origin, map);
+        assert_eq!(origin, (57, 57), "paused in the eye");
         s.steer(30, 0);
-        s.advance(1750, &mut origin, map);
-        assert_eq!(origin, (57, 55));
-    }
-
-    #[test]
-    fn a_held_second_is_eight_steps() {
-        // O2 and O3a: 8 steps in a 1000 ms hold, 4 in 500 ms, 16 in 2000 ms.
-        for (hold, steps) in [(500, 4), (1000, 8), (2000, 16)] {
-            let mut origin = (60, 60);
-            let mut s = Scroll::start(0, 0, 30);
-            // The shell advances every frame while held; the release comes at `hold`.
-            let mut now = 0;
-            while now < hold {
-                s.advance(now, &mut origin, (128, 128));
-                now += 40;
-            }
-            assert_eq!(origin, (60 + steps, 60 + steps), "{hold} ms");
-        }
+        s.frame(&mut origin, map);
+        assert_eq!(origin, (58, 56), "resumes on the next frame");
+        s.steer(90, 0);
+        s.frame(&mut origin, map);
+        assert_eq!(origin, (58, 56), "out of range");
     }
 }

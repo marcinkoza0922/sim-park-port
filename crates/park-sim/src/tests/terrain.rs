@@ -97,6 +97,37 @@ fn filling_in_turns_deep_neighbours_shallow_and_updates_masks() {
 }
 
 #[test]
+fn masks_wrap_between_rows_but_the_knock_on_does_not() {
+    let mut sim = park();
+    // Digging (0, 5) deep: its real neighbours turn shallow, but its storage-order NW
+    // neighbour, the last tile of the row above, stays land.
+    place(&mut sim, WATER, tile(0, 5));
+    place(&mut sim, WATER, tile(0, 5));
+    assert_eq!(sim.view().level(tile(0, 5)), Level::Deep);
+    for t in [tile(1, 5), tile(0, 4), tile(0, 6)] {
+        assert_eq!(sim.view().level(t), Level::Shallow, "{t:?}");
+    }
+    assert_eq!(sim.view().level(tile(127, 4)), Level::Land, "no knock-on across the wrap");
+    let deep = sim.view().terrain(tile(0, 5));
+    assert_eq!(deep.edges, 0x0F, "the NW side judged against (127, 4)");
+    // Digging (127, 4) deep: its SE side looks at (0, 5), and (0, 5)'s NW bit is cleared.
+    place(&mut sim, WATER, tile(127, 4));
+    let shallow = sim.view().terrain(tile(127, 4));
+    assert_eq!(shallow.edges & Dir::Se.bit(), 0, "shallow next to deep");
+    place(&mut sim, WATER, tile(127, 4));
+    let wrapped = sim.view().terrain(tile(127, 4));
+    assert_eq!((wrapped.level, wrapped.edges & Dir::Se.bit()), (Level::Deep, 0));
+    assert_eq!(sim.view().terrain(tile(0, 5)).edges, 0x0F & !Dir::Nw.bit());
+    // The y edges don't wrap, and the map's first and last tiles have no storage neighbour.
+    place(&mut sim, WATER, tile(0, 0));
+    let first = sim.view().terrain(tile(0, 0)).edges;
+    assert_eq!(first, Dir::Se.bit() | Dir::Sw.bit(), "no NW or NE side");
+    place(&mut sim, WATER, tile(127, 127));
+    let corner = sim.view().terrain(tile(127, 127));
+    assert_eq!(corner.edges, Dir::Ne.bit() | Dir::Nw.bit());
+}
+
+#[test]
 fn bridges_survive_terrain_changes() {
     let mut sim = park();
     let path = placed_id(&place(&mut sim, PATH, tile(5, 5)));

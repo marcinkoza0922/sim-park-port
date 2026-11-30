@@ -38,6 +38,20 @@ fn parses_a_minimal_park() {
 }
 
 #[test]
+fn stat_holds_the_ranger_class_after_the_temperature() {
+    let b = Builder { temperature: 143, ranger_class: 3, difficulty: 2, ..Builder::default() };
+    let stat = b.stat();
+    assert_eq!(stat[0x2a..0x2d], [143, 3, 2]);
+    let p = park(&b);
+    assert_eq!((p.stat.temperature, p.stat.ranger_class), (143, 3));
+    assert_eq!(p.stat.ranger_class_name(), Some("Wolf"));
+    assert_eq!(p.stat.difficulty(), Some(Difficulty::Hard));
+    let odd = park(&Builder { ranger_class: 9, ..Builder::default() });
+    assert_eq!(odd.stat.ranger_class_name(), None, "read, not checked");
+    assert_eq!(park(&Builder::default()).stat.ranger_class_name(), Some("Skink"));
+}
+
+#[test]
 fn reads_every_repeated_chunk() {
     let b = Builder {
         individuals: vec![

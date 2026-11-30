@@ -64,9 +64,19 @@ impl Shell {
         self.common.sounds.update();
     }
 
+    /// The window became active or inactive (focus, or suspended on Android).
+    pub fn set_active(&mut self, active: bool) {
+        self.common.active = active;
+    }
+
     fn go(&mut self, next: Option<Next>) {
         let Some(next) = next else { return };
         self.common.sounds.stop_loop();
+        if matches!(self.screen, Screen::Park(_)) {
+            // Leaving the park view stops the music; the next park view starts it from the
+            // beginning (Park > Open restarts it).
+            self.common.sounds.want_music(false);
+        }
         match Screen::enter(next, &mut self.common) {
             Some(screen) => {
                 self.screen = screen;
@@ -103,8 +113,12 @@ impl Game for Shell {
     }
 
     fn event(&mut self, event: &Event, ctx: &mut Context) {
-        if *event == Event::CloseRequested {
-            self.close_requested();
+        match event {
+            Event::CloseRequested => self.close_requested(),
+            Event::Focus(focused) => self.set_active(*focused),
+            Event::Suspended => self.set_active(false),
+            Event::Resumed => self.set_active(true),
+            _ => {}
         }
         for i in input::convert(event) {
             self.input(i);

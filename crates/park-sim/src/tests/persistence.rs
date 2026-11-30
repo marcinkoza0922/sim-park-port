@@ -64,17 +64,45 @@ fn save_and_load_round_trip_the_whole_state() {
     assert_eq!(bytes[4..8], SAVE_VERSION.to_le_bytes());
     let loaded = Sim::load(sim.tables().clone(), &bytes).unwrap();
     assert_eq!(loaded.save(), bytes);
-    assert_eq!(loaded.state_hash(), sim.state_hash());
-    assert_eq!(loaded.state, sim.state, "every field, indexes included");
-    assert_eq!(sim.state_hash(), fnv1a(&bytes));
+    // A new session: the MERRYMERRY flag and the free units aren't saved.
+    let mut expected = sim.clone();
+    expected.state.merry = false;
+    expected.view_mut().free_units.clear();
+    assert_eq!(loaded.state_hash(), expected.state_hash());
+    assert_eq!(loaded.state, expected.state, "every other field, indexes included");
+    assert_ne!(sim.state_hash(), expected.state_hash(), "the hash sees the session state");
+    assert_eq!(expected.state_hash(), fnv1a(&[bytes.as_slice(), &[0, 0, 0, 0, 0]].concat()));
     // The loaded park carries on identically.
-    let (mut a, mut b) = (sim, loaded);
+    let (mut a, mut b) = (expected, loaded);
     for _ in 0..TICKS_PER_WEEK * 2 {
         assert_eq!(a.tick(), b.tick());
     }
     let elm = place(&mut a, ELM, crate::Tile::new(0, 0).unwrap());
     assert_eq!(elm, place(&mut b, ELM, crate::Tile::new(0, 0).unwrap()));
     assert_eq!(a.state_hash(), b.state_hash());
+}
+
+#[test]
+fn free_units_belong_to_the_session() {
+    let mut sim = busy_park();
+    let bytes = sim.save();
+    assert_eq!(sim.view().free_units.get(&ELM), Some(&7));
+    // Open within the session keeps them, and so do Park > New and New map.
+    sim.open(&bytes).unwrap();
+    assert_eq!(sim.view().free_units.get(&ELM), Some(&7), "Open");
+    sim.apply(Command::NewMap);
+    sim.apply(Command::NewPark {
+        name: "Next".into(),
+        difficulty: crate::Difficulty::Easy,
+        climate: crate::Climate::Maritime,
+    });
+    assert_eq!(sim.view().free_units.get(&ELM), Some(&7), "Park > New");
+    // A failed open changes nothing.
+    let before = sim.state_hash();
+    assert!(sim.open(b"NOPE").is_err());
+    assert_eq!(sim.state_hash(), before);
+    // A restart (a new session) has none.
+    assert!(Sim::load(tables(), &bytes).unwrap().view().free_units.is_empty());
 }
 
 #[test]
@@ -96,8 +124,11 @@ fn bad_saves_are_refused() {
     let tables = || sim.tables().clone();
     assert_eq!(Sim::load(tables(), b"NOPE").unwrap_err(), LoadError::BadMagic);
     let mut future = bytes.clone();
-    future[4] = 3;
-    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(3));
+    future[4] = 4;
+    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(4));
+    let mut old = bytes.clone();
+    old[4] = 2;
+    assert_eq!(Sim::load(tables(), &old).unwrap_err(), LoadError::Version(2), "no converter");
     for cut in [5, 20, 100, bytes.len() / 2, bytes.len() - 1] {
         assert!(Sim::load(tables(), &bytes[..cut]).is_err(), "cut at {cut}");
     }

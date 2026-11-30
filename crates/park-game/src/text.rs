@@ -20,7 +20,7 @@ static BOLD: &[u8] = include_bytes!("../fonts/LiberationSans-Bold.ttf");
 pub enum FontId {
     /// Arial semibold 12: date and money.
     A,
-    /// Arial 16: tooltips.
+    /// Arial 12: tooltips (R12 corrected `interface.md`'s 16, as 2C had observed).
     B,
     /// Arial 24: name field, "New map".
     C,
@@ -32,8 +32,7 @@ pub enum FontId {
     F,
     /// The port's menu bar and message boxes (Windows used its system font there).
     Menu,
-    /// Arial 12: what the original shows in tooltips and on the climate gauges (observed;
-    /// `interface.md` says font B for tooltips).
+    /// Arial 12: the climate gauges' values (observed; the gauges aren't in `interface.md`).
     Small,
 }
 
@@ -46,12 +45,11 @@ impl FontId {
     fn spec(self) -> (bool, f32) {
         match self {
             Self::A => (true, 12.0),
-            Self::B => (false, 16.0),
+            Self::B | Self::Small => (false, 12.0),
             Self::C => (false, 24.0),
             Self::D | Self::F => (true, 24.0),
             Self::E => (true, 16.0),
             Self::Menu => (false, 13.0),
-            Self::Small => (false, 12.0),
         }
     }
 }
@@ -204,7 +202,7 @@ mod tests {
             assert!(fonts.width(id, "May '00") > 0);
         }
         // Liberation Sans is metric-compatible with Arial: the em sizes give Arial's cells.
-        assert_eq!(fonts.line_height(FontId::B), 18);
+        assert_eq!(fonts.line_height(FontId::E), 18, "Arial 16");
         assert_eq!(fonts.line_height(FontId::C), 27);
         assert!(fonts.width(FontId::F, "Choose a Park Map") > fonts.width(FontId::E, "Choose"));
     }
@@ -213,7 +211,7 @@ mod tests {
     fn draws_inside_its_cell() {
         let fonts = Fonts::new();
         let mut fb = Framebuffer::new(Size::new(80, 30));
-        fonts.draw_shadowed(&mut fb, FontId::B, 2, 2, "Hj", 7);
+        fonts.draw_shadowed(&mut fb, FontId::E, 2, 2, "Hj", 7);
         let lit: Vec<(usize, u8)> =
             fb.pixels().iter().copied().enumerate().filter(|&(_, p)| p != 0).collect();
         assert!(lit.len() > 20);

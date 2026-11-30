@@ -233,7 +233,7 @@ fn frame(object_type: u16, group: u32, i: usize) -> Canvas {
         157 => sprites::figure(60, 10, 14, [index::REPTILE + f; 9], f),
         206 => sprites::figure(10, 16, 24, [index::FISH + f; 9], f),
         190 | 192 => sprites::figure(40, 40, 10, [index::FLAME + f; 9], f),
-        // AltBase: frame 0 is the still under in-use frames.
+        // AltBase 38850: the under-layer of the in-use frames.
         177 if group == 38850 && i == 0 => {
             sprites::block(2, index::GROUND, index::FACILITY, index::ALT_ACCENT, 30)
         }

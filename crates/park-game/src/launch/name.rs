@@ -25,10 +25,14 @@ pub const DIFFICULTIES: [(Rect, &str, Difficulty); 3] = [
     (ltrb(380, 240, 476, 290), "Hard", Difficulty::Hard),
 ];
 
-/// Applies one typed character to the name: Backspace deletes, printable characters are
-/// appended while the name is shorter than the limit, anything else is ignored.
+/// Character 255 (ÿ in Windows-1252), which the original treats as Backspace (R12).
+pub const Y_DIAERESIS: char = '\u{ff}';
+
+/// Applies one typed character to the name: Backspace (and ÿ) deletes, printable characters
+/// are appended while the name is shorter than the limit, anything else is ignored. The
+/// caller plays 20072 first for every character, whatever it does.
 pub fn type_char(name: &mut String, c: char) {
-    if c == BACKSPACE {
+    if c == BACKSPACE || c == Y_DIAERESIS {
         name.pop();
     } else if (c == ' ' || c.is_ascii_graphic() || (!c.is_ascii() && !c.is_control()))
         && name.chars().count() < NAME_LIMIT
@@ -43,7 +47,8 @@ pub struct NameScreen;
 impl NameScreen {
     pub fn new(c: &mut Common) -> Self {
         c.sounds.set_system(true);
-        c.sounds.want_music(true);
+        // The music plays only in the park view (`interface.md` question 26).
+        c.sounds.want_music(false);
         Self
     }
 
@@ -119,6 +124,8 @@ mod tests {
         assert_eq!(name, "", "the name may become empty");
         type_char(&mut name, '!');
         assert_eq!(name, "!");
+        type_char(&mut name, Y_DIAERESIS);
+        assert_eq!(name, "", "ÿ is Backspace");
     }
 
     #[test]

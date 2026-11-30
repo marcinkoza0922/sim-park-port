@@ -1,7 +1,7 @@
-//! Tooltips (`interface.md`, Tooltips): the caption black on white in a box 4 pixels larger
-//! than the text, centred on the control 5 px below it (or 19 px above it), kept on screen.
-//! The font and the screen margin follow the original as observed (Arial 12, 1 px), not
-//! the spec (font B, 5 px); see the design note.
+//! Tooltips (`interface.md`, Tooltips, as corrected by R12): the caption in font B (Arial 12
+//! regular) black on white in a box 4 pixels larger than the text, centred on the control,
+//! its top 5 px below the control's bottom (or at the control's top − 19 for the Identa-Species
+//! answer buttons only), and clamped to leave one free pixel at the right and bottom edges.
 
 use park_platform::Framebuffer;
 
@@ -10,13 +10,14 @@ use crate::text::{FontId, Fonts};
 
 /// Gap between a control's bottom edge and its tooltip.
 pub const BELOW_GAP: i32 = 5;
-/// Gap above a control for the controls that put their tooltip above.
+/// For the controls that put their tooltip above (the PDA's Identa-Species answer buttons,
+/// 3F), the box's top is this far above the control's top.
 pub const ABOVE_GAP: i32 = 19;
-/// Distance kept from the right and bottom screen edges (observed: a card's tooltip ends
-/// on row 478, so the box's exclusive bottom is at most height − 1).
+/// Distance kept from the right and bottom screen edges: a box that would reach the edge
+/// ends one pixel before it (R12; a card's tooltip ends on row 478).
 pub const EDGE_MARGIN: i32 = 1;
 /// The tooltip font.
-pub const FONT: FontId = FontId::Small;
+pub const FONT: FontId = FontId::B;
 
 /// A control's caption, as the screen under the pointer reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub struct Tip {
     /// The control's rectangle.
     pub anchor: Rect,
     pub text: String,
+    /// Only the Identa-Species answer buttons put the tooltip above.
     pub above: bool,
 }
 
@@ -82,7 +84,7 @@ pub fn place(tip: &Tip, w: i32, h: i32, screen: Rect) -> Rect {
     // Centre minus half the box, each halved on its own (matches the original on even and
     // odd widths).
     let x = tip.anchor.x + tip.anchor.width / 2 - bw / 2;
-    let y = if tip.above { tip.anchor.y - ABOVE_GAP - bh } else { tip.anchor.bottom() + BELOW_GAP };
+    let y = if tip.above { tip.anchor.y - ABOVE_GAP } else { tip.anchor.bottom() + BELOW_GAP };
     let x = x.min(screen.right() - EDGE_MARGIN - bw).max(screen.x);
     let y = y.min(screen.bottom() - EDGE_MARGIN - bh).max(screen.y);
     Rect::new(x, y, bw, bh)
@@ -101,8 +103,9 @@ mod tests {
         let screen = Rect::new(0, 0, 640, 480);
         let r = place(&tip(Rect::new(100, 100, 40, 40), false), 20, 18, screen);
         assert_eq!(r, Rect::new(108, 145, 24, 22));
-        let r = place(&tip(Rect::new(100, 100, 40, 40), true), 20, 18, screen);
-        assert_eq!(r, Rect::new(108, 59, 24, 22));
+        // Above: the top at the control's top − 19 (an 18 px box then ends 1 px above it).
+        let r = place(&tip(Rect::new(100, 100, 40, 40), true), 20, 14, screen);
+        assert_eq!(r, Rect::new(108, 81, 24, 18));
         // Observed in the original: the Computer button's tooltip (58 px) isn't pushed.
         let r = place(&tip(Rect::new(587, 310, 43, 44), false), 54, 14, screen);
         assert_eq!((r.x, r.y, r.right()), (579, 359, 637));

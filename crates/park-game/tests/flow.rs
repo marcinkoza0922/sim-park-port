@@ -171,22 +171,17 @@ fn compass_eye_map_window_cheats_and_exit() {
     let data = require_data!();
     let mut h = run(data);
     into_park(&mut h);
-    // Hold "down" for one second: a step on the press, then one every 125 ms frame (8 a
-    // second, as observed), and one more as the hold ends at 1000 ms before the release.
+    // Hold "down" for one second: one step per 125 ms frame from the first frame after the
+    // press (R12), so exactly 8 whatever the phase of the frames.
     let start = park(&h).origin;
     h.click(589, 78, 1_000);
     let mut expected = start;
-    let mut steps = 0;
-    while steps < 9 {
-        match try_step(expected, Dir8::Down, (128, 128)) {
-            Some(o) => expected = o,
-            None => break,
+    for _ in 0..8 {
+        if let Some(o) = try_step(expected, Dir8::Down, (128, 128)) {
+            expected = o;
         }
-        steps += 1;
     }
-    let got = park(&h).origin;
-    assert_eq!(got.0 - start.0, got.1 - start.1, "straight down");
-    assert!((got.0 - expected.0).abs() <= 1, "{start:?} -> {got:?}, expected about {expected:?}");
+    assert_eq!(park(&h).origin, expected, "{start:?}: 8 steps straight down");
     assert!(h.shell.common.sounds.log().contains(&20001), "scroll loop");
     // The eye hides the columns and drops the tool.
     h.click(608, 147, 40);
@@ -284,4 +279,75 @@ fn map_rectangle_hangs_past_the_image_under_the_buttons() {
     for (corner, middle) in at_corner.into_iter().zip(in_middle) {
         assert!(corner == middle || middle == panel_colour, "{corner} over {middle}");
     }
+}
+
+fn week_position(h: &Headless) -> (u32, u32) {
+    let sim = &h.shell.common.sim;
+    (sim.view().calendar.step, sim.tick_in_week())
+}
+
+#[test]
+fn frames_stop_while_inactive_or_behind_a_message_box() {
+    let data = require_data!();
+    let mut h = run(data);
+    into_park(&mut h);
+    h.sleep(1_000);
+    // Focus lost: the date, the sim and the compass stand still, and nothing is caught up.
+    let before = week_position(&h);
+    h.run_script("focus out", Path::new(".")).unwrap();
+    let origin = park(&h).origin;
+    h.click(589, 78, 2_000);
+    h.sleep(10_000);
+    assert_eq!(week_position(&h), before, "no ticks in the background");
+    assert_eq!(park(&h).origin, origin, "no compass steps either");
+    h.run_script("focus in", Path::new(".")).unwrap();
+    h.sleep(1_000);
+    let after = week_position(&h);
+    assert_eq!(after.0, before.0);
+    let ran = after.1 - before.1;
+    assert!((7..=8).contains(&ran), "one second's ticks, not eleven: {ran}");
+    // A message box (Park > Exit) stops them too.
+    h.click(20, 5, 40);
+    h.click(28, 166, 40);
+    assert!(park(&h).dialog_open());
+    let held = week_position(&h);
+    h.sleep(6_000);
+    assert_eq!(week_position(&h), held, "the clock holds behind the box");
+}
+
+#[test]
+fn music_plays_only_in_the_park_view_and_restarts_on_open() {
+    let data = require_data!();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("flow-music");
+    std::fs::create_dir_all(&dir).unwrap();
+    let options = Options { seed: Some(1), save_dir: Some(dir), ..Options::default() };
+    let mut h = Headless::new(Shell::new(Common::new(data, None, options)), Size::DEFAULT);
+    h.sleep(3_900);
+    h.click(212, 185, 40);
+    assert_eq!(h.shell.screen.name(), "name");
+    assert!(!h.shell.common.sounds.music_playing(), "silent on the setup screens");
+    h.click(512, 388, 40);
+    h.click(512, 388, 40);
+    h.click(515, 385, 40);
+    assert_eq!(h.shell.screen.name(), "park");
+    let sounds = |h: &Headless| {
+        (h.shell.common.sounds.music_playing(), h.shell.common.sounds.music_starts())
+    };
+    assert_eq!(sounds(&h), (true, 1));
+    // Park > Save, then Park > Open: the music starts again from the beginning.
+    h.click(20, 5, 40);
+    h.click(28, 92, 40);
+    assert!(park(&h).dialog_open(), "the saved message");
+    h.type_text("\r");
+    h.click(20, 5, 40);
+    h.click(28, 74, 40);
+    assert_eq!(h.shell.screen.name(), "park");
+    assert_eq!(sounds(&h), (true, 2));
+    // Park > New, Yes: back to the name screen, without music.
+    h.click(20, 5, 40);
+    h.click(28, 56, 40);
+    assert!(park(&h).dialog_open());
+    h.type_text("y");
+    assert_eq!(h.shell.screen.name(), "name");
+    assert_eq!(sounds(&h), (false, 2));
 }

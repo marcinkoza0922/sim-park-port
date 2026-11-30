@@ -77,9 +77,11 @@ pub struct Sounds {
     effects_on: bool,
     /// Options > Background Sounds Off clears it.
     music_on: bool,
-    /// The music should be playing (a park or setup screen is up).
+    /// The music should be playing (the park view is open).
     music_wanted: bool,
     music_playing: bool,
+    /// How many times the music was started from the beginning (tests, traces).
+    music_starts: u32,
     loop_voice: Option<(u32, VoiceId)>,
     /// Every sound that was started, in order (sound numbers).
     log: Vec<u32>,
@@ -98,6 +100,7 @@ impl Sounds {
             music_on: true,
             music_wanted: false,
             music_playing: false,
+            music_starts: 0,
             loop_voice: None,
             log: Vec::new(),
         }
@@ -128,6 +131,16 @@ impl Sounds {
 
     pub fn music_on(&self) -> bool {
         self.music_on
+    }
+
+    /// Whether the music is playing now (or would be, without an output device).
+    pub fn music_playing(&self) -> bool {
+        self.music_playing
+    }
+
+    /// How many times the music has been started from the beginning.
+    pub fn music_starts(&self) -> u32 {
+        self.music_starts
     }
 
     fn sound(&mut self, number: u32) -> Option<Sound> {
@@ -202,7 +215,9 @@ impl Sounds {
         self.sync_music();
     }
 
-    /// Whether the current screen wants the background music.
+    /// Whether the current screen wants the background music: only the park view does
+    /// (`interface.md` question 26). Wanting it again after not wanting it starts it from the
+    /// beginning.
     pub fn want_music(&mut self, wanted: bool) {
         self.music_wanted = wanted;
         self.sync_music();
@@ -214,6 +229,9 @@ impl Sounds {
             return;
         }
         self.music_playing = should;
+        if should {
+            self.music_starts += 1;
+        }
         let Some(out) = &mut self.output else { return };
         if !should {
             out.audio.stop_music(300);

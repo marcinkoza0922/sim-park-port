@@ -1,7 +1,7 @@
 //! The park view (`interface.md`, Park view layout onwards): the isometric park drawn by
 //! `park-render`, the floating controls, the park map window, the PDA frame, the menu bar and
-//! message boxes. The sim ticks once per 125 ms while the view is open, not paused and no
-//! message box is up.
+//! message boxes. The view runs a frame every 125 ms (the compass step and the sim tick) while
+//! the window is active and no message box is up; the sim ticks in it unless paused.
 
 pub mod cards;
 pub mod compass;
@@ -69,8 +69,13 @@ pub struct ParkScreen {
     mail: MailFlag,
     calls: reactions::AmbientCalls,
     cheats: CheatBuffer,
+    /// When the next 125 ms frame is due.
     next_tick: u64,
-    started: u64,
+    /// Shell time at the last update.
+    last_update: u64,
+    /// Time the view has run frames for, the renderer's `RenderTime`: it stops while the
+    /// frames do.
+    pub(crate) running_ms: u64,
 }
 
 impl ParkScreen {
@@ -105,7 +110,8 @@ impl ParkScreen {
             calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
             cheats: CheatBuffer::default(),
             next_tick: c.now + u64::from(TICK_MS),
-            started: c.now,
+            last_update: c.now,
+            running_ms: 0,
         }
     }
 
@@ -234,9 +240,8 @@ impl ParkScreen {
             match compass::zone(x - cx, y - cy) {
                 Zone::Eye => self.toggle_panels(c),
                 Zone::Ring(_) | Zone::Out => {
-                    let mut s = Scroll::start(c.now, x - cx, y - cy);
-                    s.advance(c.now, &mut self.origin, MAP);
-                    self.scroll = Some(s);
+                    // The first step comes on the next frame.
+                    self.scroll = Some(Scroll::start(x - cx, y - cy));
                     c.sounds.start_loop(id::SCROLL_LOOP);
                 }
             }
@@ -346,17 +351,29 @@ impl ParkScreen {
         true
     }
 
+    /// Whether the view's frames run: not while the window is inactive or a message box is
+    /// open (`clock-and-money.md`, Background and modal dialogs).
+    pub fn running(&self, c: &Common) -> bool {
+        c.active && self.dialog.is_none()
+    }
+
     pub fn update(&mut self, c: &mut Common) -> Option<Next> {
         let now = c.now;
-        if let Some(s) = &mut self.scroll {
-            s.advance(now, &mut self.origin, MAP);
-        }
-        if self.dialog.is_some() {
-            // Task-modal: the clock doesn't run behind a message box.
+        let elapsed = now.saturating_sub(self.last_update);
+        self.last_update = now;
+        if !self.running(c) {
+            // Everything the frames drive stops (the date, the sim, the compass, animation,
+            // the mail check, ambient calls), and the time isn't caught up: the next frame
+            // comes a frame after the return.
             self.next_tick = now + u64::from(TICK_MS);
+            return None;
         }
+        self.running_ms += elapsed;
         while now >= self.next_tick {
             self.next_tick += u64::from(TICK_MS);
+            if let Some(s) = &mut self.scroll {
+                s.frame(&mut self.origin, MAP);
+            }
             if !c.sim.view().paused {
                 let events = c.tick();
                 if !events.is_empty()

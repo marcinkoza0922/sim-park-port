@@ -142,7 +142,7 @@ fn in_use_draws_the_still_then_the_phases_frame() {
         for &id in &ids {
             view.edit_object(id, |s| s.in_use = Some(InUse { colours: set, phase, frame }));
         }
-        // AltBase: the alternative still (frame 0) under the swingset's frames.
+        // AltBase: sprite 38850 (the AltBase value) under the swingset's frames.
         let stills = [38850, 5178, 5180, 5186, 5187];
         let mut want = Vec::new();
         for (i, still) in stills.into_iter().enumerate() {

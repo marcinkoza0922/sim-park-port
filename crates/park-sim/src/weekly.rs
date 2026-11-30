@@ -3,8 +3,9 @@
 //! One week of R1's order: (1) the climate update for the week's step, then (2) the
 //! per-species passes A (all), B (trees only), C (first week of the month only) and D (all),
 //! each over the species present in the park in a fresh random order, (3) the two park-wide
-//! updates, (4) the final per-species pass, and (5) the step advance and, on a multiple of
-//! 48, the year-end budget.
+//! updates, (4) the final per-species pass over **every** type in the table, absent ones
+//! included (`plants.md` §1, R12), and (5) the step advance and, on a multiple of 48, the
+//! year-end budget.
 //!
 //! In the original the climate update runs at the start of the week, about half a second
 //! after the date change, and the rest at its end. The port runs (2)–(5) at once on the
@@ -45,7 +46,7 @@ pub enum Phase {
     ParkWide1,
     /// Second park-wide update.
     ParkWide2,
-    /// The final pass over all species.
+    /// The final pass over every type in the table, present or not (`plants.md` §1).
     Final,
 }
 
@@ -62,7 +63,8 @@ pub trait Subsystem: fmt::Debug + Send + Sync {
     /// A unique, stable name: the save section's tag.
     fn name(&self) -> &'static str;
 
-    /// Called once per species present, in each per-species phase.
+    /// Called once per species present in passes A–D, and once per type in the table, present
+    /// or not, in the final pass.
     fn species(&mut self, world: &mut World<'_>, phase: Phase, species: ObjectType) {
         let _ = (world, phase, species);
     }
@@ -132,8 +134,18 @@ fn present_species(world: &World<'_>, category: Option<Category>) -> Vec<ObjectT
         .collect()
 }
 
+/// The types a per-species phase visits: the present species for A–D (B: trees only), every
+/// type in the table for the final pass.
+fn visited(world: &World<'_>, phase: Phase) -> Vec<ObjectType> {
+    if phase == Phase::Final {
+        world.tables.objects.records().iter().map(|r| ObjectType(r.id)).collect()
+    } else {
+        present_species(world, phase.category())
+    }
+}
+
 fn species_pass(world: &mut World<'_>, subsystems: &mut [Box<dyn Subsystem>], phase: Phase) {
-    let mut remaining = present_species(world, phase.category());
+    let mut remaining = visited(world, phase);
     // R1's visiting order: pick a random unvisited entry, then move the last unvisited one
     // into its place.
     while !remaining.is_empty() {

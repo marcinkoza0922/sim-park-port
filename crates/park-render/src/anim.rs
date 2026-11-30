@@ -19,7 +19,9 @@ pub const TICK_MS: u32 = 125;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anim {
     pub building: bool,
-    /// `AltBase`'s still sprite (its frame 0), drawn under in-use frames instead of 5000 + *N*.
+    /// `AltBase v`: sprite *v*, an absolute ID (not added to `BaseID`), drawn under the in-use
+    /// frames instead of the seasonal still while the structure is in use (R12). Idle, the
+    /// structure shows 5000 + *N* as usual.
     pub alt_still: Option<u32>,
     /// `Simple 1`: drawn whole, not in strips.
     pub simple: bool,

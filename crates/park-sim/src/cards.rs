@@ -91,6 +91,11 @@ pub fn use_free_unit(state: &mut State, object_type: ObjectType) -> bool {
 
 /// The cards of `category` in strip order: natural types sorted by name (byte order, ties in
 /// table order), People Stuff in table order.
+///
+/// The sort quirk (`objects.md`, "Sort quirk"): the sorted range stops one short, so the
+/// category's last available type in table order stays at the end of the strip (Sycamore
+/// after White Pine, Violet after Water Lily, Snapping Turtle after Tree Frog). People Stuff
+/// isn't sorted at all, so the quirk can't show there.
 pub fn cards(tables: &Tables, state: &State, category: Category) -> Vec<Card> {
     let mut records: Vec<&ObjectRecord> = tables
         .objects
@@ -99,7 +104,10 @@ pub fn cards(tables: &Tables, state: &State, category: Category) -> Vec<Card> {
         .filter(|r| r.category == category && available(tables, state, ObjectType(r.id)))
         .collect();
     if category != Category::PeopleStuff {
-        records.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
+        let sorted = records.len().saturating_sub(1);
+        if let Some(head) = records.get_mut(..sorted) {
+            head.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
+        }
     }
     records
         .into_iter()
