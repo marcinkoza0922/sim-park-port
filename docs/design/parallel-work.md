@@ -348,7 +348,13 @@ question in the spec it concerns.
 ## Wave 3: simulation and interface (M5–M7)
 
 **Status:** 3S (step 0) merged 2026-11-30; its as-built contract, with the deviations below,
-is in [`sim.md`](sim.md) "Wave 3 contract". 3F and O4 running; 3A and 3B launched.
+is in [`sim.md`](sim.md) "Wave 3 contract". 3F merged 2026-11-30 (design note
+[`pda.md`](pda.md)). O4, 3A and 3B running; 3C launched.
+
+Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
+Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
+result boxes, a Yes/No message and the Name That Song game-over page with the reference game
+(O3); printing; the PDA's absolute coordinates under a larger park view (D6).
 
 3S's deviations, accepted: an extra `disaster_roll` hook and the stages `Census`, `Pass` and
 `Rerated`; No Disasters and the mailbox storage in the core (3E and 3D own the rules);
