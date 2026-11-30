@@ -32,6 +32,7 @@ Sizes are relative effort: **S** about a day or two, **M** about a week, **L** s
 | D6 | **Window size** | 640×480 only · resizable park view like the original's `RunInWindow` mode | Match the original: 640×480 menus, larger park view when the window allows it. |
 | D7 | **Default branch** | — | ✅ **Decided: `main`** (2026-11-29). |
 | D8 | **Toolchain** | — | ✅ **Decided: pinned 1.100.1** in `rust-toolchain.toml`; bump deliberately. |
+| D9 | **Interface fonts** | — | ✅ **Decided: bundle Liberation Sans** Regular and Bold (SIL Open Font License, licence file alongside) in `crates/park-game/fonts/` (2026-11-30), as metric-compatible stand-ins for the original's Arial. |
 
 ## Milestones
 
