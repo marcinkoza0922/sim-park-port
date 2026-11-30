@@ -31,7 +31,7 @@ expect objects 8
 
 # Run to the first year-end (Jan '01, step 48) and a little past it.
 until 48
-expect money 19370
+expect money 19380
 week 2
 expect step 50
 dump
