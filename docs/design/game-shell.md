@@ -285,6 +285,15 @@ already gone. See the requests below.
 - **Options › Rizzo Off** sends `SetRizzo`; the item has no check mark (observed,
   `long-runs.md` §8).
 
+Reference comparison: still to do. On 2026-11-30 gamescope could not start on this machine
+(`vkCreateDevice` fails on the NVIDIA device for every Vulkan program, `vulkaninfo`
+included; llvmpipe lacks the DRM extension gamescope needs), so no `ref-driver` burst of a
+peek or an appearance was taken. What the port was checked against instead: the spec's
+sizes, frame counts, rates and transparent backgrounds over the player's files, the spec's
+positions, the peek cycle timings of `long-runs.md` §6 (the sim's peeks 6.1 s apart, six per
+try, *k* 3, 4, 5, 5), and headless frames of a RIZME appearance (entry, Rizzo composed over
+the park view with his background transparent).
+
 Shared files touched (small, flagged with "3G"): `park.rs` (the field, the press, key and
 tick hooks), `park/menu.rs` (Rizzo Off; `act` takes `&mut self` to hand the microphone's
 events over; Kudzu's sound now from `MicKudzu`), `park/draw.rs` (one draw call),
