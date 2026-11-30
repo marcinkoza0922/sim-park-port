@@ -140,19 +140,25 @@ Each is also a question for research (below).
 handle in ticks so neighbours don't flicker in step. Dead plants never animate. No spec
 says how the fires' frames advance.
 
-**`AltBase`.** With `AltBase`, the still under the in-use frames is the definition's frame
-0 (`BaseID` + 0) instead of 5000 + *N*. In the data, frame 0 of the merry-go-round and the
-swingset is the structure with its moving parts (horses, one swing) removed, and the use
-frames hold them. A free structure shows its usual 5000 + *N* still. `objects.md` says only
-"the still image is the first animation frame"; this reading keeps the free structure
-complete.
+**`AltBase`** (settled by R12, `park-rendering.md` §7). With `AltBase v`, the under-layer of
+the in-use frames is sprite *v*, an absolute ID (not added to `BaseID`), instead of the
+seasonal still, drawn without substitution. It is used only while the structure is in use;
+idle, the structure shows its 5000 + *N* still. In the data *v* equals the `BaseID`
+(Swingset 38850, Merry-Go-Round 39050): the structure with its moving parts (horses, one
+swing) removed, which the use frames hold.
 
-**The cheat and set 0.** Whether BEAUREGARD recolours a set-0 walker is open in
-`visitors.md`; here it doesn't (set-0 walkers skip substitution altogether).
+**The cheat and set 0** (settled by R12, §9). BEAUREGARD doesn't recolour a set-0 walker:
+set-0 walkers skip substitution altogether, so the cheat can't reach them. In-use overlays,
+set 0 included, always substitute, so they take the cheat's colours (fires excepted, by
+special kind 3).
 
 **Painter details.**
-- Creatures next to the map also get their strip pieces from off-map tiles: the map edge
-  is painted like any tile.
+- **Off-map tiles paint no creature pieces** (settled by R12, §8): an off-map position
+  gets its filler or edge sprite and nothing else, since creatures are gathered only when an
+  on-map tile is painted. A creature on an edge tile is cut where it overhangs the map
+  (side 0 at *x* = 0 loses *X* − 120 … *X* − 41, side 1 at *y* = 0 loses *X* + 40 …
+  *X* + 119, and the forward pieces at *x* = 127 or *y* = 127). Before 2I they were painted
+  with the off-map tiles.
 - Set numbers past 107 wrap modulo 108 (the sim never stores one; its loader refuses them).
 - The facility offset applies to every non-plant fixed object with a footprint above 1 (in
   the data, category 8 only).
@@ -165,10 +171,15 @@ complete.
 - The fires, the only sprites on `RenderTime`, are tested in the frame of the last `draw`;
   every other sprite depends on the view alone.
 - The bulldozer's pick sees only visible categories, as `objects.md` (Removing objects)
-  says; the sim then falls back to the fixed object on the cursor tile.
+  says; the sim then falls back to the fixed object on the cursor tile **whatever its
+  layer** (confirmed by R12, §10), so clicking a layer marker bulldozes the hidden object
+  under it. `park-game` sends the pick's tile with `Command::Bulldoze`, and the sim's
+  fallback ignores the layers. The Net has no fallback.
 
-**Overview.** "The first creature in the tile's list decides" is read as the first creature
-shown on the overview's layers.
+**Overview** (settled by R12, §12). The tile's creature list is walked in order, skipping
+creatures on hidden layers (a visitor is shown with layer 8), and the first shown creature
+decides. A facility is coloured by its record's special kind: 1 (Dirt Path) 0, 3 (Fire) 143,
+any other 67.
 
 **Outline.** The four edges are 1-pixel Bresenham lines between the vertices of R2 §10,
 halves rounded toward zero.
@@ -211,7 +222,8 @@ list costs a few percent of a frame.
   creatures walk and turn by the new motion, its facilities show phases, visitors use the
   108 sets and set 0 is unsubstituted, and the synthetic fish lost its still and type 110
   gained a 12-entry `Turn`); the overview hash is unchanged. "Time" now moves only the
-  fires.
+  fires. 2I's off-map change left every hash as it was (no showcase creature stands on
+  an edge tile).
 - One frame through `park-platform`'s GPU presentation path is compared with the CPU
   reference at 1:1 and 2:1 (skipped without an adapter; `PARK_REQUIRE_GPU=1` makes that a
   failure).
@@ -230,34 +242,35 @@ Answered by R6 and R7 (struck through) and still open:
    groups 0, 1, 2, 3, 3, 0, 1, 2 for states 1–8 (`animals.md` §5, §6).
 3. ~~What a standing animal shows~~: animals never stand; they walk or turn
    (`animals.md` §2).
-4. `AltBase`: is the still under in-use frames `BaseID` + 0, as the art suggests? Still
-   open; kept.
+4. ~~`AltBase`~~: the under-layer is sprite `AltBase` itself, an absolute ID, only while in
+   use (R12, §7). Equal to `BaseID` + 0 in the data.
 5. ~~The in-use sequence~~: `Toward` once, `Loop` repeated (leaving with chance 1/`LLinger`
    at the end of each pass, if there is an `Away`), `Away` once; without `Loop`, `Toward`
    then `Away` (`visitors.md` §5). The sim exposes phase and frame.
 6. ~~`Loop 0` on the tent~~: nothing is drawn over the still (`animals.md` §7).
-7. Are creatures' strip pieces painted with off-map tiles? Open.
-8. ~~Can the bulldozer pick an object hidden behind its layer marker?~~ No: it picks only
-   visible categories, then falls back to the tile's object (`objects.md`, Removing
-   objects).
+7. ~~Are creatures' strip pieces painted with off-map tiles?~~ No: they are lost, so
+   creatures are cut at the map edge (R12, §8). Changed in 2I.
+8. ~~Can the bulldozer pick an object hidden behind its layer marker?~~ Not by its pixels,
+   but through the tile fallback, which takes the tile's object whatever its layer (R12,
+   §10).
 9. ~~Is a visitor using a structure also drawn?~~ No: it is removed from the park while
    inside (`visitors.md` §5).
 10. ~~Per-individual animation counters~~: walking frames come from each creature's own
     progress and turning frames from its own turn tick; there is no other counter
     (`animals.md` §6).
-11. The overview's "first creature": the first in the list, or the first shown on the
-    selected layers? Open.
+11. ~~The overview's "first creature"~~: the first shown on the selected layers (R12, §12),
+    as built.
 12. ~~Does any structure animate without a visitor?~~ No: a structure without an entrance
-    stays free, except a rented Gazebo (`visitors.md` §5). Fires aren't covered: their idle
-    loop stays on `RenderTime` (question 15).
+    stays free, except a rented Gazebo (`visitors.md` §5); the Fountain and the Campfire
+    have no definition (R12, §7). Fires and the jumping fish animate as animal-style
+    definitions; the fires' idle loop stays on `RenderTime` until 3E (question 15).
 13. ~~The jumping fish~~: creatures (Reptiles), walking frames from progress, no still
     (`animals.md` §4, §6).
-14. In BEAUREGARD mode, do in-use overlays turn blue-violet too? R2 §9 says every visitor
-    does and facilities always substitute; we apply the cheat to them. Open.
+14. ~~In BEAUREGARD mode, do in-use overlays turn blue-violet too?~~ Yes (R12, §7, §9), as
+    built.
 
 New from 2F:
 
 15. How do the fires' frames advance: one entry per `Speed` ticks of the frame loop, and is
     each fire in step with the others?
-16. Does BEAUREGARD recolour a walking visitor with set 0 (`visitors.md` open question)? We
-    don't.
+16. ~~Does BEAUREGARD recolour a walking visitor with set 0?~~ No (R12, §9), as built.

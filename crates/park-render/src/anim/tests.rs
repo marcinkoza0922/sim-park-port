@@ -164,3 +164,13 @@ fn in_use_frames_follow_the_phase() {
     let stand = anim("Toward 1..3\nAway 4,5\n");
     assert_eq!(stand.use_frame(using), None);
 }
+
+#[test]
+fn alt_base_is_an_absolute_sprite_id() {
+    // R12: the under-layer is sprite `AltBase` itself, not `BaseID` + `AltBase` nor the
+    // first `Toward` frame. (In the data the two values are equal.)
+    let def = "Building\nBaseID 38850\nAltBase 777\nToward 1..4\nAway 5..8\nLoop 2..3\n";
+    assert_eq!(Anim::new(&AnimDef::parse_str(def).unwrap()).alt_still, Some(777));
+    let plain = "Building\nBaseID 38850\nToward 1..4\nAway 5..8\nLoop 2..3\n";
+    assert_eq!(Anim::new(&AnimDef::parse_str(plain).unwrap()).alt_still, None);
+}
