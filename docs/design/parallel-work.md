@@ -352,8 +352,9 @@ is in [`sim.md`](sim.md) "Wave 3 contract". 3F merged 2026-11-30 (design note
 [`pda.md`](pda.md)). 3A and 3B merged 2026-11-30 (M4 hash `0xcc51_711e_8f2c_7e55`; plants and animals
 scenarios pinned). O4 merged 2026-11-30 ([`long-runs.md`](../research/observations/long-runs.md):
 no spec contradicted; plants.md question 3 opened). 3C merged 2026-11-30 (M4 hash
-`0x33a5_b274_4ecc_ae8a`: the bench's visitor now pays at the year-end, as in O3a). 3D and 3E
-running.
+`0x33a5_b274_4ecc_ae8a`: the bench's visitor now pays at the year-end, as in O3a). 3D merged
+2026-11-30 (M4 hash `0x31f9_4769_9215_f6a4`); until 3G merges, its guard limits
+hint-forced mail steps to one per 120 s. 3E, O3b and 3G running.
 
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
