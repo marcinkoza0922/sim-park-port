@@ -347,19 +347,191 @@ question in the spec it concerns.
 
 ## Wave 3: simulation and interface (M5–M7)
 
-Each simulation subsystem owns its own module directory in `park-sim` and registers through
-one line in the sim's subsystem list; they run in parallel against 2A's core.
+**Status: step 0 under way (2026-11-30).**
+
+**Goal (M5–M7 exit):** a park in `park-game` lives on its own: plants grow, seed, age and
+die; animals walk, forage, breed, starve and arrive; visitors walk the paths, use facilities,
+drop litter and pay at the year-end; mail arrives and promotions raise the ranger class;
+disasters start, spread and end; the PDA's pages work; Rizzo peeks, appears and speaks, and the
+microphone reports. `sim-harness` runs a scripted park for years with a stable hash, and
+side-by-side runs against the reference game show no unexplained differences.
+
+**Inputs:** the reviewed specs R5–R11 (`plants.md`, `animals.md`, `visitors.md`, `events.md`,
+`hazards.md`, `rizzo.md`, `pda.md`), R1–R4 where they point, wave 2's `park-sim`,
+`park-render`, `park-game` and `sim-harness`.
+
+### Step 0: the wave 3 contract
+
+Wave 2's registry only has weekly hooks, and the subsystems share a lot of state: population
+histories and cause tallies (plants, animals, events, PDA, Rizzo), the evaluation clock and its
+source list (events, Rizzo), spawning and killing (every task), the disaster note (hazards,
+events). Step 0 puts all of that in the core, with trivial implementations, before the tasks
+launch, so no two tasks edit the same file. A coupling inventory of the specs (coordinator,
+2026-11-30) is the basis; its decisions:
+
+**Clocks** (all driven by commands and ticks, so a recorded command list still replays):
+- **Tick order** (`animals.md` §1, `visitors.md` §2, `events.md` §1): each running tick does
+  (1) the creature tick, (2) on the week's last tick the week's work, (3) on the week's last
+  tick, after the week, the disaster roll, (4) the evaluation test.
+- **Creature tick:** every type in table order, visited if it has individuals *at its turn*
+  (`hazards.md` §2: fires started earlier in the tick are reached), individuals in id order;
+  then every visitor, in id order. Plants do nothing.
+- **The 5 s cycle** (disaster roll): the original's free-running 5 s wall-clock cycle is
+  replaced by "every 40 running ticks, after the week's work". Rolls are lost during pauses in
+  the original too, so only the phase within the week differs.
+- **Session clock** for the 120 s evaluation, Rizzo's idle time, park age and peek retries:
+  `Session::ms`, advanced 125 ms by every running tick and by `Command::Elapsed { ms }`, which
+  the shell sends for wall time that passes with a park open but no ticks (paused, window
+  inactive, Rizzo stalling the clock), coalesced to one command per stretch. So pausing for
+  three minutes still makes an evaluation on resume, as in the original. `sim-harness` gets an
+  `elapse MS` statement. Session state: not saved, not reset by a new or opened park.
+- **Evaluation** (`events.md` §1, `rizzo.md` §1): in core `evaluation.rs`. The census (lazy:
+  only if a tick ran since the last one), then every source rates itself, then the Rizzo
+  scheduler, then the mail step unless a Rizzo try is under way. The terrain hint forces
+  evaluations while it's pending and Rizzo is on.
+
+**Floats.** `sim.md` said no floats in sim state. The specs define the cause tallies in single
+precision (their slow underflow is behaviour: the climate line fires on any non-zero value,
+`animals.md` §13) and the disaster pressures in double precision. Decision: **f32 and f64 are
+allowed where a spec defines the arithmetic**, with basic IEEE operations only (+ − × ÷,
+comparisons, exact integer conversions; no `mul_add`, no transcendental functions, no
+`f32::powi`), saved with `to_bits`. These are deterministic on every target we build (all
+64-bit, SSE2/NEON). Nowhere else.
+
+**Shared state in the core** (step 0 writes the storage, the accessors and the bookkeeping
+that has no randomness; the subsystems write the rules):
+- `history.rs`: per-type population history (`pda.md` §9: the rings and the counter), sampled
+  for every type in the final pass; graph sums (tree stages, water forms) and the graph
+  population lookup. `on_added`'s attraction rule switches to it (`objects.md`, Attraction,
+  as corrected by R6).
+- `tallies.rs`: per-type cause tallies (climate, water, disturbance, predation, starvation,
+  total; weekly sums and decayed running values, `plants.md` §11, `animals.md` §13).
+  `record(type, cause, amount)` maps stages to the mature type and water forms to the land
+  form; the decay runs in the final pass.
+- `food.rs`: the per-tile food marks, derived on demand (`plants.md` §10, `animals.md` §9).
+- `spawn.rs`: `spawn_fixed`, `spawn_creature` (individual, start motion, visitor colours), with
+  or without `on_added`; `kill(id)`: plant death (dead plant if the type has a dead or winter
+  image, else removal, `plants.md` §5), animal death. Every task spawns and kills through
+  these.
+- `session.rs`: what lives for the program run and survives Park > Open: the session clock,
+  the identification count *I* (`events.md` §2), the disaster note (`hazards.md` §7), Rizzo
+  on/off, the current screen (park view or other), the view rectangle (`animals.md` §17),
+  plus wave 2's free units and MERRYMERRY.
+- Park state: identified marks, the hint's last refused species (`rizzo.md` terrain hint),
+  `UsePhase::Reserved` (`visitors.md` §5), the graph slots (`pda.md` §9). The ranger class
+  stays in `ParkView`; 3D writes it.
+- Population is **live** everywhere: `World::population` stops counting dead plants, and the
+  species passes A–D draw from all types and test live presence at the draw (`plants.md` §1),
+  so a type that gains its first individual mid-pass is visited.
+
+**`Subsystem` additions** (all with empty defaults): `tick_species(world, type)`,
+`tick_visitors(world)`, `evaluate(world, stage, &mut Evaluation)` for the rate, schedule and
+mail stages, `command(world, &Command) -> bool` for the commands a subsystem owns,
+`cheat(world, word) -> bool`, `place_arrival(world, type) -> bool` (visitors take their own
+arrivals), `new_park`, and `save_session`/`load_session` so session state survives `Sim::open`
+and is hashed. Registry order: visitors, plants, animals, hazards, events, Rizzo (so park-wide
+1 runs visitors before plants, `visitors.md` §8, `plants.md` §6).
+
+**The sim/shell boundary.**
+- **Rizzo is split.** The sim (`park-sim/src/rizzo/`) owns the scheduler, the Rizzo-only
+  sources, line usage records (saved), building an appearance (every random draw made up
+  front, including the snack roll, fillers and greeting), the microphone report and RIZME. The
+  shell (`park-game/src/rizzo/`) plays it: videos, voice, mouth and gesture scripts, dismissal,
+  and stalling (no ticks while he's on screen, then `Elapsed`). The shell tells the sim how a
+  peek ended and when an appearance is over.
+- **Sources** (`rizzo.md` §5, `events.md` §3): one list in `evaluation.rs` (`Source` enum,
+  current order, mail and Rizzo ratings). 3D rates the mail-capable sources (promotion, boss
+  reminders, general mail, gazebo requests) and runs the mail step; 3G rates the Rizzo-only
+  ones and picks the lines.
+- **Randomness on PDA pages** (Identa-Species scans, Field Guide, Name That Song) and the
+  certificate code: a shell-side generator (`pda.md` "Edge cases" allows it); only outcomes go
+  to the sim (`Identify`).
+- New **commands**: `Elapsed { ms }`, `Touch` (a press in the park view, for idle time),
+  `SetScreen`, `SetViewRect`, `StartDisaster(kind)`, `SetNoDisasters(bool)`,
+  `SetRizzo(bool)`, `RizzoPeekEnded { clicked }`, `RizzoDone`, `Mail { id, action }` (leave,
+  back, delete, yes, no), `Identify(type)`, `SetClimate` (Change Park Location),
+  `SetGraphSlots`.
+- New **events**: `DisasterStarted(kind)`, `MailArrived`, `Promoted(class)`,
+  `FacilitySound { sound, facility }`, `RizzoPeek { … }`, `RizzoAppearance(Appearance)`,
+  `MicReport(clips)`, `Remark(clip)`, `MicKudzu`; new `Removal` causes `Fire`, `Eaten`,
+  `Died`, `Disaster` (made `#[non_exhaustive]`).
+- New **accessors**: mailbox, identified marks and count, graph values and populations, graph
+  slots, tallies, disaster state and the No Disasters option, any fire.
+
+**Smaller decisions** (spec gaps):
+- Disaster pressures: zeroed by a new park and by `Sim::load` (a new session), kept by
+  `Sim::open` (`hazards.md` §1 says they appear to carry over).
+- 500 failed tries (rats, rental visitors): stop quietly; a rental that places nobody emits
+  nothing (the shell shows nothing).
+- The tally total *U* is saved with the rest of the tallies.
+- An animal's voice variant (`animals.md` §2, "effectively arbitrary") is its handle's low bit.
+- The mailbox is trimmed when a message arrives, not lazily (`events.md` §4.2); messages have
+  stable ids, since the list can change while the PDA is open.
+- **Renderer:** step 0 draws fires from the sim's frame (`InUse { Using, frame }`, the wave 2
+  follow-up) and `Reserved` as the still, so park-render needs no wave 3 owner.
+- `SAVE_VERSION` 4. No converter: v3 saves only existed in development.
+
+Step 0 is implemented by one task (**3S**) in its own worktree and merged after the
+coordinator's review. It owns all of `park-sim` outside the subsystem directories,
+`park-render`, `sim-harness`, and the shell edits the new events and commands need
+(`Elapsed` from the park view, the mailbox accessor in place of `reactions::mail_count`).
+After it, the core files are coordinator-owned again: tasks that need more from them say so in
+the hand-off and use a local helper meanwhile, or ask the coordinator mid-task.
+
+### Implementation
+
+Every task: role **implementation**; reviewed specs and observation only; its own worktree and
+branch `wave3/<id>-<name>`; adds its subsystem with one line in `weekly::registry()`; tests on
+synthetic tables plus a `sim-harness` scenario over the player's data; updates `sim.md` (one
+subsection per subsystem: decisions, deviations, open questions) or `game-shell.md`; spec
+contradictions go to "Questions from implementation" in the spec concerned. A rule change that
+moves the M4 hash re-records it with the reason.
 
 | ID | Task | Specs | Owns | Size |
 |---|---|---|---|---|
-| **3A** | Plants | R5 | `park-sim/src/plants*` | L |
-| **3B** | Animals | R6 | `park-sim/src/animals*` | L |
-| **3C** | Visitors, buildings, income | R7 | `park-sim/src/visitors*` | L |
-| **3D** | Email, events, promotions | R8, 1A | `park-sim/src/events*` | M |
-| **3E** | Hazards and specials | R9 | `park-sim/src/hazards*` | M |
-| **3F** | PDA screens: encyclopedia, email, checklist, species identifier, money | R3, R11, 1A | `park-game/src/pda*` | L |
-| **3G** | Rizzo: videos, lip-sync scripts, voice | R10, 1A, 1C | `park-game/src/rizzo*` | M |
-| **O3** | Behaviour comparison: scripted scenarios in the reference install (`ref-driver`) vs `sim-harness` dumps, for each subsystem as it lands | all | `docs/research/observations/` | M, ongoing |
+| **3S** | **Step 0 contract**, above. | inventory, all | core `park-sim`, `park-render`, `sim-harness`, small `park-game` edits | M |
+| **3A** | **Plants**: health, growth, seeding, aging and death, dead plants' revival and removal, kudzu spread, the climate/water/disturbance tallies. | R5 | `park-sim/src/plants/` | L |
+| **3B** | **Animals**: the creature tick for animals (walking, turning, decisions, passability, targets), the weekly update (health, fights, foraging, eating, flyers' prey), breeding, the food census and the insect and fish pools, overpopulation, death and leaving, the arrival of animals, jumping fish, the Net. Exposes what the microphone report needs (food types present). | R6 | `park-sim/src/animals/` | L |
+| **3C** | **Visitors and structures**: arrivals (placement), the visitor step and path following, facilities in use (reserved, arriving, using, leaving, the facility sound), litter and Garbage's regain, remarks for the microphone, the year-end count. | R7 | `park-sim/src/visitors/` | L |
+| **3D** | **Email, census and promotions**: the census, the mail-capable sources and the mail step, the mailbox and its commands (gifts, rentals with their visitors and deer, money on first read), promotions, the EMAIL cheat; the new-mail flag in the shell. | R8 | `park-sim/src/events/`, `park-game/src/park/extras.rs` (the mail flag) | M |
+| **3E** | **Hazards**: the disaster roll, fire (start, spread, burn-out, hydrants, the Water tool), the Garbage Dump and rats, kudzu's start, the alien invasion, the cheat words; the Disasters menu and fire ambience in the shell. | R9 | `park-sim/src/hazards/`, the Disasters menu items in `park-game/src/park/menu.rs` | M |
+| **3F** | **PDA**: every page of R11 (Identa-Species, Species Checklist, Field Guide, Email, Budget, Park Information with its three sub-pages, Name That Song), the About box and credits. Can start before 3S merges: local adapters for the missing accessors, replaced when it rebases. | R3, R11, 1A | `park-game/src/pda/` (and the PDA frame moving there from `park/extras.rs`) | L |
+| **3G** | **Rizzo**: the sim side (scheduler, Rizzo-only sources, usage records, appearances, the microphone report, RIZME) and the shell side (videos, voice, lip-sync, peeks, dismissal, clock stalls, Options › Rizzo Off). After 3D, whose sources it shares. | R10, 1A, 1C | `park-sim/src/rizzo/`, `park-game/src/rizzo/` | M–L |
+
+Shared shell files (`park-game/src/park.rs`, `park/menu.rs`, `screen.rs`): small additive
+edits only (a field, a match arm, a menu item), flagged in the hand-off; the coordinator
+resolves conflicts at merge.
+
+### Observation
+
+| ID | Task | Output | Size |
+|---|---|---|---|
+| **O4** | **Long runs**, the wave 2 follow-ups that `ref-driver sample` makes practical: O2's unreachable items (gift units, promotions, squirrel arrival, elm growth), the mail odds of `events.md`, `rizzo.md` open question 4. Contradictions become questions in the spec concerned. | `docs/research/observations/long-runs.md` | M |
+| **O3** | **Side-by-side runs** of each subsystem as it lands, as O3a did for M4: the same scripted park in `park-game`/`sim-harness` and the reference game, every difference classified. One write-up per comparison. | `docs/research/observations/<subsystem>-comparison.md` | M, ongoing |
+
+### Batches and limits
+
+Same machine budget as wave 2: at most three implementation worktrees building at once
+(`CARGO_BUILD_JOBS=6`), at most two reference-game instances.
+
+- **Batch 0:** 3S, 3F (adapters), O4.
+- **Batch 1** (after 3S merges): 3A and 3B, with 3F still running; then 3C, 3D, 3E as slots
+  free; 3G after 3D.
+- O3 comparisons as subsystems merge: plants and animals together, then visitors, events,
+  hazards.
+
+### Merge order
+
+3S first. Then 3A, 3B, 3C in any order (each rebases on the previous), 3D, 3E, 3G after 3D;
+3F any time after 3S (it swaps its adapters for the real accessors when it rebases).
+
+### Wave 3 is done when
+
+- Every task is merged and the subsystems run together in `park-game` and `sim-harness`.
+- A multi-year `sim-harness` scenario (plants, animals, visitors, mail, a disaster) has a
+  pinned hash, and its record/replay matches.
+- The O3 comparisons are written up with no unexplained differences; O4 is written up.
+- `cargo qlint` and `cargo qtest` pass, and `fuzz/` builds.
 
 ## Wave 4: completeness and other platforms (M8–M9)
 

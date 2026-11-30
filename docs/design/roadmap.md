@@ -117,4 +117,5 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
 5. ~~Wave 2 (M4)~~: done 2026-11-30 ([`parallel-work.md`](parallel-work.md#wave-2-the-first-playable-slice-m4)).
    `park-game` starts a park, scrolls, places and bulldozes, and runs the calendar and money
    against the reference game; R5–R11 specs are reviewed and committed.
-6. Wave 3 (M5–M7): [`parallel-work.md`](parallel-work.md#wave-3-simulation-and-interface-m5m7).
+6. Wave 3 (M5–M7): started 2026-11-30 with step 0, the contract for the subsystems
+   ([`parallel-work.md`](parallel-work.md#wave-3-simulation-and-interface-m5m7)).
