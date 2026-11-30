@@ -81,6 +81,9 @@ pub struct Common {
     pub active: bool,
     /// What the PDA keeps for the session (the page shown last, its generator, …).
     pub pda: crate::pda::Session,
+    /// The mailbox size the new-mail flag saw at its last check: kept for the program run,
+    /// not reset between parks (`events.md` §5).
+    pub mail_seen: usize,
 }
 
 impl Common {
@@ -130,6 +133,7 @@ impl Common {
             dismiss_tip: false,
             active: true,
             pda: crate::pda::Session::new(seed.rotate_left(16)),
+            mail_seen: 0,
             data,
         }
     }

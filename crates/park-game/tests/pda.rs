@@ -137,19 +137,24 @@ fn every_page_opens_and_works() {
     tab(&mut h, 4);
     assert_eq!(page(&h), PageId::Budget);
 
-    // Email: the list, built from the sim's mailbox (mail arrives with 3D's rules). With a
-    // message, opening it and Back return to the list.
+    // Email: the list, built from the sim's mailbox when the page is built. A delivered
+    // "Overnight camping" (entry 72, Yes/No) on top: open it, Yes pays $80 into Park Revenue
+    // and the buttons go; Back returns to the list.
+    let (camping, _) = h.shell.common.sim.deliver_mail(72).unwrap();
     tab(&mut h, 3);
     assert_eq!(page(&h), PageId::Email);
-    if let Some(first) = h.shell.common.sim.mailbox().messages().first().map(|m| m.id) {
-        let mark = h.shell.common.sounds.log().len();
-        h.click(300, 97, 40);
-        assert_eq!(pda(&h).open_message(), Some(first.0));
-        h.click(240, 385, 40);
-        assert_eq!(sounds_since(&h, mark).first(), Some(&20042));
-        assert_eq!(pda(&h).open_message(), None);
-        assert!(h.shell.common.sim.mailbox().get(first).is_some_and(|m| m.read));
-    }
+    assert_eq!(h.shell.common.sim.mailbox().messages()[0].id, camping);
+    let mark = h.shell.common.sounds.log().len();
+    let money = h.shell.common.sim.view().money.0;
+    h.click(300, 97, 40);
+    assert_eq!(pda(&h).open_message(), Some(camping.0));
+    h.click(269, 343, 40);
+    assert_eq!(h.shell.common.sim.view().money.0, money + 80);
+    assert!(h.shell.common.sim.mailbox().get(camping).is_some_and(|m| m.answered));
+    h.click(240, 385, 40);
+    assert_eq!(sounds_since(&h, mark), [20042, 20043, 20045]);
+    assert_eq!(pda(&h).open_message(), None);
+    assert!(h.shell.common.sim.mailbox().get(camping).is_some_and(|m| m.read));
 
     // Park Information, its sub-pages and their Back buttons.
     tab(&mut h, 5);
