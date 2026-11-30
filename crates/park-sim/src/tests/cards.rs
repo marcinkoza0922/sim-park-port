@@ -127,7 +127,7 @@ fn cheats() {
     assert!(sim.view().beauregard);
     sim.apply(Command::Cheat("BEAUREGARD".into()));
     assert!(!sim.view().beauregard);
-    assert!(sim.apply(Command::Cheat("PAVEME".into())).is_empty(), "R9's, not yet");
+    assert!(sim.apply(Command::Cheat("XYZZY".into())).is_empty(), "not a cheat word");
 }
 
 #[test]

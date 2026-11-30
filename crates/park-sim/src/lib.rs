@@ -84,7 +84,7 @@ pub use session::{DisasterKind, Screen, Session, ViewRect};
 pub use spawn::OnAdded;
 pub use state::{HintCounter, Individual, State, TileState, World};
 pub use subsystem::Subsystem;
-pub use tables::{Art, Tables};
+pub use tables::{ALIEN_PICTURE_BASE, ALIEN_PICTURES, AlienPicture, Art, Tables};
 pub use tallies::{Cause, Tallies, Tally};
 pub use tile::{Dir, Level, MAP_SIZE, TILE_COUNT, Terrain, Tile};
 pub use view::{Layers, ObjectState, ParkView, PlaceError};
