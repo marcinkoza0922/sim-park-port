@@ -1,8 +1,10 @@
 # Architecture overview
 
-Current state: M1–M2 crates done; wave 2 (M4, the first playable slice) has its contract in
-place (`park-assets`, `park-sim`, `park-render`). There is no game binary yet; the root
-`sim-park-port` binary is a placeholder.
+Current state: M1 done, M2 crates done; wave 2 (M4, the first playable slice) is nearly done.
+`park-game` is the game: start-up, the launch screens and the park view, on the simulation core
+(`park-sim`) and the park renderer (`park-render`). The weekly ecology (plants, animals,
+visitors), email, disasters, the PDA pages and Rizzo are wave 3. The root `sim-park-port`
+binary is a placeholder.
 
 ## Crates
 
