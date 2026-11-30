@@ -1,0 +1,291 @@
+//! The windowed runtime: winit's event loop and app lifecycle, presenting through a wgpu
+//! surface.
+//!
+//! Lifecycle (the Android model, which desktops are a simple case of): the GPU device is
+//! created on the first `resumed`, the surface on every `resumed`, and the surface is dropped
+//! on `suspended`. The window, device, framebuffer and game state survive suspension.
+
+mod keys;
+mod surface;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::{Fullscreen, Window, WindowId};
+
+use self::surface::{Acquired, WindowSurface};
+use crate::Error;
+use crate::framebuffer::{Framebuffer, Palette, Size};
+use crate::game::{Config, Context, Game};
+use crate::gpu::{Gpu, Renderer};
+use crate::input::{Event, Modifiers};
+use crate::pacing::FramePacer;
+use crate::scaling::Viewport;
+
+/// Opens a window and runs `game` until it quits or the window is closed.
+pub fn run<G: Game>(config: Config, game: G) -> Result<(), Error> {
+    let event_loop = EventLoop::new().map_err(Error::EventLoop)?;
+    event_loop.set_control_flow(ControlFlow::Wait);
+    let instance = Gpu::instance(Some(Box::new(event_loop.owned_display_handle())));
+    let mut app = App::new(config, game, instance);
+    event_loop.run_app(&mut app).map_err(Error::EventLoop)?;
+    app.error.map_or(Ok(()), Err)
+}
+
+struct App<G> {
+    config: Config,
+    game: G,
+    ctx: Context,
+    instance: wgpu::Instance,
+    gpu: Option<Gpu>,
+    renderer: Option<(Renderer, wgpu::TextureFormat)>,
+    window: Option<Arc<Window>>,
+    surface: Option<WindowSurface>,
+    fb: Framebuffer,
+    palette: Palette,
+    pacer: FramePacer,
+    last_frame: Option<Instant>,
+    cursor: Option<(f64, f64)>,
+    modifiers: Modifiers,
+    suspended: bool,
+    error: Option<Error>,
+}
+
+impl<G: Game> App<G> {
+    fn new(config: Config, game: G, instance: wgpu::Instance) -> Self {
+        Self {
+            ctx: Context::new(config.pacing),
+            fb: Framebuffer::new(config.framebuffer),
+            pacer: FramePacer::new(config.pacing, config.max_ticks_per_frame),
+            config,
+            game,
+            instance,
+            gpu: None,
+            renderer: None,
+            window: None,
+            surface: None,
+            palette: Palette::default(),
+            last_frame: None,
+            cursor: None,
+            modifiers: Modifiers::default(),
+            suspended: false,
+            error: None,
+        }
+    }
+
+    fn fail(&mut self, event_loop: &ActiveEventLoop, error: Error) {
+        log::error!("{error}");
+        self.error.get_or_insert(error);
+        event_loop.exit();
+    }
+
+    fn send(&mut self, event_loop: &ActiveEventLoop, event: &Event) {
+        self.game.event(event, &mut self.ctx);
+        if self.ctx.quit_requested() {
+            event_loop.exit();
+        }
+    }
+
+    fn create_window(&self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, Error> {
+        let scale = self.config.window_scale.max(1);
+        let fb = self.config.framebuffer;
+        let mut attributes = Window::default_attributes()
+            .with_title(self.config.title.clone())
+            .with_inner_size(PhysicalSize::new(fb.width * scale, fb.height * scale))
+            .with_resizable(self.config.resizable);
+        if self.config.fullscreen {
+            attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)));
+        }
+        Ok(Arc::new(event_loop.create_window(attributes).map_err(Error::Window)?))
+    }
+
+    /// Creates the surface (and on first use the device and pipeline) for the window.
+    fn create_surface(&mut self, window: &Arc<Window>) -> Result<(), Error> {
+        let surface =
+            self.instance.create_surface(Arc::clone(window)).map_err(Error::CreateSurface)?;
+        if self.gpu.is_none() {
+            let gpu = Gpu::new(&self.instance, Some(&surface))?;
+            log::info!("GPU adapter: {}", gpu.describe());
+            self.gpu = Some(gpu);
+        }
+        let Some(gpu) = &self.gpu else { return Ok(()) };
+        let surface = WindowSurface::new(surface, window, gpu, self.config.vsync)?;
+        let format = surface.view_format();
+        if self.renderer.as_ref().is_none_or(|(_, f)| *f != format) {
+            self.renderer = Some((Renderer::new(&gpu.device, format), format));
+        }
+        self.ctx.set_window_size(Some(surface.size()));
+        self.surface = Some(surface);
+        Ok(())
+    }
+
+    fn viewport(&self) -> Option<Viewport> {
+        self.surface.as_ref().map(|s| Viewport::fit(self.fb.size(), s.size()))
+    }
+
+    fn pointer_event(&self, (x, y): (f64, f64)) -> Option<Event> {
+        let viewport = self.viewport()?;
+        let pos = viewport.to_logical(x, y);
+        Some(Event::PointerMoved { pos, inside: viewport.contains(pos) })
+    }
+
+    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+        let now = Instant::now();
+        let elapsed = self.last_frame.map_or(Duration::ZERO, |t| now - t);
+        self.last_frame = Some(now);
+        self.pacer.set_pacing(self.ctx.pacing());
+        for _ in 0..self.pacer.advance(elapsed) {
+            self.game.update(&mut self.ctx);
+        }
+        self.game.draw(&mut self.fb, &mut self.palette);
+        if self.ctx.quit_requested() {
+            event_loop.exit();
+            return;
+        }
+        let (Some(gpu), Some(surface), Some((renderer, _))) =
+            (&self.gpu, &mut self.surface, &mut self.renderer)
+        else {
+            return;
+        };
+        let max = gpu.max_texture_side();
+        if self.fb.width() > max || self.fb.height() > max {
+            let error = Error::TooLarge { size: self.fb.size(), max };
+            self.fail(event_loop, error);
+            return;
+        }
+        let viewport = Viewport::fit(self.fb.size(), surface.size());
+        match surface.acquire(gpu) {
+            Acquired::Frame(frame) => {
+                renderer.upload(
+                    &gpu.device,
+                    &gpu.queue,
+                    &self.fb,
+                    &self.palette,
+                    &viewport,
+                    self.config.border,
+                );
+                let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+                    format: Some(surface.view_format()),
+                    ..Default::default()
+                });
+                let mut encoder =
+                    gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                renderer.draw(&mut encoder, &view);
+                gpu.queue.submit([encoder.finish()]);
+                if let Some(window) = &self.window {
+                    window.pre_present_notify();
+                }
+                gpu.queue.present(frame);
+            }
+            Acquired::Skip => {}
+            Acquired::Lost => {
+                log::warn!("surface lost; recreating it");
+                self.surface = None;
+                if let Some(window) = self.window.clone()
+                    && let Err(e) = self.create_surface(&window)
+                {
+                    self.fail(event_loop, e);
+                }
+            }
+        }
+    }
+}
+
+impl<G: Game> ApplicationHandler for App<G> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let window = match self.window.clone() {
+            Some(window) => window,
+            None => match self.create_window(event_loop) {
+                Ok(window) => {
+                    self.window = Some(Arc::clone(&window));
+                    window
+                }
+                Err(e) => return self.fail(event_loop, e),
+            },
+        };
+        if let Err(e) = self.create_surface(&window) {
+            return self.fail(event_loop, e);
+        }
+        self.last_frame = None;
+        self.pacer.reset();
+        if self.suspended {
+            self.suspended = false;
+            self.send(event_loop, &Event::Resumed);
+        }
+        window.request_redraw();
+    }
+
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.suspended = true;
+        self.surface = None;
+        self.ctx.set_window_size(None);
+        self.send(event_loop, &Event::Suspended);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => {
+                self.send(event_loop, &Event::CloseRequested);
+                event_loop.exit();
+            }
+            WindowEvent::Resized(size) => {
+                let size = Size::new(size.width, size.height);
+                if let (Some(gpu), Some(surface)) = (&self.gpu, &mut self.surface) {
+                    surface.resize(gpu, size);
+                    self.ctx.set_window_size(Some(surface.size()));
+                }
+                self.send(event_loop, &Event::Resized(size));
+            }
+            WindowEvent::RedrawRequested => self.frame(event_loop),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = Some((position.x, position.y));
+                if let Some(event) = self.pointer_event((position.x, position.y)) {
+                    self.send(event_loop, &event);
+                }
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.cursor = None;
+                self.send(event_loop, &Event::PointerLeft);
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let pos = self.cursor.and_then(|c| self.pointer_event(c));
+                if let Some(Event::PointerMoved { pos, .. }) = pos {
+                    let button = keys::mouse_button(button);
+                    let pressed = state.is_pressed();
+                    self.send(event_loop, &Event::PointerButton { pos, button, pressed });
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (x, y) = keys::wheel(delta);
+                self.send(event_loop, &Event::Wheel { x, y });
+            }
+            WindowEvent::Touch(touch) => {
+                if let Some(viewport) = self.viewport() {
+                    let pos = viewport.to_logical(touch.location.x, touch.location.y);
+                    let phase = keys::touch_phase(touch.phase);
+                    self.send(event_loop, &Event::Touch { id: touch.id, phase, pos });
+                }
+            }
+            WindowEvent::ModifiersChanged(m) => self.modifiers = keys::modifiers(m.state()),
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+                let event = keys::key_event(&event, self.modifiers);
+                self.send(event_loop, &Event::Key(event));
+            }
+            WindowEvent::Focused(focused) => self.send(event_loop, &Event::Focus(focused)),
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _: &ActiveEventLoop) {
+        // Draw continuously; presentation (vsync) paces the loop.
+        if self.surface.is_some()
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+    }
+}
