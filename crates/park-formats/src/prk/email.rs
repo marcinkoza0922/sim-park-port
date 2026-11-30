@@ -19,7 +19,9 @@ pub const GRAPH_LEN: usize = 20;
 pub struct Email {
     /// +0x00: the message's resource ID in `COMPUTER.SPD` type 7 (16000 + entry index).
     pub message: u32,
-    /// +0x04, +0x08, +0x0c: three 32-bit fields (status flags; see the spec).
+    /// +0x04: 1 once the message has been opened ("Read" tick), else 0;
+    /// +0x08: always 0 in the saves seen;
+    /// +0x0c: 1 once a question message was answered Yes, else 0.
     pub fields: [u32; 3],
     /// +0x10: the date shown in the list, e.g. `May. '00` (Windows-1252, NUL-terminated).
     pub date: String,
@@ -43,6 +45,14 @@ impl Email {
         let mut raw = [0; EMAIL_LEN];
         raw.copy_from_slice(body);
         Ok(Self { message, fields, date, raw })
+    }
+
+    pub fn read(&self) -> bool {
+        self.fields[0] != 0
+    }
+
+    pub fn accepted(&self) -> bool {
+        self.fields[2] != 0
     }
 
     /// The entry index in email group 16000, if the ID is in that group's range.

@@ -22,7 +22,8 @@ pub struct Individual {
     /// +3: [`Self::FLAG_NOT_PATH`] on everything except paths; [`Self::FLAG_DEAD`] on dead
     /// plants.
     pub flags: u8,
-    /// +4: on visitors, the colour-set number (0–65); 0 on everything else.
+    /// +4: on visitors, a number 0–99 believed to be the colour-set number (values up to 97
+    /// seen, beyond R2's 0–65); 0 on everything else.
     pub colour_set: u32,
     /// +8: the object type number.
     pub kind: u16,

@@ -2,8 +2,8 @@
 //! kind, small and full-size maps, water with edge masks, and the rejections.
 
 use park_formats::prk::build::{self, Builder};
-use park_formats::prk::{Individual, Park};
 use park_formats::prk::container::{self, ChunkId};
+use park_formats::prk::{Individual, Park};
 
 use super::Seed;
 
@@ -41,13 +41,8 @@ pub fn seeds() -> Vec<Seed> {
             *t = 0x31;
         }
     }
-    let ind = |state: u8, progress: u8, flags: u8, kind: u16, x: u16, y: u16, health: u16| Individual {
-        state,
-        progress,
-        flags,
-        health,
-        age: 3,
-        ..Individual::new(kind, x, y)
+    let ind = |state: u8, progress: u8, flags: u8, kind: u16, x: u16, y: u16, health: u16| {
+        Individual { state, progress, flags, health, age: 3, ..Individual::new(kind, x, y) }
     };
     full.individuals = vec![
         ind(0, 0, 0x10, 1, 1, 1, 40),
@@ -59,7 +54,8 @@ pub fn seeds() -> Vec<Seed> {
         ind(0, 0, 0x90, 58, 7, 7, 0),
     ];
     full.visitors = vec![Individual { colour_set: 32, ..ind(0x40, 18, 0x10, 0, 2, 4, 85) }];
-    full.species = vec![(1, 60, (0..50).collect()), (101, 61, vec![1; 50]), (130, 3, vec![0, 1, 1, 1])];
+    full.species =
+        vec![(1, 60, (0..50).collect()), (101, 61, vec![1; 50]), (130, 3, vec![0, 1, 1, 1])];
     full.emails = vec![(16093, b"May. '00".to_vec()), (16004, b"Jan. '03".to_vec())];
     full.graph = [1, 101, 0, 0, 0];
     full.money = 100_000;

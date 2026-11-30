@@ -3,18 +3,21 @@
 The file the game writes with Park > Save… and reads with "Play a Saved Park" or Park >
 Open…. Parser: `park_formats::prk`; tool: `park-tool prk <file> [--map] [--histories]`.
 
-**How this was learned.** Only from files the game wrote: about 60 saves made with
+**How this was learned.** Only from files the game wrote: about 70 saves made with
 `ref-driver` in a reference install under controlled differences (task 2D, 2026-11-30):
 a fresh park saved twice in a row; the same park after one tree, a scroll of the view, one
 path tile, a gazebo, the Water tool once and twice, an animal, a bird, a shrub and a flower,
 the WARBUCKS cheat, bulldozing, a hidden layer, and population graph slots; saves every
 10 s and every 50 s while the clock ran (weeks, year-ends, arrivals, deaths, emails); a
-new park in each of the nine climates and each difficulty; a 16-character name. Pairs of
-saves were diffed chunk by chunk. Confidence is given per field: **high** = confirmed by a
+new park in each of the nine climates and each difficulty; a 16-character name; emails
+opened, accepted and declined; dug water filled in again; parks loaded and saved again,
+in the same session and right after launch. Pairs of saves were diffed chunk by chunk. Confidence is given per field: **high** = confirmed by a
 controlled difference and consistent in every save, **medium** = consistent but inferred
 from uncontrolled runs, **low** = a guess. The real-save test
-(`crates/park-formats/tests/prk_saves.rs`) checks every rule marked high against a
-directory of saves named by `SIMPARK_PRK_DIR`; it is skipped without one. Saves are
+(`crates/park-formats/tests/prk_saves.rs`) checks the structural rules (chunk layout and
+sizes, form size, byte-exact round trip, edge masks, land flags under paths, record order,
+counters) against a directory of saves named by `SIMPARK_PRK_DIR`; it is skipped without
+one. Saves are
 game-generated data and stay out of the repository.
 
 All integers are little-endian.
@@ -93,7 +96,7 @@ zeros. The parser keeps every chunk's bytes so a file is written back unchanged.
 | 4 | Continental Cool | | |
 
 **Vegetation state.** The value R1 calls green / autumn / winter, matched against R1's
-thresholds over a two-year run in Continental Warm: 1 when *T* > 90 (first half-year) or
+thresholds over a four-year run in Continental Warm: 1 when *T* > 90 (first half-year) or
 ≥ 100 (second half), 2 at 80 ≤ *T* < 100 in the second half, 3 otherwise. A new park
 inherits the value from the park played before it in the same session (and so does the
 temperature in `STAT`) until its first weekly update; see [Findings](#findings-for-the-behaviour-specs).
@@ -113,15 +116,16 @@ temperature in `STAT`) until its first weekly update; see [Findings](#findings-f
 - **Edge masks** follow R2 §3 exactly, including the row wrap at *x* = 0 and *x* = 127
   (the NW neighbour of a tile at *x* = 0 is the last tile of the previous row): on deep
   water a bit is set when that neighbour isn't deep, on shallow water when it is land, and
-  never toward *y* = −1 or *y* = *h*. Checked on every water tile of every save (about
-  60 000); without the wrap 54 tiles of one map disagree. (high)
+  never toward *y* = −1 or *y* = *h*. Checked on every water tile of every save;
+  without the wrap 54 tiles of one map disagree. (high)
 - **Land flags**: a path tile gets 0x20 (`01` → `21`); each tile of a 2 × 2 gazebo gets
   0x30; bulldozing the gazebo returns its tiles to `01`. Planting a tree or placing an
   animal changes no terrain byte. (high)
 - **Water tool**: land `01` became shallow `fa` (moist, mask 0xF); a second use made it deep
   `fc` and its four land neighbours shallow with masks that exclude the deep side (`ba`,
-  `da`, `7a`, `ea`). (high)
-- **Moist land**: present on new maps (between 1.4 % and 24 % of land tiles), as R2 §13's
+  `da`, `7a`, `ea`). Bulldozing a dug shallow tile turned it back to land and kept the moist
+  bit: `fa` → `09`. (high)
+- **Moist land**: present on new maps (between about 2 % and 28 % of land tiles), as R2 §13's
   generator predicts for low land. (high that the bit is stored, medium for its origin)
 
 ## `STAT`
@@ -131,7 +135,7 @@ temperature in `STAT`) until its first weekly update; see [Findings](#findings-f
 | 0x00 | u32 | Balance from last year | high |
 | 0x04 | u32 | Tax Revenue | high |
 | 0x08 | u32 | Park Revenue | high |
-| 0x0c | u32 | Eco Awards | medium (no email money seen yet; the only budget slot left) |
+| 0x0c | u32 | Eco Awards | high (accepting a $300 gazebo rental added 300 here and to *M*) |
 | 0x10 | u32 | spent on Plants this year | high |
 | 0x14 | u32 | spent on Animals this year | high |
 | 0x18 | u32 | spent on People Stuff this year | high |
@@ -173,11 +177,11 @@ use the same 20-byte record.
 
 | Offset | Size | Field | Confidence |
 |---|---|---|---|
-| 0 | u8 | state: on a path, the join mask in bits 4–7; on an animal or visitor, a motion code (1–4) in bits 4–7 or a facing (1–8) in bits 0–3, never both; 0 on plants and structures | high for paths, medium for animals |
+| 0 | u8 | state: on a path, the join mask in bits 4–7; on an animal or visitor, a motion code (1–4) in bits 4–7 or a facing (1–8) in bits 0–3, never both; on a structure, 2 while visitors were using it (a gazebo after a rental), else 0; 0 on plants | high for paths, medium for animals and structures |
 | 1 | u8 | progress *v* across the tile (0–48, R2 §8); 24 when just placed; 0 on plants and structures | medium |
 | 2 | u8 | 0 | medium |
 | 3 | u8 | flags: 0x10 on everything except paths; 0x80 (with 0x10) on dead plants | high |
-| 4 | u32 | visitor colour-set number (32 and 51 seen; R2 §9 says 0–65); 0 on non-visitors | medium |
+| 4 | u32 | on visitors a number from 6 to 97 in the saves (16 visitors), believed to be the colour-set number of R2 §9, though R2 gives 0–65; 0 on everything else | medium for "visitor-only", low for the meaning |
 | 8 | u16 | object type number (R4); 0 on visitors | high |
 | 10 | u16 | *x* | high |
 | 12 | u16 | *y* | high |
@@ -197,20 +201,23 @@ use the same 20-byte record.
 - **Animals**: bits 4–7 took the values 1–4 and bits 0–3 the values 2, 5, 7. That fits
   R2 §8: a walking creature moves along one of four directions, a standing or turning one
   has a facing 1–8. Which code is which direction was not established. (low for the mapping)
+- **Visitors** (`PERS`) have type 0, health 85, flags 0x10, motion and progress like
+  animals. Accepting the pond-scum gazebo rental added 13 `PERS` records around the gazebo
+  at once (R1: 13 visitors) and set the gazebo's state byte to 2. (high)
 - **What is not here**: the free-unit counts of gift emails, the ranger class, the arrival
   queue, the hint counter, the layer visibility mask and the view origin (see
   [Not stored](#not-stored)).
 
 ## `NSPC`: species records
 
-One per species that has been in the park this session's park, including species that have
-left or died out; sorted by type number. Paths and structures have none. (high)
+One per species that has been in this park, including species that have left or died
+out; sorted by type number. Paths and structures have none. (high)
 
 | Offset | Size | Field | Confidence |
 |---|---|---|---|
 | 0x00 | u32 | type number | high |
 | 0x04 | 12 | 0 | medium |
-| 0x10 | u32 | unknown; 0 on plants, small single-precision floats on animals (0.03, 2.0, 7.0, 8.0, …), changing weekly | low |
+| 0x10 | u32 | unknown; mostly 0 on plants, small single-precision floats on animals (0.03, 2.0, 7.0, 8.0, …), changing weekly | low |
 | 0x14 | u32 | unknown, same kind of values | low |
 | 0x18 | 10 | 0 | medium |
 | 0x22 | u16 | unknown; 0 on plants, 2–12 on some animals | low |
@@ -219,7 +226,7 @@ left or died out; sorted by type number. Paths and structures have none. (high)
 | 0x28 | u16 | flags: 0x60 (American Elm), 0xd0 (Bearberry), 0xe0 (Bluebell) on plants; 0x88 or 0x8c on animals | low |
 | 0x2a | 12 | 0 | medium |
 | 0x36 | 5 rings | population histories, below | high for ring 0, medium for the others |
-| 0x19e | u32 | weeks counter (see below) | medium |
+| 0x19e | u32 | weeks counter (see below) | high |
 | 0x1a2 | 5 × (u32, u32) | per ring: capacity, position | high |
 | 0x1ca | 58 | 0 | medium |
 
@@ -235,18 +242,24 @@ left or died out; sorted by type number. Paths and structures have none. (high)
 
 - A sample is the number of living individuals of the species when the weekly pass reaches
   it (planting seven elms gave 7s; a shrub that died gave 1s then 0s). (high)
-- The **position** of ring *k* is (samples taken) mod capacity; the newest sample is at
-  the position (ring 0 in a fresh park: position 3 after the third week, the newest count
-  at slot 3). (high for ring 0)
-- The periods come from a 196-week park: positions 46, 39, 19, 3, 1 = 196 mod 50, ⌊196/5⌋,
-  ⌊196/10⌋, ⌊196/50⌋, ⌊196/100⌋. (medium: one park; the graph's 1/5/10/50/100-year choices
-  presumably read these rings, but which ring serves which choice was not checked)
-- Every record carries the same counters. In a save made while the weekly pass is running,
-  species already visited have counters one ahead of the rest. (high)
-- **Weeks counter (+0x19e)**: in a session's first park it equals ring 0's sample count
-  (weeks since the park started). After Park > New it keeps counting from the previous
-  parks while the ring positions start again, so it is not a reliable age of the park.
-  (medium)
+- The **weeks counter** (+0x19e) is kept per record and goes up by one each time the
+  species is sampled, normally once a week. Ring 0 takes every sample; ring *k* also takes
+  one when the counter becomes a multiple of its period (1, 5, 10, 50, 100). The counter is
+  not reset by Park > New: it continues from the previous park's value, and a record
+  created later (a species arriving) starts with the current value. The ring
+  **positions** count the samples each ring has taken since the record was created,
+  modulo its capacity, so they start at 0 for a species new to the park. The newest sample
+  is at the position. (high for ring 0 and the positions, medium for the per-ring rule)
+- Checks: a park started when the counter stood at 34 had, at counter 88, positions 4, 11,
+  5, 1, 0 (= 54 mod 50 and the multiples of 5, 10, 50, 100 in 35…88); at counter 144,
+  positions 10, 22, 11, 2, 1. The tour's park (first of its session, counter 196) had 46,
+  39, 19, 3, 1. In a session's first park the counter equals ring 0's sample count.
+- Records normally carry the same weeks counter. In a save made while the weekly pass is
+  running, species already visited are one ahead of the rest. Once, a species whose
+  population had just jumped (12 → 27 saplings) was two ahead, with two samples in one
+  week. (high for the first, observed once for the second)
+- The graph's year choices (1/5/10/50/100) presumably read these rings; which ring serves
+  which choice was not checked. (low)
 
 ## `EML `: emails
 
@@ -255,11 +268,15 @@ One per message in the PDA's email list, oldest first.
 | Offset | Size | Field | Confidence |
 |---|---|---|---|
 | 0x00 | u32 | message: the resource ID in `COMPUTER.SPD` type 7 (16000 + entry index) | high |
-| 0x04 | 3 × u32 | 0 in every save (unread, unanswered messages only); presumably the read and answer state | low |
+| 0x04 | u32 | read: 1 after the message was opened (the list's "Read" tick), else 0 | high |
+| 0x08 | u32 | 0 in every save | medium |
+| 0x0c | u32 | accepted: 1 after Yes on a question ("?") message; answering No left it 0 | high for Yes, medium for No |
 | 0x10 | 32 | date shown in the list, `May. '00` style (R1), Windows-1252, NUL-terminated, zero-padded | high |
 
-Seen: entry 93 dated the first month in every new park, entries 92, 2 and 4 (gazebo
-rentals) arriving later. The tour's save holds 93 and 101.
+Seen: entry 93 dated the first month in every new park; 92, 2, 4 and 39 arriving later;
+the tour's save holds 93 and 101. Opening a message set +0x04; accepting gazebo rental 2
+set +0x04 and +0x0c, added $300 to Eco Awards and money, and added 13 visitors; declining
+rental 4 set only +0x04.
 
 ## `GRAF`: population graph slots
 
@@ -275,14 +292,22 @@ selected (1/5/10/50/100) is not stored.
 Changing these and saving changed no byte except the uninitialised ones and the random
 state:
 
-- **The view origin.** Scrolling the view two steps changed nothing. (high) How the game
-  places the view on load is not established here.
+- **The view origin.** Scrolling the view two steps changed nothing. (high) Loading a park
+  with Park > Open… in the same session left the view where it was; loading the same file
+  right after launching put the view somewhere else (twice, at two different places on the
+  same map), plausibly R2 §11's random start-position search. (medium)
 - **The layer visibility mask.** Hiding the Shrubs layer changed nothing. (high)
 - **The pause state.** Saves made paused and running differ only in the fields the clock
   moves. (medium; interface.md says a loaded park runs unpaused)
 
+- **Free units from a gift email.** Accepting "Aspen bumper crop" (entry 39) made the
+  Quaking Aspen card cost $0, but the save changed only that email's read and accepted
+  words. Loading the file right after launching showed the card at $50 again: the free
+  units are lost on save. (Loading it in the same session kept $0, because the running
+  game's count wasn't reset.) (high)
+
 Not found in any field, and not testable with these saves (each would need its event to
-happen): free-unit counts from gift emails, the ranger class, the arrival queue, the hint
+happen): the ranger class, the arrival queue, the hint
 counter, the MERRYMERRY cheat state, the cold level, insect and fish pools, active
 disasters. A park that holds any of these may add chunks or use fields marked unknown.
 
@@ -308,7 +333,8 @@ describes for loading.
 - **R2 §3 terrain byte: confirmed.** Kind in bits 0–2 (1, 2, 4), bit 3 moist, edge mask in
   bits 4–7 on water with R2's exact rule including the row wrap. On land the high bits are
   R4's occupied (0x10) and developed (0x20) states.
-- **R2 §11, view origin: not saved.**
+- **R2 §11, view origin: not saved.** See [Not stored](#not-stored) for where it goes on
+  load.
 - **R1, what a save stores: partly confirmed.** The generator state (+0x20 of `STAT`) and a
   week-progress field (+0x28) are saved, and a mid-week save shows some species already
   sampled for the week, as R1 Q3 says.
@@ -317,13 +343,26 @@ describes for loading.
   December, the new park's saved vegetation state was 3 (winter) and its trees were drawn
   bare in May until the first week; the saved temperature was also the previous park's.
   The vegetation and temperature are not reset by Park > New.
-- **R4 moist**: filling and loading were not tested; see open questions.
+- **R4 moist: confirmed for filling, contradicted for loading.** Bulldozing a dug shallow
+  tile back to land stored `09` (land, moist), as R4 says. R4 defines moist as "water, or
+  water since it was last generated or loaded", which implies loading clears it; but the
+  bit is saved, and after loading that file and saving again the tile was still `09` (and
+  the moist land count unchanged). Loading keeps the moist state.
+- **R1 / interface, loading runs the clock: confirmed.** A park saved while paused ran
+  after Park > Open… (the step went 200 → 203 before the next save).
+- **R1 gifts: free units are not saved.** R1 doesn't say whether they are; a save drops
+  them, and a load within the same session doesn't reset the running count (see
+  [Not stored](#not-stored)).
+- **R1 year-end and purchases: confirmed** to the dollar (see `STAT`).
+- **R2 §9 colour sets: question.** If `PERS` +4 is the colour-set number, the game
+  assigns values above 65 (up to 97 seen).
 
 ## Open questions
 
-- The three `EML ` status words: read, accepted, declined?
+- `EML ` +0x08 (perhaps "declined", if declining was not registered by the click).
 - `NSPC` +0x10, +0x14, +0x22, +0x26, +0x28.
 - The animal motion codes and facings, against R2 §8 and the animation definitions.
 - The week phase numbering.
-- Whether bulldozing filled water leaves the moist bit, and whether loading clears it (R4).
-- Where the view is placed on load.
+- Exactly where the view is placed when a park is loaded right after launch.
+- The ranger class, free units, arrival queue, hint counter and cheat state: not seen in
+  any field (their events didn't happen in these saves).

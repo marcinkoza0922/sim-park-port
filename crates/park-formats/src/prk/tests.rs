@@ -180,3 +180,15 @@ fn rejects_bad_fields() {
     assert!(Email::parse(&[b'x'; 48]).is_err(), "no NUL in the date");
     Graph::parse(&[0; 21]).unwrap_err();
 }
+
+#[test]
+fn email_status_words() {
+    let mut body = Builder::email_body(16002, b"Jan. '01");
+    let e = Email::parse(&body).unwrap();
+    assert!(!e.read() && !e.accepted());
+    body[4] = 1;
+    body[12] = 1;
+    let e = Email::parse(&body).unwrap();
+    assert!(e.read() && e.accepted());
+    assert_eq!((e.entry(), e.date.as_str()), (Some(2), "Jan. '01"));
+}

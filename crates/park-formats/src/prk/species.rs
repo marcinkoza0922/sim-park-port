@@ -22,7 +22,7 @@ pub const RING_PERIOD: [u32; 5] = [1, 5, 10, 50, 100];
 pub struct History {
     /// Number of individuals at each sample, in ring order (not time order).
     pub samples: Vec<u16>,
-    /// The ring's position counter: samples taken so far, modulo the capacity.
+    /// Samples taken in this park, modulo the capacity; the newest sample is at this slot.
     pub position: u32,
 }
 
@@ -41,7 +41,8 @@ pub struct Species {
     pub unknown26: u16,
     /// +0x28: a bit set; 0x60, 0xd0, 0xe0 seen on plants, 0x88 and 0x8c on animals.
     pub flags: u16,
-    /// +0x19e: weeks recorded since the park started (all records hold the same value).
+    /// +0x19e: weeks since the game was launched (not reset by a new park). Each week it
+    /// goes up by one, then ring *k* samples if it is a multiple of [`RING_PERIOD`]`[k]`.
     pub weeks: u32,
     /// The five rings: weekly (≈ 1 year) and every 5, 10, 50 and 100 weeks.
     pub histories: [History; 5],
@@ -103,7 +104,8 @@ impl Species {
     }
 
     /// The weekly history in time order, oldest first, ending with the newest sample: the
-    /// last `min(weeks, 50)` weekly samples.
+    /// last `min(weeks, 50)` weekly samples. In a park started after the first of a session
+    /// the oldest of these may predate the park; they read 0.
     pub fn weekly(&self) -> Vec<u16> {
         let ring = &self.histories[0];
         let len = ring.samples.len();

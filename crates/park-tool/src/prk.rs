@@ -176,8 +176,17 @@ fn write_species(out: &mut impl Write, s: &Species, name: &str, all: bool) -> an
     let weekly: Vec<String> = s.weekly().iter().map(u16::to_string).collect();
     writeln!(
         out,
-        "  {:>3} {:<20} flags {:#06x} u10 {:#010x} u14 {:#010x} u22 {} u26 {} weeks {}",
-        s.kind, name, s.flags, s.unknown10, s.unknown14, s.unknown22, s.unknown26, s.weeks
+        "  {:>3} {:<20} flags {:#06x} u10 {:#010x} ({}) u14 {:#010x} ({}) u22 {} u26 {} weeks {}",
+        s.kind,
+        name,
+        s.flags,
+        s.unknown10,
+        f32::from_bits(s.unknown10),
+        s.unknown14,
+        f32::from_bits(s.unknown14),
+        s.unknown22,
+        s.unknown26,
+        s.weeks
     )?;
     writeln!(out, "      weekly (oldest first): {}", weekly.join(" "))?;
     if all {
