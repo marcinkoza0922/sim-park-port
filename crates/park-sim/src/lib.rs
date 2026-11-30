@@ -20,6 +20,7 @@ mod cards;
 mod clock;
 mod command;
 mod evaluation;
+pub mod events;
 mod food;
 mod history;
 mod mailbox;

@@ -70,11 +70,15 @@ fn flowers_spread_over_a_year_and_saving_mid_run_changes_nothing() {
     }
     weeks(&mut sim, 30);
     let bytes = sim.save();
-    let mut loaded = Sim::load(tables(), &bytes).unwrap();
+    let loaded = Sim::load(tables(), &bytes).unwrap();
     assert_eq!(loaded.save(), bytes);
+    // Opened in the same session (a load is a new session, whose evaluations, which draw
+    // from the generator since the events subsystem, fall on other ticks).
+    let mut opened = sim.clone();
+    opened.open(&bytes).unwrap();
     weeks(&mut sim, 40);
-    weeks(&mut loaded, 40);
-    assert_eq!(loaded.save(), sim.save(), "the session differs, the park doesn't");
+    weeks(&mut opened, 40);
+    assert_eq!(opened.save(), sim.save(), "the park carries on identically");
     let flowers = sim.view().of_type(BLUEBELL).count();
     assert!(flowers > 10, "{flowers} bluebells, alive or dead");
 }

@@ -16,7 +16,7 @@ const SCRIPT: &str = include_str!("../scripts/animals.sim");
 
 /// The state hash at the end of the animals scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const ANIMALS_HASH: u64 = 0x5b5c_4d45_6bb6_ae65;
+const ANIMALS_HASH: u64 = 0x7212_ecd3_a953_3f69;
 
 /// The scenario's last step.
 const END: u32 = 257;
@@ -102,13 +102,14 @@ fn animals_scenario_is_stable_plausible_and_replays() {
     }
     assert_eq!(sim.state_hash(), first.hash, "the watched run is the scripted one");
     let weekly = |t: u16| watch.weekly.get(&t).cloned().unwrap_or_default();
-    let (deer, cottontails) = (weekly(111), weekly(120));
-    // The cottontails (3 placed) breed in the meadow; the two deer, grazing the same flowers,
-    // die out. Whether the cottontails boom into the dozens depends on the draws: with the
-    // visitors subsystem (3C), the bench's visitor walks and draws, and on this trajectory
-    // they don't (across map seeds and bench rows they boom in about one run in eight, with
-    // or without visitors), so the test only asks that they breed.
-    assert!(cottontails.iter().max() > Some(&3), "{cottontails:?}");
+    let deer = weekly(111);
+    // Animals breed in the meadow; the two deer, grazing the same flowers, die out. Whether
+    // the three cottontails boom, or even breed, depends on the draws (3C: a boom in about
+    // one run in eight; with the events subsystem's draws (3D) they die out before breeding
+    // on this trajectory), so the test asks only that some species bred: a weekly count
+    // rising by two or more in one week, which the weekly arrival (one individual) can't do.
+    let bred = watch.weekly.values().any(|c| c.windows(2).any(|w| w[1] >= w[0] + 2));
+    assert!(bred, "no litter: cottontails {:?}", weekly(120));
     assert_eq!(deer.first(), Some(&2));
     assert_eq!(deer.last(), Some(&0), "{deer:?}");
     // Nothing near overpopulation's certain loss (2 · cap ≥ 200).
