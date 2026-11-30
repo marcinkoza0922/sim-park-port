@@ -211,6 +211,15 @@ impl Pda {
         }
     }
 
+    /// Identa-Species' species being identified and its list's types, when that page is
+    /// shown (tests, traces).
+    pub fn identa(&self) -> Option<(Option<ObjectType>, Vec<ObjectType>)> {
+        match &self.page {
+            Page::Identa(p) => Some(p.state()),
+            _ => None,
+        }
+    }
+
     /// The email message shown, if any (tests, traces).
     pub fn open_message(&self) -> Option<u32> {
         match &self.page {

@@ -143,6 +143,35 @@ pub struct Local {
     pub mail: Vec<LocalMessage>,
 }
 
+impl Local {
+    /// Delivers email `entry` dated `date` at the top of the stand-in mailbox; its id.
+    pub fn deliver(&mut self, entry: u16, date: &str) -> u32 {
+        let id = self.mail.iter().map(|m| m.message.id + 1).max().unwrap_or(1);
+        let message = Message { id, entry, date: date.to_owned(), read: false, answered: false };
+        self.mail.insert(0, LocalMessage { message, deleted: false });
+        id
+    }
+
+    /// Newest first, without deleted messages, at most 19 (`events.md` §4.2).
+    pub fn mailbox(&self) -> Vec<Message> {
+        self.mail.iter().filter(|m| !m.deleted).take(19).map(|m| m.message.clone()).collect()
+    }
+
+    /// The flags of `events.md` §4.3: every way out marks the message read, Delete deletes
+    /// it, and only Yes marks it answered (No leaves the question open).
+    pub fn mail(&mut self, id: u32, action: MailAction) {
+        let Some(m) = self.mail.iter_mut().find(|m| m.message.id == id) else { return };
+        match action {
+            MailAction::Leave | MailAction::Back | MailAction::No => m.message.read = true,
+            MailAction::Delete => m.deleted = true,
+            MailAction::Yes => {
+                m.message.answered = true;
+                m.message.read = true;
+            }
+        }
+    }
+}
+
 /// A stand-in mailbox entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalMessage {
@@ -211,21 +240,12 @@ pub fn identify(c: &mut Common, t: ObjectType) {
 
 /// The mailbox, newest first, trimmed (no deleted messages, at most 19).
 pub fn mailbox(c: &Common) -> Vec<Message> {
-    c.pda.local.mail.iter().filter(|m| !m.deleted).take(19).map(|m| m.message.clone()).collect()
+    c.pda.local.mailbox()
 }
 
-/// Leaves message `id` by `action`: the flags of `events.md` §4.3 (the sim also pays,
-/// accepts gifts and rentals).
+/// Leaves message `id` by `action` (the sim also pays, accepts gifts and rentals).
 pub fn mail(c: &mut Common, id: u32, action: MailAction) {
-    let Some(m) = c.pda.local.mail.iter_mut().find(|m| m.message.id == id) else { return };
-    match action {
-        MailAction::Leave | MailAction::Back | MailAction::No => m.message.read = true,
-        MailAction::Delete => m.deleted = true,
-        MailAction::Yes => {
-            m.message.answered = true;
-            m.message.read = true;
-        }
-    }
+    c.pda.local.mail(id, action);
 }
 
 /// The 50 values of a type's Population Graph at a scale, newest first (`pda.md` §9).
@@ -254,6 +274,22 @@ pub fn set_climate(c: &mut Common, climate: Climate) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mailbox_flags_and_trimming() {
+        let mut l = Local::default();
+        let ids: Vec<u32> = (0..21).map(|e| l.deliver(e, "May. '00")).collect();
+        let shown = l.mailbox();
+        assert_eq!(shown.len(), 19, "at most 19");
+        assert_eq!(shown[0].id, ids[20], "newest first");
+        l.mail(ids[20], MailAction::No);
+        assert!(l.mailbox()[0].read && !l.mailbox()[0].answered, "No keeps the question open");
+        l.mail(ids[20], MailAction::Yes);
+        assert!(l.mailbox()[0].answered);
+        l.mail(ids[19], MailAction::Delete);
+        assert_eq!(l.mailbox()[1].id, ids[18]);
+        assert_eq!(l.mailbox().len(), 19, "an older one comes back into view");
+    }
 
     #[test]
     fn yes_no_entries() {

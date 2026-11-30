@@ -173,6 +173,11 @@ impl Identa {
             Memory { category: self.category, place: self.species.map(|t| (t, self.path.clone())) };
     }
 
+    /// The species being identified and the list's types.
+    pub fn state(&self) -> (Option<ObjectType>, Vec<ObjectType>) {
+        (self.species, self.items.iter().map(|i| i.1).collect())
+    }
+
     fn node(&self) -> Option<&park_formats::call_text::identify::Node> {
         self.species?;
         self.tree.as_ref()?.node(&self.path)
