@@ -179,10 +179,11 @@ pub fn session_sink(layout: &Layout) -> Result<(Session, String)> {
     Ok((s, sink))
 }
 
-/// Starts a background recording (`exe record <args>`) in the session's process group.
+/// Starts a background recording (`exe record <args>`) in its own process group, so it
+/// outlives the shell that started it. `stop` ends it; so does unloading the sink.
 /// `args` are the foreground options; the recorder's messages go to `logs/record.log`.
 pub fn start_background(layout: &Layout, out: &Path, args: &[String]) -> Result<u32> {
-    let (session, _) = session_sink(layout)?;
+    session_sink(layout)?;
     if let Some((pid, path)) = background(layout)?
         && pid_alive(pid)
     {
@@ -201,7 +202,7 @@ pub fn start_background(layout: &Layout, out: &Path, args: &[String]) -> Result<
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
-        .process_group(i32::try_from(session.pid)?);
+        .process_group(0);
     let child = cmd.spawn().context("starting the recorder")?;
     let pid = child.id();
     drop(child);

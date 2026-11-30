@@ -147,6 +147,15 @@ pub enum Cmd {
         #[arg(long)]
         image: Option<PathBuf>,
     },
+    /// Read the park view's origin from the open park map's magenta rectangle.
+    Origin {
+        /// Read this screenshot instead of the live screen
+        #[arg(long)]
+        image: Option<PathBuf>,
+        /// The park's size in tiles
+        #[arg(long, default_value_t = 128)]
+        map_size: u16,
+    },
     /// Learn glyph templates from a park-view screen whose date and money texts you know.
     Learn {
         /// Learn from this screenshot instead of the live screen

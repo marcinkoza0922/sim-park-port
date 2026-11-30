@@ -15,6 +15,7 @@ pub mod font;
 pub mod guard;
 pub mod image;
 pub mod input;
+pub mod origin;
 pub mod paths;
 pub mod readout;
 pub mod record;

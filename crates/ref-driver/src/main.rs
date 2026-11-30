@@ -15,7 +15,7 @@ use ref_driver::font::Font;
 use ref_driver::input::{Button, Drag};
 use ref_driver::paths::Layout;
 use ref_driver::session::{self, Mode, Session, StartOptions, unix_millis};
-use ref_driver::{burst, guard, readout, sample, setup};
+use ref_driver::{burst, guard, origin, readout, sample, setup};
 
 use crate::cli::{ButtonArg, Cli, Cmd};
 use crate::commands::{screen, seconds};
@@ -137,6 +137,17 @@ fn run(command: Cmd, layout: &Layout) -> Result<()> {
             match r.money {
                 Some(m) => writeln!(out, "money: {m}")?,
                 None => writeln!(out, "money: ? ({})", r.raw_money)?,
+            }
+        }
+        Cmd::Origin { image, map_size } => {
+            let img = screen(layout, image)?;
+            let (left, top, right, bottom) =
+                origin::find_rect(&img).context("no magenta rectangle: is the park map open?")?;
+            let (ox, oy) = origin::origin(left, top, map_size);
+            writeln!(out, "rectangle: ({left}, {top})-({right}, {bottom})")?;
+            match origin::origin_tile(left, top, map_size) {
+                Some((tx, ty)) => writeln!(out, "origin: ({tx}, {ty})")?,
+                None => writeln!(out, "origin: about ({ox:.1}, {oy:.1}), off by one somewhere")?,
             }
         }
         Cmd::Learn { image, date, money, labels } => {
