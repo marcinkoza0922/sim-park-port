@@ -325,10 +325,11 @@ but never checked), never starve and never walk off the map. A visitor disappear
   Dirt Path, Packed Earth and Garbage do not do this);
 - its tile becomes water ([`objects.md`](objects.md#terrain-changes); visitors are removed
   like animals whose terrain mask misses the new level);
-- a disaster clears its tile (fire, Garbage Dump; outside this spec).
+- a disaster clears its tile (fire, Garbage Dump, and Alien Tiles laid on land; see
+  [`hazards.md`](hazards.md)) (corrected 2026-11-30, cross-check with R9).
 
-The Net and the bulldozer do not pick visitors. (confidence: high for the list; medium that
-the disasters remove them, which belongs to a disaster spec)
+The Net and the bulldozer do not pick visitors. (confidence: high, including the disasters,
+confirmed by R9)
 
 ### 8. Litter and garbage
 

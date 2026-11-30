@@ -141,7 +141,7 @@ its animation definition is group 30000 (see below). (confidence: medium)
 |---|---|---|
 | 0 | ordinary | none |
 | 1 | Dirt Path (173) | Joins neighbouring paths and entrances; becomes a bridge on water (see [Paths](#paths-and-bridges)). |
-| 2 | Garbage Dump (189) | Cannot be bulldozed. Appears through a disaster: a 5 × 5 area is cleared and filled, and 19–38 Rats (122) are released nearby. |
+| 2 | Garbage Dump (189) | Cannot be bulldozed. Appears through a disaster: a 5 × 5 area is cleared and filled, and 20–39 Rats (122) are released nearby (corrected 2026-11-30, cross-check with R9; details in `hazards.md`). |
 | 3 | Fire (ground 190, shrub 191, tree 192) | Cannot be bulldozed. Removing one re-evaluates the background music. |
 | 4 | Kudzu (ground 194, shrub 195) | Spreads instead of taking the normal plant health update; the microphone plays a fixed sound on it. |
 | 5 | Alien Tile (196) | Laid in a picture by the alien disaster. |
@@ -654,7 +654,7 @@ Animated types (those with an animation definition) are drawn from their animati
 | Visitor arrival spread | ±3 tiles | hard-coded | medium |
 | Arrival area | 1…126 in x and y | hard-coded | medium |
 | Ranger-class unlocks | Duck: Rizzo Award (204); Owl: Ranger Award (203); Wolf: Merry-Go-Round (181) | hard-coded | high (corrected 2026-11-29, cross-check with R4) |
-| Garbage Dump disaster | 5 × 5, 19–38 Rats | hard-coded and data (footprint 5) | medium |
+| Garbage Dump disaster | 5 × 5, 20–39 Rats (corrected 2026-11-30, cross-check with R9) | hard-coded and data (footprint 5) | high |
 | Random generator | *r* ← 1103515245 · *r* + 12345 (mod 2³²), output bits 16–30 | hard-coded | high |
 
 Climate table (index order as on the setup screen; temperatures in °F + 50):

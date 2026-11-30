@@ -302,7 +302,9 @@ random disaster roll starts it:
    Ranger Pat's "Kudzu gone crazy!" (`COMPUTER.SPD` type 7 group 16000, entry 65, an offer of 100
    volunteers) or Ranger John's "Kudzu all over" (entry 66), even odds. How and when emails
    are sent belongs to the email spec. No effect of accepting entry 65 on kudzu was found:
-   nothing in the game removes kudzu in bulk. Unlike fire, kudzu does not switch the
+   kudzu is removed in bulk only by fire (kudzu burns), the PAVEME cheat, or by being covered
+   by an alien invasion or a Garbage Dump (`hazards.md`; corrected
+   2026-11-30, cross-check with R9). Unlike fire, kudzu does not switch the
    background ambience.
 
 If no such species exists, nothing happens.

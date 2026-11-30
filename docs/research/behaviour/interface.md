@@ -628,13 +628,14 @@ its effect happens at once:
 |---|---|---|
 | WARBUCKS | money set to $100,000 | high |
 | CATSNDOGS | sound 4003, then 2,500 tries to drop a random species on a random tile, kept where the ground suits it | high |
-| PAVEME | every plant or animal is removed and an object with ID 174 (presumably pavement) put in its place | medium |
-| SDI | removes every placed object whose ID is 196 | medium |
-| HIALIENS | starts the alien invasion | medium |
-| MERRYMERRY | sound 20061 (empty) and makes the object with ID 181 available with a price of 200 | low |
-| BEAUREGARD | toggles a hidden flag (effect unknown) | low |
+| PAVEME | every plant (tree, shrub, grass or flower, alive or dead, including Kudzu, Charred Ground and UberGarbage) is removed and Packed Earth (174) put on its tile, free of charge; animals, visitors and structures are untouched (corrected 2026-11-30, cross-check with R9; see `hazards.md`) | high |
+| SDI | removes every Alien Tile (196) in the park, no sound (`hazards.md`) (corrected 2026-11-30, cross-check with R9) | high |
+| HIALIENS | starts the alien invasion with its own set of pictures (`hazards.md`) (corrected 2026-11-30, cross-check with R9) | high |
+| MERRYMERRY | sound 20061 (empty) and makes the Merry-Go-Round (181) available with a price of 200 (`hazards.md`, `objects.md`) (corrected 2026-11-30, cross-check with R9) | high |
+| BEAUREGARD | toggles the visitor-colour mode of `park-rendering.md` §9 (corrected 2026-11-30, cross-check with R9) | high |
 | RIZME | shows a Rizzo screen | low |
-| EMAIL | walks all species and marks something on each (unknown) | low |
+| EMAIL | accepts the mailbox's Yes/No messages at once, without marking them; repeatable; no message. Details in `events.md` (R8) (corrected 2026-11-30, cross-check with R9) | see `events.md` |
+| NOLAN | a message box titled "NoLaN WaS HeRe", question icon, OK button, text "No burger, but Scott and Serdar still get in the game." (spacing as in `hazards.md`) (added 2026-11-30, cross-check with R9) | high |
 
 ### PDA
 
@@ -766,7 +767,9 @@ Open questions:
   the card strip section (corrected 2026-11-29, cross-check with R4).
 - Which state of the compass eye shows sprite 9 (observe).
 - Content of `INTRO.SMK` and `BOSS.SMK` in an unripped copy.
-- Effects of the BEAUREGARD, RIZME, EMAIL and MERRYMERRY codes.
+- ~~Effects of the BEAUREGARD, RIZME, EMAIL and MERRYMERRY codes.~~ Answered: see the
+  Keyboard table, `hazards.md` §6 and `events.md`; RIZME's exact behaviour stays with R10
+  (corrected 2026-11-30, cross-check with R9).
 - Use of sprites 100–105 (dark category icons, 47×48).
 - About screen (scrolling credits) and printing dialogs: not studied.
 - Rizzo's on-screen presence (R10).

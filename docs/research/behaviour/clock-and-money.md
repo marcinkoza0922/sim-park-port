@@ -348,7 +348,9 @@ email and ranger-level subsystem and isn't specified here.
 #### Cheat
 
 Typing the letters **WARBUCKS** in the park view sets *M* to exactly 100,000 (it doesn't add or
-change any budget line) and shows "Wow! So much money!". (confidence: high)
+change any budget line). The text "Wow! So much money!" in the executable goes only to a
+disabled debug channel: nothing is shown on screen and no sound plays. (corrected 2026-11-30,
+cross-check with R9) (confidence: high)
 
 #### Low money
 
