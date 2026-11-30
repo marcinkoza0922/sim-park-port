@@ -11,6 +11,8 @@ pub mod email;
 pub mod encyclopedia;
 mod error;
 pub mod game_dir;
+pub mod ini;
+pub mod object_table;
 pub mod palette;
 mod reader;
 pub mod rizzo_script;
