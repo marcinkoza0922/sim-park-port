@@ -1,0 +1,117 @@
+//! `sim-harness`: run SimPark simulation scripts headless.
+
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use anyhow::Context as _;
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use park_assets::GameData;
+use park_sim::Tables;
+use sim_harness::{DumpMode, M4_SCRIPT, Options, run_source};
+
+#[derive(Debug, Parser)]
+#[command(about, version)]
+struct Cli {
+    #[arg(long, global = true, help = "Game directory [default: $SIMPARK_DIR, then ./SIMPARK]")]
+    game_dir: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Run a script.
+    Run {
+        script: PathBuf,
+        #[command(flatten)]
+        run: RunArgs,
+    },
+    /// Run a recorded command log; its `expect-hash` line checks the result.
+    Replay {
+        log: PathBuf,
+        #[command(flatten)]
+        run: RunArgs,
+    },
+    /// Run the built-in M4 scenario.
+    M4 {
+        #[command(flatten)]
+        run: RunArgs,
+    },
+    /// Print the built-in M4 scenario script.
+    ShowM4,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Dump {
+    None,
+    Events,
+    Week,
+    Tick,
+}
+
+#[derive(Debug, Args)]
+struct RunArgs {
+    /// Override the script's seed
+    #[arg(long)]
+    seed: Option<u32>,
+    /// What to write while running
+    #[arg(long, value_enum, default_value = "week")]
+    dump: Dump,
+    /// Periodic dumps write the full state instead of a summary line
+    #[arg(long)]
+    full: bool,
+    /// Full dumps include the terrain map
+    #[arg(long)]
+    terrain: bool,
+    /// Write the output here instead of standard output
+    #[arg(long)]
+    out: Option<PathBuf>,
+    /// Write the command log (a replayable script) here
+    #[arg(long)]
+    record: Option<PathBuf>,
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let (source, run) = match cli.command {
+        Command::ShowM4 => {
+            io::stdout().write_all(M4_SCRIPT.as_bytes())?;
+            return Ok(());
+        }
+        Command::Run { script: path, run } | Command::Replay { log: path, run } => {
+            let source =
+                fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+            (source, run)
+        }
+        Command::M4 { run } => (M4_SCRIPT.to_owned(), run),
+    };
+    let data = GameData::locate(cli.game_dir.as_deref())?;
+    let tables = Tables::from_game_data(&data);
+    let options = Options {
+        seed: run.seed,
+        dump: match run.dump {
+            Dump::None => DumpMode::None,
+            Dump::Events => DumpMode::Events,
+            Dump::Week => DumpMode::Week,
+            Dump::Tick => DumpMode::Tick,
+        },
+        full: run.full,
+        terrain: run.terrain,
+    };
+    let outcome = run_source(&source, tables, &options)?;
+    write(run.out.as_deref(), &outcome.output)?;
+    if let Some(path) = run.record {
+        fs::write(&path, &outcome.log).with_context(|| format!("writing {}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn write(path: Option<&Path>, text: &str) -> anyhow::Result<()> {
+    if let Some(p) = path {
+        return fs::write(p, text).with_context(|| format!("writing {}", p.display()));
+    }
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    Ok(out.flush()?)
+}

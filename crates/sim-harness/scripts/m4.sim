@@ -1,0 +1,37 @@
+# The M4 scenario (docs/design/parallel-work.md, wave 2): start a new park on a generated
+# map, plant trees, place a bench and a path, bulldoze something, and run past the first
+# year-end. Tiles are land on the map seed 1996 generates, near the start origin (45, 50).
+seed 1996
+newmap
+newpark "M4 Park" easy continental-warm
+
+# Three trees: each card plants its sapling ($50 each, Plants).
+place "American Elm" 52 54
+place "Red Maple" 54 53
+place "White Oak" 50 56
+
+# A bench, and a path leading away from its entrance (one tile toward +x).
+place "Bench" 56 58
+place "Dirt Path" 57 58
+place "Dirt Path" 58 58
+place "Dirt Path" 59 58
+place "Daisy" 57 59
+place "Daisy" 58 59
+
+# Dig a pond tile and fill it in again: the tile stays moist.
+place "Water" 48 60
+place "Water" 48 60
+bulldoze 48 60
+bulldoze 48 60
+
+# A month later, bulldoze the maple.
+week 4
+bulldoze 54 53
+expect objects 8
+
+# Run to the first year-end (Jan '01, step 48) and a little past it.
+until 48
+expect money 19370
+week 2
+expect step 50
+dump
