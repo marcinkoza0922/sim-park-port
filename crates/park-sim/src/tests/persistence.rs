@@ -233,8 +233,17 @@ fn out_of_range_creature_state_is_refused() {
     // The creature is the last thing before the empty wave 3 sections: ... progress u8,
     // motion u8, state u8, tick u8, has colours u8, colour set u8, then the individual count,
     // the identified count, 5 graph slots u16, the mailbox's next id and count, the history
-    // sample counter and count, the tally count and the subsystem count.
-    let end = bytes.len() - (4 + 4 + 10 + 8 + 8 + 4 + 4);
+    // sample counter and count, the tally count and the subsystem count, then each registered
+    // subsystem's section (name, length, bytes).
+    let sections: usize = crate::weekly::registry()
+        .iter()
+        .map(|s| {
+            let mut w = crate::Writer::new();
+            s.save(&mut w);
+            4 + s.name().len() + 4 + w.into_bytes().len()
+        })
+        .sum();
+    let end = bytes.len() - (4 + 4 + 10 + 8 + 8 + 4 + 4) - sections;
     let (colour, state, kind, progress) = (end - 1, end - 4, end - 5, end - 6);
     assert_eq!(bytes[colour], 107);
     assert_eq!(bytes[state], 8);
