@@ -30,15 +30,9 @@ pub fn game_area(win: &GameWindow) -> Result<Rgb> {
     // Children come bottom to top; paint everything above the game window.
     let above = children.iter().skip_while(|&&c| c != win.window).skip(1);
     for &child in above {
-        let attrs = win.conn.get_window_attributes(child)?.reply()?;
-        if attrs.map_state != MapState::VIEWABLE {
-            continue;
-        }
-        let geo = win.conn.get_geometry(child)?.reply()?;
-        let Ok(img) = window_image(win, child, geo.width, geo.height) else { continue };
-        let pos = win.conn.translate_coordinates(child, win.root, 0, 0)?.reply()?;
-        let dx = i32::from(pos.dst_x) - i32::from(win.origin.0);
-        let dy = i32::from(pos.dst_y) - i32::from(win.origin.1);
+        // A menu or box can close between QueryTree and these requests; X then answers with
+        // a Window error. Such a window is simply not painted (it is gone).
+        let Ok(Some((img, dx, dy))) = overlay(win, child) else { continue };
         for y in 0..img.height {
             for x in 0..img.width {
                 let (Ok(gx), Ok(gy)) = (
@@ -54,6 +48,21 @@ pub fn game_area(win: &GameWindow) -> Result<Rgb> {
         }
     }
     Ok(out)
+}
+
+/// A viewable window above the game: its image and its offset from the game area's
+/// top-left; `None` when it isn't viewable.
+fn overlay(win: &GameWindow, child: Window) -> Result<Option<(Rgb, i32, i32)>> {
+    let attrs = win.conn.get_window_attributes(child)?.reply()?;
+    if attrs.map_state != MapState::VIEWABLE {
+        return Ok(None);
+    }
+    let geo = win.conn.get_geometry(child)?.reply()?;
+    let img = window_image(win, child, geo.width, geo.height)?;
+    let pos = win.conn.translate_coordinates(child, win.root, 0, 0)?.reply()?;
+    let dx = i32::from(pos.dst_x) - i32::from(win.origin.0);
+    let dy = i32::from(pos.dst_y) - i32::from(win.origin.1);
+    Ok(Some((img, dx, dy)))
 }
 
 /// Draws the pointer onto `img` (a [`game_area`] capture) where it currently is. `GetImage`

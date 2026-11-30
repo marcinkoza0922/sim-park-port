@@ -8,6 +8,9 @@ Notes from running the original SimPark, and how to run it. Anyone may write her
   run against the reference game (task O2).
 - [`m4-comparison.md`](m4-comparison.md): the M4 scenario run side by side in `park-game` and
   the reference game, with every difference classified (task O3a).
+- [`long-runs.md`](long-runs.md): long runs for what short sessions can't reach: mail odds,
+  gifts and the free-unit quirk, a promotion, arrivals after planting, elm growth, Rizzo's
+  peek cycles over an hour (task O4).
 
 ## The reference install
 
@@ -361,6 +364,30 @@ dropped unless `--shots` is given, which keeps each as `<out>/NNNNNN.png` (up to
 and names it in the `shot` column. The run ends after `--count` samples or `--duration`
 seconds, or when the game exits; without either it runs until the game exits or is
 interrupted. `--out` defaults to `$SIMPARK_REF/samples/<unix ms>/`.
+
+**Watched regions** (added by O4). For runs of an hour or more, keeping every screenshot
+costs about 1 GB an hour at one sample a second. Instead, watch the parts of the screen where
+something is expected to happen:
+
+```sh
+ref-driver sample --every 1 --duration 6000 --changed-shots \
+    --region mail=0,436,40,40 --region left=0,146,80,200 --region elm=340,66,90,145
+```
+
+Each `--region name=x,y,w,h` (repeatable; names are letters, digits, `_` and `-`) adds a
+column `name` to `samples.csv`: the number of pixels in that rectangle that differ from the
+previous sample (0 in the first row). `--changed-shots` keeps the first screenshot and every
+one where some watched region changed, and nothing else. Examples from O4's runs: the
+new-mail flag (`mail=0,436,40,40`, sprite 312 at (10, 450)), Rizzo's left-edge peeks
+(`left=0,146,80,200`), his bottom peek (`bottom=288,396,64,84`), and a box around each
+planted tree (a stage change shows up as a large change in one box, a season change in all of
+them at once). Animals walking through a region also count, so expect some noise.
+
+A capture that fails while the game is still running (for example a drop-down menu closing
+mid-capture) doesn't end the run: that sample is skipped, a `# sample N skipped: …` line goes
+to stdout, and its number is missing from `samples.csv`. The new-mail flag toggles every
+500 ms, so an interval that is a multiple of 0.5 s can miss its flashing; use an odd interval
+such as 0.3 s to watch it.
 
 ### Example session
 

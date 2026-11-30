@@ -19,6 +19,7 @@ pub mod origin;
 pub mod paths;
 pub mod readout;
 pub mod record;
+pub mod region;
 pub mod sample;
 pub mod segment;
 pub mod session;

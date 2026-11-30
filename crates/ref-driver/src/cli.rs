@@ -184,8 +184,15 @@ pub enum Cmd {
         #[arg(long)]
         duration: Option<f64>,
         /// Keep every screenshot as <out>/NNNNNN.png (default: log only)
-        #[arg(long)]
+        #[arg(long, conflicts_with = "changed_shots")]
         shots: bool,
+        /// Watch a region, `name=x,y,w,h` (repeatable): a column `name` counts the pixels that
+        /// changed there since the previous sample
+        #[arg(long = "region", value_name = "NAME=X,Y,W,H")]
+        regions: Vec<ref_driver::region::Region>,
+        /// Keep only the first screenshot and those where a watched region changed
+        #[arg(long, requires = "regions")]
+        changed_shots: bool,
         /// Output directory
         #[arg(long)]
         out: Option<PathBuf>,

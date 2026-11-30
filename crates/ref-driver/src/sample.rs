@@ -5,6 +5,9 @@
 //! make the series drift. Each row is written and flushed as soon as it is taken, so a run
 //! that is interrupted still leaves a usable log. The run ends after the requested count or
 //! duration, or when the game exits.
+//!
+//! With `--region`, each row also counts, per watched region, the pixels that changed since
+//! the previous sample, and screenshots can be kept only for samples where one did.
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -17,10 +20,20 @@ use anyhow::{Context as _, Result, ensure};
 use crate::capture;
 use crate::font::Font;
 use crate::readout::{self, Readout};
+use crate::region::{Region, Watch};
 use crate::session::Session;
 
-/// The CSV header.
+/// The CSV header without region columns.
 pub const HEADER: &str = "sample,unix_ms,elapsed_s,date,money,raw_date,raw_money,shot";
+
+/// Which screenshots a run keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shots {
+    None,
+    All,
+    /// The first sample's, and those where a watched region changed since the previous sample.
+    Changed,
+}
 
 /// Options for [`run`].
 #[derive(Debug, Clone)]
@@ -32,8 +45,20 @@ pub struct Options {
     pub duration: Option<Duration>,
     /// Directory for the log and the screenshots (created if missing).
     pub out: PathBuf,
-    /// Keep every screenshot as `<out>/<sample>.png`; otherwise none is written.
-    pub keep_shots: bool,
+    /// Which screenshots to keep as `<out>/<sample>.png`.
+    pub shots: Shots,
+    /// Watched regions: one column each, the pixels changed since the previous sample.
+    pub regions: Vec<Region>,
+}
+
+/// The header for a run watching `regions`: [`HEADER`] and one column per region.
+pub fn header(regions: &[Region]) -> String {
+    let mut h = HEADER.to_owned();
+    for r in regions {
+        h.push(',');
+        h.push_str(&r.name);
+    }
+    h
 }
 
 /// Why sampling ended.
@@ -58,8 +83,14 @@ pub fn run(
     let log_path = opts.out.join("samples.csv");
     let file = File::create(&log_path).with_context(|| log_path.display().to_string())?;
     let mut log = BufWriter::new(file);
-    writeln!(log, "{HEADER}")?;
-    writeln!(echo, "{HEADER}")?;
+    ensure!(
+        opts.shots != Shots::Changed || !opts.regions.is_empty(),
+        "keeping changed shots needs at least one region"
+    );
+    let head = header(&opts.regions);
+    writeln!(log, "{head}")?;
+    writeln!(echo, "{head}")?;
+    let mut watch = Watch::new(opts.regions.clone());
 
     let start = Instant::now();
     let mut taken = 0u64;
@@ -79,16 +110,34 @@ pub fn run(
         let img = match session.window().and_then(|w| capture::game_area(&w)) {
             Ok(img) => img,
             Err(_) if !session.alive() => return Ok((taken, End::GameExited)),
-            Err(e) => return Err(e),
+            Err(e) => {
+                // A transient X error (a window closing mid-capture) must not end a run of
+                // hours: this sample is skipped and its number is missing from the log.
+                writeln!(echo, "# sample {taken} skipped: {e:#}")?;
+                echo.flush()?;
+                taken += 1;
+                continue;
+            }
         };
-        let shot = if opts.keep_shots {
+        let changes = watch.update(&img);
+        let keep = match opts.shots {
+            Shots::None => false,
+            Shots::All => true,
+            Shots::Changed => taken == 0 || changes.iter().any(|&c| c > 0),
+        };
+        let shot = if keep {
             let path = opts.out.join(format!("{taken:06}.png"));
             img.save_png(&path)?;
             Some(path)
         } else {
             None
         };
-        let line = row(taken, unix_millis(), elapsed, &readout::read(&img, font), shot.as_deref());
+        let mut line =
+            row(taken, unix_millis(), elapsed, &readout::read(&img, font), shot.as_deref());
+        for c in &changes {
+            line.push(',');
+            line.push_str(&c.to_string());
+        }
         writeln!(log, "{line}")?;
         log.flush()?;
         writeln!(echo, "{line}")?;
@@ -149,5 +198,12 @@ mod tests {
         let unread = Readout { raw_money: "$1?,0\"0".to_owned(), ..Readout::default() };
         let line = row(0, 0, Duration::ZERO, &unread, Some(Path::new("s/000000.png")));
         assert_eq!(line, "0,0,0.000,,,,\"$1?,0\"\"0\",s/000000.png");
+    }
+
+    #[test]
+    fn header_has_a_column_per_region() {
+        let regions = ["mail=10,450,20,16".parse().unwrap(), "left=0,100,60,200".parse().unwrap()];
+        assert_eq!(header(&[]), HEADER);
+        assert_eq!(header(&regions), format!("{HEADER},mail,left"));
     }
 }

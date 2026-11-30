@@ -166,7 +166,7 @@ fn run(command: Cmd, layout: &Layout) -> Result<()> {
                 layout.font().display()
             )?;
         }
-        Cmd::Sample { every, count, duration, shots, out: dir } => {
+        Cmd::Sample { every, count, duration, shots, regions, changed_shots, out: dir } => {
             let session = Session::require(layout)?;
             let font = Font::load(&layout.font())?;
             let mut err = io::stderr().lock();
@@ -179,7 +179,14 @@ fn run(command: Cmd, layout: &Layout) -> Result<()> {
                 count,
                 duration: duration.map(|d| seconds(d, "--duration")).transpose()?,
                 out: dir.unwrap_or_else(|| layout.samples().join(unix_millis().to_string())),
-                keep_shots: shots,
+                shots: if changed_shots {
+                    sample::Shots::Changed
+                } else if shots {
+                    sample::Shots::All
+                } else {
+                    sample::Shots::None
+                },
+                regions,
             };
             let (rows, end) = sample::run(&session, &font, &opts, &mut out)?;
             let log = opts.out.join("samples.csv");
