@@ -48,6 +48,23 @@ impl Individual {
         self.flags & Self::FLAG_DEAD != 0
     }
 
+    /// A living individual of type `kind` at (x, y), every other field zero.
+    pub fn new(kind: u16, x: u16, y: u16) -> Self {
+        Self {
+            state: 0,
+            progress: 0,
+            unknown2: 0,
+            flags: Self::FLAG_NOT_PATH,
+            colour_set: 0,
+            kind,
+            x,
+            y,
+            age: 0,
+            health: 0,
+            unknown18: 0,
+        }
+    }
+
     pub fn parse(body: &[u8]) -> Result<Self> {
         let mut r = Reader::new(body, WHAT);
         if body.len() != LEN {

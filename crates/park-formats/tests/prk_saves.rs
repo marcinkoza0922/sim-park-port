@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use park_formats::prk::{ChunkId, Level, Park, Terrain};
 
+#[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn saves() -> Vec<PathBuf> {
     let Some(dir) = std::env::var_os("SIMPARK_PRK_DIR") else {
         return Vec::new();

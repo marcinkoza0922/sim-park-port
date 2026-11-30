@@ -1,4 +1,4 @@
-use super::build::{self, Builder, individual};
+use super::build::{self, Builder};
 use super::*;
 
 fn park(b: &Builder) -> Park {
@@ -41,14 +41,17 @@ fn parses_a_minimal_park() {
 fn reads_every_repeated_chunk() {
     let b = Builder {
         individuals: vec![
-            individual(0, 0, 0x10, 1, 22, 66, 3, 40),
-            individual(0xa0, 0, 0, 173, 25, 69, 0, 10),
-            individual(0x30, 24, 0x10, 101, 42, 106, 0, 15),
+            Individual { age: 3, health: 40, ..Individual::new(1, 22, 66) },
+            Individual { state: 0xa0, flags: 0, health: 10, ..Individual::new(173, 25, 69) },
+            Individual { state: 0x30, progress: 24, health: 15, ..Individual::new(101, 42, 106) },
         ],
-        visitors: vec![{
-            let mut v = individual(0x40, 18, 0x10, 0, 35, 66, 8, 85);
-            v[4] = 51;
-            v
+        visitors: vec![Individual {
+            state: 0x40,
+            progress: 18,
+            colour_set: 51,
+            age: 8,
+            health: 85,
+            ..Individual::new(0, 35, 66)
         }],
         species: vec![(1, 3, vec![0, 5, 6, 7]), (101, 3, vec![0, 0, 1, 1])],
         emails: vec![(16093, b"May. '00".to_vec())],
@@ -95,7 +98,10 @@ fn terrain_bytes_decode() {
     let t = Terrain(0xfa);
     assert_eq!((t.level(), t.moist(), t.edge_mask()), (Some(Level::Shallow), true, Some(0xf)));
     let land = Terrain(0x31);
-    assert_eq!((land.level(), land.moist(), land.land_flags()), (Some(Level::Land), false, Some(0x30)));
+    assert_eq!(
+        (land.level(), land.moist(), land.land_flags()),
+        (Some(Level::Land), false, Some(0x30))
+    );
     assert_eq!(land.edge_mask(), None);
     assert_eq!(Terrain(0x0c).level(), Some(Level::Deep));
     assert_eq!(Terrain(3).level(), None);
@@ -141,11 +147,15 @@ fn rejects_malformed_files() {
     swapped.swap(1, 2);
     let mut unknown = chunks.clone();
     unknown.insert(3, (ChunkId(*b"XTRA"), vec![1, 2]));
-    let mut late_cret = chunks.clone();
+    let mut late_cret = chunks;
     late_cret.push((ChunkId::CRET, vec![0; 20]));
-    for (what, c) in
-        [("missing", missing), ("twice", twice), ("swapped", swapped), ("unknown", unknown), ("late", late_cret)]
-    {
+    for (what, c) in [
+        ("missing", missing),
+        ("twice", twice),
+        ("swapped", swapped),
+        ("unknown", unknown),
+        ("late", late_cret),
+    ] {
         assert!(Park::parse(&rebuild(&c)).is_err(), "{what}");
     }
 }
@@ -162,11 +172,11 @@ fn rejects_bad_fields() {
     for b in bad {
         assert!(Park::parse(&b.build()).is_err(), "{b:?}");
     }
-    assert!(Individual::parse(&[0; 19]).is_err());
+    Individual::parse(&[0; 19]).unwrap_err();
     assert!(Species::parse(&[0; 516]).is_err(), "zero ring capacities");
     let mut body = Builder::species_body(1, 0, &[]);
     body[0x1a6] = 50; // ring A position = capacity
-    assert!(Species::parse(&body).is_err());
+    Species::parse(&body).unwrap_err();
     assert!(Email::parse(&[b'x'; 48]).is_err(), "no NUL in the date");
-    assert!(Graph::parse(&[0; 21]).is_err());
+    Graph::parse(&[0; 21]).unwrap_err();
 }

@@ -153,8 +153,10 @@ impl Map {
         if r.remaining() != 0 {
             return Err(r.error(format!("{} bytes after the terrain", r.remaining())));
         }
-        if let Some(pos) = terrain.iter().position(|&b| Terrain(b).level().is_none()) {
-            return Err(r.error(format!("tile {pos}: terrain kind {} is not 1, 2 or 4", terrain[pos] & 7)));
+        if let Some((pos, b)) =
+            terrain.iter().enumerate().find(|(_, b)| Terrain(**b).level().is_none())
+        {
+            return Err(r.error(format!("tile {pos}: terrain kind {} is not 1, 2 or 4", b & 7)));
         }
         Ok(Self { width, height, climate, vegetation, header, terrain })
     }
@@ -193,7 +195,8 @@ impl Map {
         ];
         let mut mask = 0;
         for (bit, at) in neighbours {
-            let Some(other) = at.and_then(|i| self.terrain.get(i)).and_then(|&b| Terrain(b).level())
+            let Some(other) =
+                at.and_then(|i| self.terrain.get(i)).and_then(|&b| Terrain(b).level())
             else {
                 continue;
             };

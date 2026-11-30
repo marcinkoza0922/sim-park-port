@@ -105,7 +105,10 @@ impl Park {
         let container = Container::parse(data)?;
         check_order(&container)?;
         let one = |id: ChunkId| {
-            container.bodies(id).next().ok_or_else(|| Error::invalid(WHAT, format!("no {id} chunk")))
+            container
+                .bodies(id)
+                .next()
+                .ok_or_else(|| Error::invalid(WHAT, format!("no {id} chunk")))
         };
         let info = Info::parse(one(ChunkId::INFO)?)?;
         let map = Map::parse(one(ChunkId::MAP)?)?;
@@ -117,12 +120,10 @@ impl Park {
             container.bodies(ChunkId::PERS).map(Individual::parse).collect::<Result<Vec<_>>>()?;
         let species =
             container.bodies(ChunkId::NSPC).map(Species::parse).collect::<Result<Vec<_>>>()?;
-        let emails = container.bodies(ChunkId::EML).map(Email::parse).collect::<Result<Vec<_>>>()?;
-        let chunks = container
-            .chunks
-            .iter()
-            .map(|c| RawChunk { id: c.id, body: c.body.to_vec() })
-            .collect();
+        let emails =
+            container.bodies(ChunkId::EML).map(Email::parse).collect::<Result<Vec<_>>>()?;
+        let chunks =
+            container.chunks.iter().map(|c| RawChunk { id: c.id, body: c.body.to_vec() }).collect();
         Ok(Self {
             form_size: container.form_size,
             info,
@@ -138,8 +139,8 @@ impl Park {
     }
 
     pub fn open(path: &Path) -> Result<Self> {
-        let data = std::fs::read(path)
-            .map_err(|source| Error::Io { path: path.to_owned(), source })?;
+        let data =
+            std::fs::read(path).map_err(|source| Error::Io { path: path.to_owned(), source })?;
         Self::parse(&data)
     }
 

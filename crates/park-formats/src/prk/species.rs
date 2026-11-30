@@ -86,8 +86,9 @@ impl Species {
             }
             histories.push(History { samples, position });
         }
-        let histories: [History; 5] =
-            histories.try_into().map_err(|_| r.error("five histories expected"))?;
+        let histories: [History; 5] = histories
+            .try_into()
+            .map_err(|v: Vec<History>| r.error(format!("{} histories", v.len())))?;
         Ok(Self {
             kind,
             unknown10,
@@ -108,6 +109,8 @@ impl Species {
         let len = ring.samples.len();
         let newest = to_usize(ring.position) % len;
         let count = to_usize(self.weeks).min(len);
-        (0..count).filter_map(|i| ring.samples.get((newest + len + 1 + i - count) % len).copied()).collect()
+        (0..count)
+            .filter_map(|i| ring.samples.get((newest + len + 1 + i - count) % len).copied())
+            .collect()
     }
 }

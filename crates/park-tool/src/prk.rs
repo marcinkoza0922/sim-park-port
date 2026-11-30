@@ -28,7 +28,8 @@ pub fn run(
 ) -> anyhow::Result<()> {
     let park = Park::open(file)?;
     // Names are a convenience: without game files, type numbers alone are printed.
-    let table = source::open(game_dir, "main").ok().and_then(|a| ObjectTable::from_archive(&a).ok());
+    let table =
+        source::open(game_dir, "main").ok().and_then(|a| ObjectTable::from_archive(&a).ok());
     let name = |kind: u32| -> String {
         let found = u16::try_from(kind).ok().and_then(|k| table.as_ref()?.get(k));
         match (kind, found) {
@@ -41,7 +42,11 @@ pub fn run(
     writeln!(out, "{}", file.display())?;
     write_summary(out, &park)?;
     write_terrain(out, &park)?;
-    writeln!(out, "individuals: {} (state progress flags colour type name tile age health)", park.individuals.len())?;
+    writeln!(
+        out,
+        "individuals: {} (state progress flags colour type name tile age health)",
+        park.individuals.len()
+    )?;
     for ind in &park.individuals {
         write_individual(out, ind, &name(u32::from(ind.kind)))?;
     }
@@ -58,8 +63,12 @@ pub fn run(
         let entry = e.entry().map_or_else(|| "?".to_owned(), |n| n.to_string());
         writeln!(out, "  {} (entry {entry})  {:<10} fields {:?}", e.message, e.date, e.fields)?;
     }
-    let slots: Vec<String> =
-        park.graph.slots.iter().map(|&k| if k == 0 { "-".to_owned() } else { format!("{k} {}", name(k)) }).collect();
+    let slots: Vec<String> = park
+        .graph
+        .slots
+        .iter()
+        .map(|&k| if k == 0 { "-".to_owned() } else { format!("{k} {}", name(k)) })
+        .collect();
     writeln!(out, "graph slots: {}", slots.join(" | "))?;
     if options.map {
         write_map(out, &park)?;
@@ -70,7 +79,11 @@ pub fn run(
 fn write_summary(out: &mut impl Write, park: &Park) -> anyhow::Result<()> {
     let (s, m) = (&park.stat, &park.map);
     let chunks = park.chunks.len();
-    writeln!(out, "form size {} ({chunks} chunks), INFO version {}", park.form_size, park.info.version)?;
+    writeln!(
+        out,
+        "form size {} ({chunks} chunks), INFO version {}",
+        park.form_size, park.info.version
+    )?;
     writeln!(out, "name: {}", m.name())?;
     let climate = m.climate().map_or("?", |c| c.name());
     let vegetation = match m.vegetation {
@@ -79,12 +92,20 @@ fn write_summary(out: &mut impl Write, park: &Park) -> anyhow::Result<()> {
         3 => "winter",
         _ => "?",
     };
-    writeln!(out, "climate: {} ({climate}), vegetation {} ({vegetation})", m.climate, m.vegetation)?;
+    writeln!(
+        out,
+        "climate: {} ({climate}), vegetation {} ({vegetation})",
+        m.climate, m.vegetation
+    )?;
     let difficulty = s.difficulty().map_or_else(|| "?".to_owned(), |d| format!("{d:?}"));
     writeln!(out, "difficulty: {} ({difficulty})", s.difficulty)?;
     let (year, month, week) = s.date();
     let month = MONTHS.get(usize::try_from(month).unwrap_or(0)).copied().unwrap_or("?");
-    writeln!(out, "date: {month} '{year:02} week {week} (step {}), week phase {}", s.step, s.week_phase)?;
+    writeln!(
+        out,
+        "date: {month} '{year:02} week {week} (step {}), week phase {}",
+        s.step, s.week_phase
+    )?;
     let fahrenheit = i32::from(s.temperature) - 50;
     writeln!(out, "temperature: {} ({fahrenheit} F)", s.temperature)?;
     writeln!(out, "money: {}", s.money)?;
@@ -92,7 +113,13 @@ fn write_summary(out: &mut impl Write, park: &Park) -> anyhow::Result<()> {
     writeln!(
         out,
         "budget: last year {}, tax {}, park {}, eco {}; spent plants {}, animals {}, people {}",
-        b.balance_last_year, b.tax_revenue, b.park_revenue, b.eco_awards, b.plants, b.animals, b.people_stuff
+        b.balance_last_year,
+        b.tax_revenue,
+        b.park_revenue,
+        b.eco_awards,
+        b.plants,
+        b.animals,
+        b.people_stuff
     )?;
     writeln!(out, "random state: {:#010x}", s.rng_state)?;
     Ok(())
@@ -119,7 +146,11 @@ fn write_terrain(out: &mut impl Write, park: &Park) -> anyhow::Result<()> {
             bad += 1;
         }
     }
-    writeln!(out, "map: {} x {}: land {land} (moist {moist_land}, developed {developed}, occupied {occupied}), shallow {shallow}, deep {deep}; edge masks off the rule: {bad}", m.width, m.height)?;
+    writeln!(
+        out,
+        "map: {} x {}: land {land} (moist {moist_land}, developed {developed}, occupied {occupied}), shallow {shallow}, deep {deep}; edge masks off the rule: {bad}",
+        m.width, m.height
+    )?;
     Ok(())
 }
 
@@ -127,7 +158,16 @@ fn write_individual(out: &mut impl Write, ind: &Individual, name: &str) -> anyho
     writeln!(
         out,
         "  {:#04x} {:>2} {:#04x} {:>2}  {:>3} {:<20} ({:>3},{:>3}) {:>5} {:>4}",
-        ind.state, ind.progress, ind.flags, ind.colour_set, ind.kind, name, ind.x, ind.y, ind.age, ind.health
+        ind.state,
+        ind.progress,
+        ind.flags,
+        ind.colour_set,
+        ind.kind,
+        name,
+        ind.x,
+        ind.y,
+        ind.age,
+        ind.health
     )?;
     Ok(())
 }

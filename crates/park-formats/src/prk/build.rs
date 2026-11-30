@@ -3,7 +3,7 @@
 //! are zero.
 
 use super::container::{self, ChunkId};
-use super::{INFO_LEN, INFO_TAG, map, species, stat};
+use super::{INFO_LEN, INFO_TAG, Individual, map, species, stat};
 
 /// A synthetic park: every field the spec names, the rest zero.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,10 +22,10 @@ pub struct Builder {
     pub week_phase: u16,
     pub temperature: u16,
     pub difficulty: u8,
-    /// `CRET` bodies.
-    pub individuals: Vec<[u8; 20]>,
-    /// `PERS` bodies.
-    pub visitors: Vec<[u8; 20]>,
+    /// `CRET` records.
+    pub individuals: Vec<Individual>,
+    /// `PERS` records.
+    pub visitors: Vec<Individual>,
     /// `NSPC` records: type number, weeks recorded, and the weekly samples to write from
     /// ring slot 0.
     pub species: Vec<(u32, u32, Vec<u16>)>,
@@ -57,21 +57,6 @@ impl Default for Builder {
             graph: [0; 5],
         }
     }
-}
-
-/// A `CRET` body.
-pub fn individual(state: u8, progress: u8, flags: u8, kind: u16, x: u16, y: u16, age: u16, health: u16) -> [u8; 20] {
-    let mut out = [0; 20];
-    out[0] = state;
-    out[1] = progress;
-    out[3] = flags;
-    for (i, v) in [kind, x, y, age, health].into_iter().enumerate() {
-        let at = 8 + 2 * i;
-        if let Some(slot) = out.get_mut(at..at + 2) {
-            slot.copy_from_slice(&v.to_le_bytes());
-        }
-    }
-    out
 }
 
 impl Builder {
@@ -143,8 +128,8 @@ impl Builder {
             (ChunkId::MAP, self.map()),
             (ChunkId::STAT, self.stat()),
         ];
-        chunks.extend(self.individuals.iter().map(|b| (ChunkId::CRET, b.to_vec())));
-        chunks.extend(self.visitors.iter().map(|b| (ChunkId::PERS, b.to_vec())));
+        chunks.extend(self.individuals.iter().map(|i| (ChunkId::CRET, i.to_bytes().to_vec())));
+        chunks.extend(self.visitors.iter().map(|i| (ChunkId::PERS, i.to_bytes().to_vec())));
         chunks.extend(
             self.species.iter().map(|(k, w, s)| (ChunkId::NSPC, Self::species_body(*k, *w, s))),
         );
@@ -157,7 +142,8 @@ impl Builder {
     /// The file. The form size is the game's rule (see the spec).
     pub fn build(&self) -> Vec<u8> {
         let chunks = self.chunks();
-        let refs: Vec<(ChunkId, &[u8])> = chunks.iter().map(|(id, b)| (*id, b.as_slice())).collect();
+        let refs: Vec<(ChunkId, &[u8])> =
+            chunks.iter().map(|(id, b)| (*id, b.as_slice())).collect();
         container::write(form_size(&refs), &refs)
     }
 }
