@@ -130,7 +130,7 @@ fn the_deer_hunters_bring_deer() {
 }
 
 #[test]
-fn a_rental_stops_quietly_after_500_failed_draws() {
+fn a_rental_stops_placing_after_500_redraws_and_still_starts_the_gazebo() {
     let mut sim = park_seeded(2);
     // Land only under the gazebo.
     let all: Vec<_> = Tile::all()
@@ -143,10 +143,11 @@ fn a_rental_stops_quietly_after_500_failed_draws() {
     let outcome = with_world(&mut sim, |w| rent_gazebo(w, ObjectType::VISITOR, 20));
     assert_eq!(outcome, Rental::Failed { placed: 0 });
     assert_eq!(visitors(&sim).len(), 0);
-    assert_eq!(sim.view().object(gazebo).unwrap().in_use, None, "the gazebo is unchanged");
-    // One draw for the gazebo, then 500 × (x, y).
+    let u = sim.view().object(gazebo).unwrap().in_use.unwrap();
+    assert_eq!(u.phase, UsePhase::Arriving, "the rental finishes as usual");
+    // One draw for the gazebo, then the first tile and 500 redraws, (x, y) each.
     let mut expected = rng;
-    for _ in 0..1001 {
+    for _ in 0..1003 {
         expected.next_u15();
     }
     assert_eq!(sim.state.rng, expected);
