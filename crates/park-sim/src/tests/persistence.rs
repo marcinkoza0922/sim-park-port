@@ -8,7 +8,7 @@ use crate::{
 
 /// A park with a bit of everything in it.
 fn busy_park() -> Sim {
-    let mut sim = Sim::new(tables(), 99);
+    let mut sim = bare(tables(), 99);
     sim.apply(Command::NewMap);
     sim.apply(Command::NewPark {
         name: "Saved Park".into(),
@@ -84,7 +84,7 @@ fn save_and_load_round_trip_the_whole_state() {
     let bytes = sim.save();
     assert_eq!(&bytes[..4], b"SPRK");
     assert_eq!(bytes[4..8], SAVE_VERSION.to_le_bytes());
-    let loaded = Sim::load(sim.tables().clone(), &bytes).unwrap();
+    let loaded = sim.reload(&bytes).unwrap();
     assert_eq!(loaded.save(), bytes);
     // A new session: the session (MERRYMERRY, the clock…) and the free units aren't saved.
     let mut fresh = crate::Session::default();

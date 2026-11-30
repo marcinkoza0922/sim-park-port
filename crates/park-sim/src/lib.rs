@@ -13,6 +13,7 @@
 //! dispatch is in `apply`, its read accessors in `access`.
 
 mod access;
+mod animals;
 mod apply;
 mod arrivals;
 mod cards;
@@ -47,6 +48,7 @@ mod weekly;
 #[cfg(test)]
 mod tests;
 
+pub use animals::{AnimalReport, FoodCensus, animal_report, food_types_present};
 pub use arrivals::QUEUE_LEN;
 pub use cards::{MERRY_GO_ROUND, MERRY_PRICE, RANGER_AWARD, RIZZO_AWARD};
 pub use clock::{

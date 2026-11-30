@@ -17,7 +17,7 @@ const SCRIPT: &str = include_str!("../scripts/plants.sim");
 
 /// The state hash at the end of the plants scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const PLANTS_HASH: u64 = 0x78d8_3c91_1dba_4a6f;
+const PLANTS_HASH: u64 = 0x5f26_d7d7_3f9d_0516;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
@@ -64,10 +64,16 @@ fn plants_scenario_is_stable_plausible_and_replays() {
     let sim = first.sim.as_ref().unwrap();
     assert_eq!(sim.view().calendar.step, 305);
 
-    // The isolated trees are mature after six years (elm 240 weeks, aspen 192).
-    assert_eq!(type_at(sim, 35, 35), Some((ObjectType(3), false)));
-    assert_eq!(type_at(sim, 35, 45), Some((ObjectType(3), false)));
-    assert_eq!(type_at(sim, 45, 35), Some((ObjectType(6), false)));
+    // The isolated trees grew past the sapling (elm pole at 96 weeks, mature at 240; aspen
+    // 96 and 192). With animals in the park (3B: the elms draw squirrels, the flowers
+    // cottontails, both in the hundreds by year six) grazing can keep a pole below the health
+    // it needs to grow, or kill it (a dead pole may revive).
+    let grown = |p: Option<(ObjectType, bool)>, pole: u16| {
+        p.is_some_and(|(t, _)| t.0 == pole || t.0 == pole + 1)
+    };
+    assert!(grown(type_at(sim, 35, 35), 2), "{:?}", type_at(sim, 35, 35));
+    assert!(grown(type_at(sim, 35, 45), 2), "{:?}", type_at(sim, 35, 45));
+    assert!(grown(type_at(sim, 45, 35), 5), "{:?}", type_at(sim, 45, 35));
     // Of the elm pair one tile apart, crowding killed one once the other was mature.
     let pair = [type_at(sim, 40, 50), type_at(sim, 41, 50)];
     assert!(pair.contains(&Some((ObjectType(3), false))), "{pair:?}");
@@ -75,14 +81,19 @@ fn plants_scenario_is_stable_plausible_and_replays() {
     // Cottonwood (wet only): the one on dry land is gone, the moist lakeside one grew.
     assert_ne!(type_at(sim, 30, 40).map(|(t, _)| t), Some(ObjectType(18)));
     assert_eq!(type_at(sim, 60, 56), Some((ObjectType(17), false)));
-    // The Ice Plant died in its first autumn and, after reviving and dying again, is gone.
-    assert_ne!(type_at(sim, 32, 52).map(|(t, _)| t), Some(ObjectType(89)));
-    // Seeding spread the flowers, the shrub, the cattail and the trees.
+    // The Ice Plant died in its first autumn and, after reviving and dying again, is gone or
+    // standing dead (which of the two depends on the draws, and the animals draw too).
+    let ice = type_at(sim, 32, 52);
+    assert!(ice.is_none_or(|(t, dead)| t != ObjectType(89) || dead), "{ice:?}");
+    // Seeding spread the flowers, the shrub, the cattail and the trees (elm saplings live or
+    // dead: the squirrels eat most of them).
     let counts = census(sim);
     let live = |n: u16| counts.get(&n).map_or(0, |c| c.0);
-    for (n, at_least) in [(77, 50), (59, 50), (81, 10), (79, 5), (1, 10)] {
+    let all = |n: u16| counts.get(&n).map_or(0, |c| c.0 + c.1);
+    for (n, at_least) in [(77, 50), (59, 50), (81, 10), (79, 5)] {
         assert!(live(n) >= at_least, "type {n}: {:?}", counts.get(&n));
     }
+    assert!(all(1) >= 10, "elm saplings: {:?}", counts.get(&1));
     // Cattails stay on water.
     for (_, o) in sim.view().objects().filter(|(_, o)| o.object_type == ObjectType(79)) {
         assert!(sim.view().level(o.anchor).is_water());

@@ -480,6 +480,107 @@ pole at 98–107 weeks, mature at 242–265 over five seeds (growth ages 96 and 
 Open questions: `plants.md` "Questions from implementation" 2 (developed land under a plant).
 Kudzu spread over the player's data waits for 3E's kudzu start.
 
+(3B re-recorded the plants scenario as `0x5f26_d7d7_3f9d_0516`: with animals registered the
+elms draw squirrels and the flowers cottontails, both in the hundreds by year six, and their
+grazing keeps poles from growing or kills them. `tests/plants.rs` now accepts a pole or a
+mature tree, alive or dead, for the isolated trees, an Ice Plant gone or standing dead, and
+counts elm saplings live or dead.)
+
+### Animals (3B)
+
+`park-sim/src/animals.rs` and `animals/` (`animals.md` R6, `objects.md` R4): the `Animals`
+subsystem, third in the registry. Every animal type (Mammals, Birds, Reptiles and
+Amphibians: water forms and jumping fish included) is handled; others are ignored.
+
+| Hook | Rule | Module |
+|---|---|---|
+| `tick_species` | §3–§5: mid-step progress, the centre decision (turn 1/3, else step if passable, else turn), the side towards the target (90 %), turns of max(*m*, 1) ticks then one tick facing the new way; flyers' fixed turns, no blocking and wrap; the jumping fish (2/3 on, else vanish) | `movement.rs` |
+| `species(A)` | §9: weak, overpopulation (*P* = `population_lookup`), cold, disturbance, then a fight or local foraging (non-flyers) or the prey table and park pools (flyers); the feeding formula | `health.rs`, `forage.rs` |
+| `species(C)` | breeding: season roll, age > 23 and health > ¾ *h*<sub>max</sub>, rand(*b* + 1) young within the radius, the accepted form, health less rand(⌊*h*<sub>max</sub>/2⌋ + 1), the food-shortage halving | `breeding.rs` |
+| `species(D)` | aging; past the lifespan 1/6 a week dies | `breeding.rs` |
+| `park_wide(ParkWide2)` | §17 jumping fish in the view, then §10/§14 the census: census populations, supply and demand per group, insect and fish cell pools and park totals; stale targets pruned | `fish.rs`, `census.rs` |
+
+**Park state** (the `animals` save section): each animal's target tile (count; handle u32,
+x u8, y u8) and the last census (count; type u16, population u32; supply and demand 16 × u64
+each; has-pools u8, then 1 024 insect cells and 1 024 fish cells u8; insect total u32, fish
+total u32). Session state: none. Targets of animals that left (eaten, netted, burnt, built
+over, a terrain change) are pruned weekly; handles are never reused, so a stale one is never
+read.
+
+**For the microphone (3G)**: `animal_report(tables, state, id) -> Option<AnimalReport>`
+(also `Sim::animal_report`): `report_type` (the land form of a water form), `available` (it
+has a card), `voice` *b* (the handle's low bit, as decided in step 0), `content` (health ≥
+0.6 *h*<sub>max</sub> of its own type, exact in integers) and `food_types` *f*;
+`food_types_present(tables, view, type)` (also `Sim::food_types_present`) is *f* alone: the
+natural types with a live individual whose food groups meet the type's diet. The report
+itself (θ, the tallies, the rating, the clips) is 3G's. `FoodCensus` is exported for tools.
+
+Decisions:
+- **Speed and turns** come from the definition read at load (`Speed`, default 1; `Turn` or
+  `Loop` for *m*); a type with no definition moves at the original's unread speed 2. The
+  mid-step formula is applied literally (NE/SE add *S* and cross at 48, SW/NW subtract and
+  cross at 0), so a speed not dividing 24 would show the spec's overshoot; none ships.
+- **Draw order** where the spec leaves it: a centre decision draws rand(3) first; a turn
+  then draws rand(100) ≥ 10 only with a target, a coin only when level with it, else
+  rand(100) < 50 ("< 50" is the +*x*/+*y* side, a level coin of 0 too). A flyer's decision
+  is one draw. The fish draws its rand(3) before the conditions. Overpopulation draws only
+  when *P* > *Q*. The near search draws its step, then its start; so does the wide search. A
+  flyer draws the prey type, then the individual. Breeding: the season roll for every
+  visited individual, then (if short of food) the halving coin, rand(*b* + 1), and per young
+  *x*, *y*, the form coin only when both forms are accepted and differ, the spawn's direction,
+  then the health loss.
+- **Exact arithmetic in integers**: the overpopulation chance as rand(100) · *Q* <
+  100 (*P* − *Q*); the cold loss ⌊*g* · min(16, *c* − *T*) / 16⌋ (cold whenever *T* < *c*,
+  even when that floors to 0, and then no feeding); feeding (2*e* − *a*) · *g* / *a*
+  truncated toward zero. The prey draw is `rand(W)` on the 15-bit generator, so the spec's
+  weight quirk above 32 767 happens by itself.
+- **Fights**: the opponent is the first other non-visitor creature on the tile whose food
+  groups meet the attacker's; the damage draw is made once an opponent is found, even if it
+  is then capped to 0. Both losses are starvation.
+- **Eating** lowers the individual's health, records predation on the eaten type, and kills
+  a plant or animal at 0 through `World::kill(id, Removal::Eaten)` (a dead plant then, which
+  3A's revival handles). Garbage and the Garbage Dump stay at health 0 (`hazards.md` §3).
+  Other deaths are `Removal::Died`; a jumping fish vanishing is `Removal::Sim`.
+- **Food marks** are the core's derived ones (`food.rs`): the eater's own groups are on its
+  own tile, as in the original, so a cannibal-capable animal examines its own tile.
+- **The food-shortage halving** (`objects.md` quirks; question 1 in `animals.md`): the
+  diet's balance is Σ (supply − demand) over the diet's groups 0–15 from the last census,
+  and "negative per individual" is taken as a balance below 0 with exactly one live
+  individual of the type at the pass.
+- **Individuals that join a type during pass C** (born of the same type) are visited by the
+  same pass, as for plants; newborns only use up a season roll.
+- **No view rectangle** (no shell has sent `SetViewRect`, as in a script without `view`): no
+  jumping-fish attempts and no draws. The fish types are found by special kind 11; the coin
+  picks between them in table order.
+- **The census before the first one**: empty, so in a park's first week flyers find no prey
+  and foragers no cell pools.
+- **The Net** needs nothing more than the core's removal (§16).
+
+Tests: `animals/tests/` on a synthetic table with every field the rules read
+(`tests/support.rs` builds it; `rng_where` finds a generator whose next draws are the ones a
+test needs): walking per direction and speed, mid-step ticks drawing nothing, turns and their
+timing with and without a `Turn` list, every passability rule (deep water, occupied land, the
+map edge, paths on land, bridges), steering by target (both sides, level, the 10 %), flyers'
+fixed turns and wrapping on all edges, the jumping fish's rules, a 4 000-tick walk over a lake
+with a structure and a bridge; each health case and its tally (weak, overpopulation at 2*Q*,
+1.5*Q* and *Q*, cold including a zero loss, disturbance), eating plants (and dead plants still
+luring), garbage, prey creatures, fleeing a fire, fights (both ways, and against health 1),
+flyers' prey, fish and insect pools, foragers' cell pools; breeding radius, forms on a lake,
+the halving, old age; the census's populations, supply, demand, cells and totals, the cell
+draw order with its row wrap; pixel to tile, fish spawning, the microphone facts, the save
+section, and a whole park through the registry that is deterministic and survives Park >
+Open. `sim-harness` runs `scripts/animals.sim` (`tests/animals.rs`, hash
+`0x24fe_b125_efc9_4dce`): five years on the M4 map with a meadow of 42 flowers and shrubs,
+two elms, water plants, two deer, three cottontails, a wolf, a robin, a hawk, a duck on the
+sea, a bench with a path, and the view over the sea. The test re-runs it tick by tick and
+checks that no non-flyer ever stands on a level outside its mask or on occupied land, that
+flyers never change between up and down the screen, and that jumping fish appear (about 280,
+at most 4 at once) only on water; by May '05 the cottontails have grown to about 90 while
+the deer died out, and a dozen attracted species have come and mostly gone.
+
+Open questions (in `animals.md`, "Questions from implementation"): the food-shortage
+halving's balance and population.
+
 ## Decisions made without a spec
 
 Each of these is a reasonable reading where a spec is silent or ambiguous; the ones worth
@@ -738,7 +839,12 @@ money, objects and dates are unchanged). 3A re-recorded it (`0x4a2c_f1bf_0801_ef
 plants subsystem is registered (an empty `plants` save section), plants now age, take their
 health updates and roll for seeding, and those draws move the arrivals' random tiles, so by
 step 50 only the Nuthatch and the Eagle have found an accepting tile. The elm, the oak and
-the two daisies stay at full health (age 33); money, objects and dates are unchanged.
+the two daisies stay at full health (age 33); money, objects and dates are unchanged. 3B
+re-recorded it (`0xcc51_711e_8f2c_7e55`): the animals subsystem is registered (an `animals`
+save section with targets and the census), and the arrived animals walk, forage, breed and
+age, drawing from the generator; by step 50 an Eagle and a Tree Squirrel are in the park
+(the Nuthatch is gone), the daisies have seeded, and money, the placed objects and
+dates are unchanged.
 
 ## Testing
 
