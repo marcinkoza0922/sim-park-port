@@ -44,6 +44,7 @@ impl MenuModel for Model {
                 | MenuCmd::Pause
                 | MenuCmd::SoundOff
                 | MenuCmd::MusicOff
+                | MenuCmd::About
         )
     }
 
@@ -100,6 +101,10 @@ impl ParkScreen {
             }
             MenuCmd::SoundOff => c.sounds.set_effects(!c.sounds.effects_on()),
             MenuCmd::MusicOff => c.sounds.set_music(!c.sounds.music_on()),
+            MenuCmd::About => {
+                self.about = Some(crate::pda::about::About::new(c));
+                send(c, Command::SetScreen(park_sim::Screen::Other));
+            }
             _ => {}
         }
         None

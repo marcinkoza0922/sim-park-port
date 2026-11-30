@@ -39,16 +39,22 @@ pub const REGIONS: [(Climate, u8, (i32, i32)); 9] = [
     (Climate::Mediterranean, 156, (170, 255)),
 ];
 
-fn region_index(climate: Climate) -> u32 {
+pub fn region_index(climate: Climate) -> u32 {
     let i = REGIONS.iter().position(|r| r.0 == climate).unwrap_or(5);
     u32::try_from(i).unwrap_or(5)
 }
 
 /// The region whose mask colour is under (`x`, `y`), if any.
 pub fn region_at(data: &GameData, x: i32, y: i32) -> Option<Climate> {
+    region_at_origin(data, MAP_ORIGIN, x, y)
+}
+
+/// The same for a climate map control at `origin` (the PDA's Change Park Location has one at
+/// the page origin).
+pub fn region_at_origin(data: &GameData, origin: (i32, i32), x: i32, y: i32) -> Option<Climate> {
     let mask = data.sprite(MASK)?;
-    let left = MAP_ORIGIN.0 + i32::from(mask.hotspot.0);
-    let top = MAP_ORIGIN.1 + i32::from(mask.hotspot.1);
+    let left = origin.0 + i32::from(mask.hotspot.0);
+    let top = origin.1 + i32::from(mask.hotspot.1);
     let (col, row) = (u16::try_from(x - left).ok()?, u16::try_from(y - top).ok()?);
     let index = mask.pixel(col, row)?;
     REGIONS.iter().find(|r| r.1 == index).map(|r| r.0)
@@ -96,31 +102,33 @@ impl LocationScreen {
             let (w, h) = (f.width(FontId::E, name), f.line_height(FontId::E));
             f.draw(fb, FontId::E, ax - w / 2, ay - h / 2, name, colour::BLACK);
         }
-        draw_gauges(fb, c, climate);
+        draw_gauges(fb, c, climate, (0, 0));
     }
 }
 
 /// The rain and temperature gauges, laid out as measured in the original (`interface.md`
 /// leaves them unstudied): the tubes (sprites 88, 89), a blue rain column 66 px for 60 in/yr,
 /// a red temperature span at 2 °F per pixel with 0 °F on row 253, the values beside the
-/// column ends, captions above and units below, all in Arial 12.
-fn draw_gauges(fb: &mut Framebuffer, c: &Common, climate: Climate) {
+/// column ends, captions above and units below, all in Arial 12. `offset` moves the whole
+/// panel (the PDA's copy sits at the same place relative to its map's origin).
+pub fn draw_gauges(fb: &mut Framebuffer, c: &Common, climate: Climate, offset: (i32, i32)) {
+    let (dx, dy) = offset;
     let f = &c.fonts;
     let font = FontId::Small;
     let half = f.line_height(font) / 2;
     let (low, high) = climate.range();
     let rain = i32::try_from(climate.rain_inches()).unwrap_or(0);
-    c.sprite(fb, RAIN_BAR, 510, 198);
-    c.sprite(fb, TEMP_BAR, 536, 198);
+    c.sprite(fb, RAIN_BAR, 510 + dx, 198 + dy);
+    c.sprite(fb, TEMP_BAR, 536 + dx, 198 + dy);
     let rain_top = RAIN_BOTTOM - rain * 66 / 60;
-    fill(fb, ltrb(514, rain_top, 528, RAIN_BOTTOM), RAIN_COLOUR);
+    fill(fb, ltrb(514 + dx, rain_top + dy, 528 + dx, RAIN_BOTTOM + dy), RAIN_COLOUR);
     let (hi_edge, lo_edge) = (temp_row(high - 50), temp_row(low - 50));
-    fill(fb, ltrb(540, hi_edge, 547, lo_edge), TEMP_COLOUR);
+    fill(fb, ltrb(540 + dx, hi_edge + dy, 547 + dx, lo_edge + dy), TEMP_COLOUR);
     let text = |fb: &mut Framebuffer, s: &str, x: i32, y: i32| {
-        f.draw(fb, font, x, y, s, colour::BLACK);
+        f.draw(fb, font, x + dx, y + dy, s, colour::BLACK);
     };
     let centred = |fb: &mut Framebuffer, s: &str, cx: i32, y: i32| {
-        f.draw(fb, font, cx - f.width(font, s) / 2, y, s, colour::BLACK);
+        f.draw(fb, font, cx + dx - f.width(font, s) / 2, y + dy, s, colour::BLACK);
     };
     let rain_text = rain.to_string();
     text(fb, &rain_text, 505 - f.width(font, &rain_text), rain_top - half);

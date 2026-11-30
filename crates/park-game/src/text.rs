@@ -34,11 +34,28 @@ pub enum FontId {
     Menu,
     /// Arial 12: the climate gauges' values (observed; the gauges aren't in `interface.md`).
     Small,
+    /// Arial 16 regular: PDA font 4 (`pda.md`, Fonts).
+    Pda4,
+    /// Arial bold 14: PDA font 16.
+    Pda16,
+    /// Arial bold 22: PDA font 17.
+    Pda17,
 }
 
 impl FontId {
-    pub const ALL: [Self; 8] =
-        [Self::A, Self::B, Self::C, Self::D, Self::E, Self::F, Self::Menu, Self::Small];
+    pub const ALL: [Self; 11] = [
+        Self::A,
+        Self::B,
+        Self::C,
+        Self::D,
+        Self::E,
+        Self::F,
+        Self::Menu,
+        Self::Small,
+        Self::Pda4,
+        Self::Pda16,
+        Self::Pda17,
+    ];
 
     /// (bold, em size in pixels). Liberation Sans has only regular and bold, so semibold (600)
     /// and black (900) use bold, which is what GDI picks for Arial without those weights.
@@ -50,6 +67,9 @@ impl FontId {
             Self::D | Self::F => (true, 24.0),
             Self::E => (true, 16.0),
             Self::Menu => (false, 13.0),
+            Self::Pda4 => (false, 16.0),
+            Self::Pda16 => (true, 14.0),
+            Self::Pda17 => (true, 22.0),
         }
     }
 }

@@ -1,10 +1,4 @@
-//! Small park-view helpers: cheat-word typing, the new-mail flag, the PDA frame.
-
-use park_platform::Framebuffer;
-
-use crate::common::Common;
-use crate::text::FontId;
-use crate::ui::{Label, Rect, colour};
+//! Small park-view helpers: cheat-word typing, the new-mail flag. (The PDA is `crate::pda`.)
 
 /// The cheat words (`interface.md`, Keyboard).
 pub const CHEATS: [&str; 9] = [
@@ -90,84 +84,9 @@ impl MailFlag {
     }
 }
 
-/// The PDA: its body, tab highlight and page background. The pages' contents are task 3F;
-/// this wave shows the welcome page and the backgrounds.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Pda {
-    /// `None` until a tab is chosen: the welcome page.
-    pub tab: Option<usize>,
-}
-
-impl Pda {
-    pub const BODY: u32 = 300;
-    pub const SIZE: (i32, i32) = (576, 475);
-    pub const TAB_NAMES: [&'static str; 7] = [
-        "Identa-Species",
-        "Species Checklist",
-        "Field Guide",
-        "Email",
-        "Budget",
-        "Park Information",
-        "Name That Song",
-    ];
-    /// Highlight sprite and x per tab, drawn at y = 33.
-    const HIGHLIGHTS: [(u32, i32); 7] =
-        [(337, 77), (339, 152), (338, 224), (340, 301), (343, 381), (341, 450), (342, 517)];
-    /// Page backgrounds per tab (the field guide's and the email page's aren't known).
-    const PAGES: [Option<u32>; 7] =
-        [Some(302), Some(303), None, None, Some(305), Some(306), Some(321)];
-    const WELCOME: u32 = 314;
-
-    /// The body's rectangle, centred in `screen`.
-    pub fn body(screen: Rect) -> Rect {
-        let (w, h) = Self::SIZE;
-        Rect::new(screen.x + (screen.width - w) / 2, screen.y + (screen.height - h) / 2, w, h)
-    }
-
-    /// Tab `i`'s hit rectangle: 71 px wide at y 30–57, x = 69 + 71·i on the 640 × 480 panel.
-    pub fn tab_rect(screen: Rect, i: usize) -> Rect {
-        let b = Self::body(screen);
-        Rect::new(b.x + 37 + 71 * i32::try_from(i).unwrap_or(0), b.y + 28, 71, 27)
-    }
-
-    pub fn tab_at(screen: Rect, x: i32, y: i32) -> Option<usize> {
-        (0..7).find(|&i| Self::tab_rect(screen, i).contains(x, y))
-    }
-
-    /// The page area.
-    pub fn page(screen: Rect) -> Rect {
-        let b = Self::body(screen);
-        Rect::new(b.x + 37, b.y + 57, 502, 399)
-    }
-
-    pub fn draw(&self, fb: &mut Framebuffer, c: &Common) {
-        let screen = c.screen();
-        let b = Self::body(screen);
-        let page = Self::page(screen);
-        c.sprite(fb, Self::BODY, b.x, b.y);
-        match self.tab {
-            None => {
-                c.sprite(fb, Self::WELCOME, page.x, page.y);
-                let text = format!(" Welcome, {}.| | Select a menu function.", c.sim.view().name);
-                let area = Rect::new(page.x, page.y, 502, 351);
-                Label::centred(area, &text, FontId::F, colour::WHITE).plain().draw(fb, &c.fonts);
-            }
-            Some(i) => {
-                if let Some(&Some(bg)) = Self::PAGES.get(i) {
-                    c.sprite(fb, bg, page.x, page.y);
-                }
-                if let Some(&(sprite, x)) = Self::HIGHLIGHTS.get(i) {
-                    c.sprite(fb, sprite, b.x + x - 32, b.y + 31);
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::ltrb;
 
     #[test]
     fn cheat_words_complete_on_the_last_letter() {
@@ -202,16 +121,5 @@ mod tests {
         f.update(20_000, 1);
         assert!(!f.visible());
         assert!(!f.update(30_000, 1), "no new mail");
-    }
-
-    #[test]
-    fn pda_frame_and_tabs() {
-        let screen = Rect::new(0, 0, 640, 480);
-        assert_eq!(Pda::body(screen), ltrb(32, 2, 608, 477));
-        assert_eq!(Pda::tab_rect(screen, 0), ltrb(69, 30, 140, 57));
-        assert_eq!(Pda::tab_rect(screen, 6).x, 69 + 6 * 71);
-        assert_eq!(Pda::tab_at(screen, 98, 44), Some(0));
-        assert_eq!(Pda::tab_at(screen, 540, 44), Some(6));
-        assert_eq!(Pda::page(screen), ltrb(69, 59, 571, 458));
     }
 }
