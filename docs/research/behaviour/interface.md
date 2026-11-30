@@ -1,0 +1,683 @@
+# Interface flow and layout: behaviour spec
+
+> Provenance: research task R3; binaries `SIMPARK.EXE` (Version 1.0000, 645,632 bytes); 2026-11-29.
+> Written under the clean-room policy: describes behaviour, contains no original code.
+> Review: spec review (wave 1), 2026-11-29.
+
+## Summary
+
+SimPark runs as a stack of full-window screens: a start-up sequence (logo, intro video,
+title, second video), a launch flow (main menu, name and difficulty, park location, park map)
+and the in-game screens (park view, park map, PDA). Every screen is a 640×480 panel centred in
+the window; all positions below are in that 640×480 frame, origin top-left, x right, y down,
+with rectangles given as (left, top)–(right, bottom), right/bottom exclusive. Controls are
+images or text placed on the panel; a control reacts the moment the left mouse button goes
+**down** on it (there is no pressed image and no release-to-confirm). Hovering a control that
+has a caption shows a tooltip. A Windows menu bar appears only while the mouse is in the top
+10 pixels of an in-game screen. Only typed characters reach the game from the keyboard
+(no arrow keys, no function keys).
+
+## Data it reads
+
+### Sprite IDs
+
+The game addresses sprites by a single number. A group in an `.SPD` archive with group ID *G*
+and *n* entries holds sprite numbers *G* … *G*+*n*−1, and sprite number *N* is entry *N*−*G*
+of the group that contains it (type 0 resources across `SIMPARK.SPD` and `COMPUTER.SPD`; the
+two archives never overlap). Confidence: high.
+
+A sprite's hotspot is added to the position the game draws it at (top-left = position +
+hotspot). For interface images the hotspot is mostly (0,0); the compass arrows (sprites 9–17)
+and the location-screen region highlights (sprites 400–408) carry positive hotspots that place
+them inside their parent image. Control rectangles are sized from the sprite's width and height.
+Confidence: high for the rule; medium that all interface sprites follow it.
+
+| Sprite | Archive, group, frame | Size | Use |
+|---|---|---|---|
+| 1 | COMPUTER 1, 0 | 640×480 | Maxis Kids logo (start-up) |
+| 2 | COMPUTER 1, 1 | 640×480 | SimPark title (shown while loading) |
+| 88, 89 | COMPUTER 88, 0–1 | 22×74, 15×74 | rain and temperature bar on the location screen (medium) |
+| 92 | COMPUTER 88, 4 | 640×480 | main menu background (four rocks) |
+| 94 | COMPUTER 88, 6 | 640×480 | name and difficulty background |
+| 96 | COMPUTER 88, 8 | 640×480 | park location background (climate map of the USA) |
+| 98 | COMPUTER 88, 10 | 640×480 | park map choice background |
+| 99 | COMPUTER 88, 11 | 64×22 | back arrow drawn on the park map choice screen |
+| 300 | COMPUTER 300, 0 | 576×475 | PDA body with its tab bar |
+| 302–321 | COMPUTER 300, 2–21 | ~502×351 | PDA page backgrounds (see PDA) |
+| 312 | COMPUTER 300, 12 | 25×17 | new-mail flag |
+| 337–343 | COMPUTER 300, 37–43 | ~50×26 | PDA tab highlights |
+| 344 | COMPUTER 300, 44 | 502×351 | hidden colour mask of the location map (hit testing only) |
+| 400–408 | COMPUTER 400, 0–8 | various | highlight of the selected climate region |
+| 8 | SIMPARK 8, 0 | 85×85 | scroll compass |
+| 9 | SIMPARK 8, 1 | 22×23 | compass centre "eye" lit |
+| 10–17 | SIMPARK 8, 2–9 | small | lit compass arrows |
+| 24 | SIMPARK 24, 0 | 25×60 | card strip page arrows, inactive pair |
+| 25, 26 | SIMPARK 24, 1–2 | 25×30 | card strip page up, page down |
+| 30–34 | SIMPARK 24, 6–10 | 43×44 | tool buttons: net, bulldozer, microphone, park map, computer |
+| 50–56 | SIMPARK 50, 0–6 | 43×44 | category buttons: trees, shrubs, grasses and flowers, mammals, birds, reptiles and amphibians, people stuff |
+| 57 | SIMPARK 50, 7 | 11×15 | category "shown" indicator |
+| 60–63 | SIMPARK 50, 10–13 | 28×28 | season icons: spring, summer, autumn, winter |
+| 64 | SIMPARK 50, 14 | 99×35 | date and money panel |
+| 70–75 | SIMPARK 70, 0–5 | 47×48 | PDA category buttons (six living categories) |
+| 77 | SIMPARK 70, 7 | 47×48 | backing of the PDA category bar |
+| 80–86 | SIMPARK 70, 10–16 | 43×44 | category buttons, dimmed (category hidden) |
+| 87 | SIMPARK 70, 17 | 11×15 | category "hidden" indicator |
+| 2900–2906 | SIMPARK 2900, 0–6 | 45×46 | park map layer buttons, layer on |
+| 2910–2916 | SIMPARK 2900, 10–16 | 45×46 | park map layer buttons, layer off |
+| 3100–3102 | SIMPARK 3100, 0–2 | 53×67 | card frames: green, cyan, blue |
+| 8000 + *object ID* | SIMPARK 8003 / 8201 | 54×68 | card picture of an object (object ID from the object table) |
+
+### Sounds
+
+All interface sounds are DWD entries of `SOUNDZ.SPD` type 5, addressed the same way (sound
+number = group ID + entry index). Sound 20001 (group 20001, entry 0) is a loop used while
+scrolling. Sound 20061 is an empty slot in the retail data.
+
+| Sound | Played when |
+|---|---|
+| 20001 (loop) | while the compass scroll or the park-map viewport drag is held |
+| 20010 | a tool or category button is clicked |
+| 20011 | a park map layer button is toggled |
+| 20013 | card strip page up or down |
+| 20014 | a card is selected |
+| 20015 | the compass eye is clicked |
+| 20022 | the PDA opens or closes |
+| 20023 | a plant is placed |
+| 20024 | an animal is placed |
+| 20025 | a people-stuff object is placed |
+| 20026 | the net catches an animal |
+| 20027 | the bulldozer removes something |
+| 20029 | PDA tab changes |
+| 20043 | Next on a launch screen |
+| 20044 | Back on a launch screen |
+| 20065 | placement refused (cannot afford, or the ground is wrong) |
+| 20068 | a main menu choice, or a difficulty button |
+| 20069 | Exit on the main menu |
+| 20072 | each key typed in the name field |
+| 20073 | a climate region is picked |
+| 20074 | New map |
+| 20084 | the new-mail flag starts flashing |
+| 4003 | microphone on an object of kind 4, and the CATSNDOGS cheat |
+
+### Text
+
+All interface strings are embedded in the executable (visible text, quoted below). INI keys
+read by the interface: `[smacker] path` (video folder), `[TUTORIAL] path` (tutorial program).
+
+### Executable resources
+
+- Menu bar (resource 1000), shown only while the pointer is at the top edge (see Menu bar).
+- Cursors: group cursors 30, 31, 32, 50–57, each a 32×32 monochrome cursor, hotspot bottom-left
+  (0,31) except 57 (centre, 15,15).
+
+| Cursor | Picture | Used for |
+|---|---|---|
+| 30 | butterfly net | Net tool |
+| 31 | bulldozer | Bulldozer tool |
+| 32 | microphone | Microphone tool |
+| 50, 51, 52 | shovel | Trees, Shrubs, Grasses and Flowers |
+| 53, 54, 55 | paw prints | Mammals, Birds, Reptiles and Amphibians |
+| 56 | shovel | People Stuff |
+| 57 | "no" sign (circle with bar) | no use found (low) |
+| none | system arrow | no tool selected, menus, launch screens |
+| none | system hourglass | while loading or opening videos |
+
+The cursor number always equals the active tool's button number. Confidence: high.
+
+### Fonts
+
+Text is drawn with Windows fonts (character height in pixels):
+
+| Font | Face, weight, height | Used by |
+|---|---|---|
+| A | Arial, semibold (600), 12 | date and money |
+| B | Arial, regular, 16 | tooltips |
+| C | Arial, regular, 24 | name field, "New map" |
+| D | Arial, black (900), 24 | main menu labels |
+| E | Arial, bold, 16 | Easy/Medium/Hard, climate region name |
+| F | Arial, bold, 24 | screen titles |
+
+Further fonts exist (Arial bold 14 and 22, Arial black 16, Times New Roman 12/16/24 regular and
+600/900) for the PDA and printing. Confidence: high.
+
+### Colours
+
+Palette indices (RGB from the master palette, `SIMPARK.SPD` type 4 ID 0):
+
+| Index | Colour | Use |
+|---|---|---|
+| 151 | #8FFFFF light cyan | launch screen text |
+| 56 | #07077B dark blue | launch text under the mouse, selected difficulty |
+| 173 | #006783 teal | "Choose a Park Location" |
+| 18 | #D3CB43 yellow | name field background |
+| 110 | #BBFFFF pale cyan | date and money text |
+| 93 | #C3E3E7 | park map panel fill |
+| 98, 101 | #435377, #131B2B | park map panel inner and outer border lines |
+| 245 | #976B1F | background of the map preview on the map choice screen |
+| 253 | #FF00FF | selected-card outline, park map viewport rectangle |
+| 0 | (black on screen; magenta in the file) | text shadow, tooltip text, name text |
+| 255 | (white on screen; green in the file) | tooltip background |
+
+Indices 0 and 255 are Windows' reserved colours; the game relies on the system showing them as
+black and white. Confidence: medium (check on screen).
+
+## Behaviour
+
+### Text labels
+
+A launch-screen label is a rectangle with a text, a font, a normal and a highlight colour and
+an alignment: vertically centred or top or bottom, horizontally centred or left or right, all
+with a 2-pixel inset. Text is drawn twice: once in index 0 one pixel up and left (shadow), then
+in its colour. A "|" in a label starts a new line; each line is aligned on its own. Labels that
+are "hot" switch to the highlight colour while the pointer is over them and back when it
+leaves. Clicking anywhere in a label's rectangle activates it. Confidence: high.
+
+### Tooltips
+
+When the pointer enters a control that has a caption, a tooltip appears at once (no delay): the
+caption in font B, black on white, in a box 4 pixels larger than the text in each dimension,
+centred horizontally on the control and 5 pixels below its bottom edge (a few controls place
+it 19 pixels above their top edge instead). It is kept on screen: left edge at least 0, right
+edge at most screen width − 5, likewise vertically. It disappears when the pointer moves to
+another control and whenever a tool, card or PDA tab is chosen. Confidence: high (placement),
+medium (which controls put it above).
+
+### Start-up sequence
+
+States run in order, one step per frame:
+
+| Step | Shows | Ends when | Skip |
+|---|---|---|---|
+| 1 | Sprite 1, the Maxis Kids logo, full screen | 2,000 ms elapsed, or a key was typed | any key |
+| 2 | `INTRO.SMK`, 640×480, centred in the window (hourglass while the file opens) | video ends | not played at all if a key was typed during step 1; a key typed during playback stops it |
+| 3 | Sprite 2, the SimPark title, with the hourglass, while the game builds its simulation data | loading done | none |
+| 4 | `BOSS.SMK`, 640×480, centred | video ends | a key typed during playback stops it |
+| 5 | Main menu | | |
+
+Only typed keys skip; mouse clicks do not. Videos are read from `[smacker] path`; the screen is
+cleared to black between steps. Video playback keeps processing window messages, so closing
+the window during a video still works. Confidence: high.
+
+In this copy `INTRO.SMK` and `BOSS.SMK` are 864-byte blanks: the game opens them and plays
+whatever frames they have (effectively nothing), then moves on. The content of the real videos
+is unknown here; by name, `BOSS.SMK` is a second intro (perhaps the park boss), played after
+loading.
+
+**Command line.** If the game is started with a file name argument (quoted or not), it skips
+the whole sequence: it shows the title image with the hourglass, loads that park and goes
+straight into the park view; if loading fails it goes to the main menu. Confidence: high.
+
+### Sound system around the menus
+
+Entering the main menu shuts the sound system down completely (so the tutorial program can use
+the sound card); it is started again when the player leaves the main menu for the name screen
+or when a game starts. As a result, the main menu is silent, including its own click sounds.
+Confidence: medium-high (observe).
+
+### Main menu
+
+Background sprite 92. Four hot labels in font D, colour 151, highlight 56, centred in their
+rectangles (two-line labels split at "|"):
+
+| Label | Rectangle | Action |
+|---|---|---|
+| Start a / New Park | (100,110)–(320,260) | sets the new-game defaults (name "Ranger ", difficulty Easy, location Semi-Arid, map size 128×128) and opens the name screen |
+| Play a / Saved Park | (365,140)–(535,280) | opens a standard Windows open-file dialog titled "Load a Saved Park", filters "Saved Parks (*.prk)" and "All Files", default extension `prk`; if a file is chosen and loads, the game starts in the park view; on cancel it stays on the menu |
+| Tutorial | (170,300)–(315,380) | runs the program named by `[TUTORIAL] path`; if the key is empty or the program can't be found, a warning box: "Cannot launch the tutorial (%s). Check the ini file."; if it starts, SimPark minimises itself, waits 10 seconds, then restores itself and stays on the menu |
+| Exit | (365,315)–(500,380) | quits immediately, no confirmation |
+
+Each plays sound 20068 (Exit 20069), inaudible here because of the sound shutdown above.
+Confidence: high.
+
+### Name and difficulty screen
+
+Background sprite 94. Text colour 151; selected difficulty colour 56.
+
+| Control | Rectangle | Details |
+|---|---|---|
+| "What is your name?" | (85,85)–(555,120) | font F, centred, not clickable |
+| Name field | (129,126)–(510,153) | yellow (18) background, font C, black, centred; shows the name followed by "_" |
+| "How hard do you want your game to be?" | (85,175)–(555,205) | font F, centred |
+| Easy | (160,240)–(270,290) | font E, centred |
+| Medium | (270,240)–(380,290) | font E |
+| Hard | (380,240)–(476,290) | font E |
+| Back | (84,365)–(148,388) | tooltip "Back"; the arrow is part of the background |
+| Next | (470,360)–(560,410) | tooltip "Next"; the curved arrow in the background |
+
+- Typing: every typed character plays sound 20072. Backspace deletes the last character (the
+  name may become empty). Printable characters (letters, digits, space, punctuation) are
+  appended while the name is shorter than 16 characters; others are ignored. Enter does nothing.
+  The name starts as "Ranger " (or the previous name when coming back). Confidence: high.
+- Easy/Medium/Hard: click plays 20068 and makes that one dark blue (56), the others back to
+  151. Difficulty starts at the previous choice, Easy for a new game. Labels are not hover-hot.
+- Next: plays 20043, stores name and difficulty, goes to the location screen.
+- Back: plays 20044, returns to the main menu.
+
+### Park location screen
+
+Background sprite 96. Title "Choose a Park Location" at (85,70)–(565,105), font F, colour 173,
+centred. Back (84,365)–(148,388) and Next (470,360)–(560,410) as on the name screen; Next
+(20043) stores the region and goes to the map choice screen, Back (20044) returns to the name
+screen.
+
+The climate map control starts at (70,65). Clicking it looks up the pixel under the pointer in
+the hidden mask sprite 344 (placed at the control origin); if that pixel's colour index is one
+of the region keys below, sound 20073 plays and the region is selected. Selecting a region:
+
+- draws the region's highlight sprite (400 + region) over the map (its hotspot positions it),
+- places the region name (font E, black, centred on the point) at the anchor below,
+- updates the climate gauge panel at (495,180)–(573,284): two halves, "Rain" with "in/yr" on
+  the left and "Temp" with "Hi", "Lo" and "°F" on the right, using bar sprites 88 and 89
+  (values per region, not studied).
+
+| Region | Name | Mask colour index | Label anchor |
+|---|---|---|---|
+| 0 | Tropical | 42 | (450,375) |
+| 1 | Subtropical | 32 | (380,275) |
+| 2 | Maritime | 218 | (140,125) |
+| 3 | Continental Warm | 37 | (380,205) |
+| 4 | Continental Cool | 124 | (400,155) |
+| 5 | Semi-Arid | 46 | (270,265) |
+| 6 | Arid | 133 | (210,295) |
+| 7 | Mountain | 41 | (180,135) |
+| 8 | Mediterranean | 156 | (170,255) |
+
+Default region for a new game: 5, Semi-Arid; otherwise the previous choice. Confidence: high
+for the mechanism and table, medium for the gauge layout.
+
+### Park map choice screen
+
+Background sprite 98. Entering this screen creates the park (128×128 tiles, with the chosen
+region, name and difficulty) and generates its terrain.
+
+| Control | Rectangle | Details |
+|---|---|---|
+| "Choose a Park Map" | (85,74)–(565,100) | font F, colour 151, centred horizontally, top-aligned |
+| Map preview | (120,110)–(376,366) | 256×256 overview of the generated terrain on colour 245; not clickable |
+| New map | (415,230)–(560,270) | hot label, font C, colour 151, highlight 56, right-aligned; on the small rock |
+| Back | (84,366)–(148,389) | draws sprite 99 (back arrow), tooltip "Back" |
+| Start Game | (470,360)–(560,410) | the target in the background, tooltip "Start Game" |
+
+- New map: sound 20074, regenerates the terrain and redraws the preview.
+- Back: 20044, location screen. Start Game: 20043, starts the game in the park view.
+
+### Park view layout
+
+The park view fills the window with the isometric view (see the renderer spec); the controls sit
+on top:
+
+| Control | Rectangle | Notes |
+|---|---|---|
+| Date and money panel | (8,8)–(107,43) | sprite 64; not clickable |
+| Season icon | (11,11), 28×28 | sprites 60–63 |
+| Compass | (547,8)–(632,93) | sprite 8 |
+| Tool column | (587,126)–(630,354) | five 43×44 buttons, 2 px apart, at y = 126, 172, 218, 264, 310 |
+| Category column | (0,80)–(54,400) | seven rows 46 px apart |
+| Card strip | bottom, (30,412)–(*w*,480) | only while a category is chosen |
+| New-mail flag | (10,450), 25×17 | sprite 312; only while flashing |
+| Menu strip | (0,0)–(640,10) | invisible hover zone |
+
+The tool column is right-aligned 10 px from the right edge and centred vertically; the category
+column is at x = 0, centred vertically; the compass is 8 px from the top and right edges.
+Confidence: high (for a 640×480 window).
+
+### Tool buttons (right column)
+
+| Sprite / cursor | Tooltip | Click |
+|---|---|---|
+| 30 | Net | tool Net |
+| 31 | Bulldozer | tool Bulldozer |
+| 32 | Microphone | tool Microphone |
+| 33 | Park Map | opens the park map |
+| 34 | Computer | opens the PDA |
+
+Net, Bulldozer, Microphone and Park Map play 20010; Computer plays 20022. Each closes the card
+strip. Selecting a tool sets the cursor; there is no visual "selected" state on the button.
+Clicking the same tool again keeps it selected. Confidence: high.
+
+### Category column (left)
+
+Seven rows, row *i* (0–6) at y = 80 + 46·*i*:
+
+| Part | Rectangle in the row | Sprite |
+|---|---|---|
+| Show/hide toggle | (0, y+14)–(11, y+29) | 57 shown, 87 hidden; tooltip "Hide" when shown, "Show" when hidden |
+| Category button | (11, y)–(54, y+43) | 50+*i* when shown, 80+*i* when hidden; tooltip Trees, Shrubs, Grasses and Flowers, Mammals, Birds, Reptiles and Amphibians, People Stuff |
+
+Category bits: Trees 1, Shrubs 2, Grasses 4, People Stuff 8, Mammals 16, Birds 32, Reptiles 64.
+The view's visibility filter holds one bit per category; all seven are shown at the start.
+
+- Toggle: flips that category's visibility in the park view (objects of hidden categories are
+  not drawn), swaps the toggle and button images. No sound.
+- Category button: plays 20010. If it is already the active tool, the tool is dropped (no tool,
+  arrow cursor) and the card strip closes. Otherwise the category is made visible (if hidden),
+  it becomes the active tool (cursor 50–56) and the card strip opens for it.
+
+Confidence: high.
+
+### Card strip
+
+Opens at the bottom when a category tool is chosen.
+
+- Holds the objects of that category that are available to the player (an availability flag in
+  the object record), up to 32. Plant and animal lists are sorted; People Stuff keeps table
+  order. Sort key not determined (open question).
+- Shows 10 cards per page (one less than the number of 54-pixel slots that fit across the
+  window). Cards are 54×68, the first at x = 63, then every 54 px, from y = 412 to 480. The strip
+  is only as wide as its cards.
+- Each card draws the object's picture (sprite 8000 + object ID) and a frame on top: 3100
+  (green), 3101 (cyan) or 3102 (blue), chosen by a kind field in the object record (values 8,
+  16 and anything else respectively; meaning for R4).
+- The selected card gets a 2-pixel outline in colour 253.
+- Tooltip: "*name* ($*cost*)" with the object's name and price from the object table. Shows
+  $0 while the object has free placements left.
+- Page arrows at x 30–55: the inactive pair (sprite 24) at (30,416)–(55,476) whenever there is
+  at least one card; page up (sprite 25) at (30,416)–(55,446) when not on the first page; page
+  down (sprite 26) at (30,446)–(55,476) when not on the last page. Up/down play 20013.
+- Clicking a card plays 20014 and selects it.
+- The selected card and the current page are remembered per category for the session.
+
+Confidence: high (layout and paging), medium (sorting, the kind field).
+
+### Compass (scrolling and the eye)
+
+Centre (589,50). Distance *d* from the centre decides the zone: *d* < 12 is the eye, 12 ≤ *d*
+< 84 is the arrow ring (this includes the corners of the 85×85 image), beyond that the click
+falls through to the park view.
+
+- Eye (click): plays 20015 and toggles "hide panels": hides and disables the tool column and
+  the category column and closes the card strip, drops the active tool. Clicking again brings
+  them back. The lit-eye sprite 9 is drawn over the compass centre while the panels are hidden
+  and removed when they come back. Confidence: high for the toggle, medium for which state shows
+  sprite 9.
+- Arrow ring (press and hold): starts the scroll loop sound 20001 and captures the mouse. While
+  held, the direction is the sector of the pointer around the centre, re-evaluated on every
+  move; the matching lit arrow is drawn over the compass. Moving the pointer back into the
+  centre stops scrolling until it leaves again. Releasing the button stops scrolling and the
+  sound and removes the lit arrow.
+
+| Sector (angle from the right, counter-clockwise, screen up = 90°) | Arrow sprite | View origin step (tile x, tile y) |
+|---|---|---|
+| −22° to 22° (right) | 16 | (+1, −1) |
+| 22° to 68° | 17 | (0, −1) |
+| 68° to 112° (up) | 10 | (−1, −1) |
+| 112° to 158° | 11 | (−1, 0) |
+| 158° to 202° (left) | 12 | (−1, +1) |
+| 202° to 248° | 13 | (0, +1) |
+| 248° to 292° (down) | 14 | (+1, +1) |
+| 292° to 338° | 15 | (+1, 0) |
+
+The sector boundaries are the lines *dy* = ±0.4·*dx* and *dy* = ±2.5·*dx* (screen
+coordinates). One step is taken every 100 ms while held. The origin stays within
+−12 ≤ *x* ≤ *W* − 9 and −2 ≤ *y* ≤ *H* + 1 for a *W*×*H*-tile park; a step that would leave that
+range is not taken. While scrolling, the game asks for cursor number 20, which does not exist,
+so the cursor stays as it was. Confidence: high.
+
+### Date and money
+
+Panel sprite 64 at (8,8). Inside:
+
+- Season icon at (11,11): the game clock counts 48 steps a year (4 per month, January first).
+  With *k* = step mod 48: winter (63) for *k* < 10, otherwise season (*k* − 10) div 12: 0 spring
+  (60), 1 summer (61), 2 autumn (62), 3 winter (63). So winter covers January, February, the
+  first half of March and the second half of December.
+- Two right-aligned, vertically centred lines in font A, colour 110, between the icon's right
+  edge and the panel's right edge − 2: the upper half shows the date, the lower the money.
+- Date: three-letter month (Jan … Dec, month = *k* div 4) and the year as " '" plus two digits,
+  year = step div 48, starting at 00. A new park starts at step 17, so the first date shown is
+  "May '00".
+- Money: "$", a "-" if negative, then the amount with commas every three digits ("$-1,250").
+- Redrawn when the money or the step changes.
+
+Confidence: high.
+
+### New-mail flag
+
+Every 5 seconds the park view checks the number of email messages. If it grew, the flag (sprite
+312 at (10,450)) plays 20084 and flashes: visible and hidden alternately every 500 ms, 16
+changes in all, then it disappears. It is not clickable. Confidence: high.
+
+### Cursor modes and clicking in the view
+
+The first click in the view captures the mouse until release. The tile under the pointer is
+found from the view origin and the pointer with the isometric tile size (80 px across, 42 px
+down per tile step; exact conversion belongs to the renderer spec).
+
+| Mode | Click | Dragging with the button held |
+|---|---|---|
+| none (arrow) | nothing | nothing |
+| Net (30) | picks the animal under the pointer (only mammals, birds, reptiles count); if there is one, plays 20026 and removes it from the park. Free. | repeats on every move |
+| Bulldozer (31) | picks a plant or people-stuff object under the pointer, else whatever is on the tile; objects of kind 2 or 3 are refused silently; otherwise plays 20027 and removes it. With nothing on the tile, it tries to clear the ground itself (paths or similar, see R4) and plays 20027 if that worked. Free. | repeats on every move |
+| Microphone (32) | picks any object under the pointer and plays 20010, then: a visitor (category 0) plays a random voice line from one of four `RIZZO.SPD` sound groups, 1000 (36 lines), 1100 (16), 1200 (13) or 1300 (9), the group chosen by a 2-bit value of that visitor; an object of kind 4 plays 4003; a plant or animal plays its species sound | no repeat |
+| Trees, Shrubs, Grasses (50–52) | places the selected card's object on the tile (rules below) | repeats on each new tile |
+| Mammals, Birds, Reptiles (53–55) | places the selected animal on the tile | no repeat |
+| People Stuff (56) | places the selected object (rules below); a footprint highlight follows the pointer | repeats on each new tile |
+
+Placement of plants and animals:
+1. Cost = the object's price, or 0 while it has free placements left (then one is used).
+2. If cost > money: sound 20065, nothing placed.
+3. The tile's terrain must suit the object (terrain mask in the object record) and must not be a
+   forbidden combination; animals can also be placed on top of a matching plant ("habitat"
+   objects; R4). Otherwise 20065. Three refused clicks in a row on the same terrain type, when
+   that terrain has its lowest flag bit set (meaning per R4), set a flag that the hint system
+   reads (R10).
+4. On success the object is created, money goes down by the cost, the cost is added to the
+   year's spending on plants (20023) or animals (20024).
+
+People Stuff: objects of kind 7 modify the ground (paths and similar) and play 20027; others
+need a square footprint of *s*×*s* tiles (*s* from the object record, at least 1): the square
+whose largest tile *x* and largest tile *y* are the pointer tile's. All its tiles must suit the
+object and be empty; the object is then created at (pointer *x* − *s* + 1, pointer *y*).
+Success plays 20025 and adds the cost to people-stuff spending. Confidence: medium (rules here are interface-level; R4 owns the details).
+
+### Park map
+
+Opened from the Park Map button. Shows the park view behind a framed panel:
+
+- Map area: a square of side ⅔ × min(window width, height) = 320 for 640×480, at (160,55); the
+  overview bitmap (256×256 for a 128×128 park) is scaled into it. Panel frame 5 px around it,
+  (155,50)–(485,431), filled with colour 93, with two border lines (98 inside, 101 outside).
+- The main view's visible area is drawn as a rectangle in colour 253.
+- Seven layer buttons in a row below the map at y = 380, x = 162 + 45·*i*, 45×46: sprites
+  2900–2906 when the layer is on, 2910–2916 when off; tooltips "Trees on/off" … "People Stuff
+  on/off" (same category order and bits as the left column). Clicking toggles that layer on the
+  map, plays 20011 and redraws.
+- Pressing inside the diamond-shaped map (|*dx*| + |*dy*| < 160 from the map centre) starts a
+  drag: loop sound 20001 plays, the viewport rectangle is centred on the pointer and follows it,
+  the view origin is recomputed from it (clamped). Releasing stops it.
+- Clicking anywhere outside the panel closes the map; the park view returns at the new
+  position, with the map's layer choice as its visibility filter.
+- While animal layers are on, the map refreshes as animals move.
+
+Confidence: high (layout), medium (that the layer choice carries back to the view without
+updating the left column's images: a possible quirk).
+
+### Menu bar
+
+While the pointer is inside the top 10 pixels of an in-game screen (park view, park map, PDA)
+the Windows menu bar from resource 1000 appears and the cursor becomes the arrow; it disappears
+when the pointer leaves. Menus:
+
+| Menu | Item | Behaviour |
+|---|---|---|
+| Park | Minimize | minimises the window |
+| | New | Yes/No box "Are you sure you want to give up the current game?"; Yes discards the park and opens the name screen |
+| | Open... | the "Load a Saved Park" dialog; success: the park runs (unpaused) in the park view; a failed load drops back to the main menu; cancelling keeps the current game |
+| | Save... | a save-file dialog titled "Save Your Park"; asks "%s is already an existing file.  Do you want to overwrite it?" before overwriting; "Your park could not be saved to disk.  It is probably write-protected or full." on failure |
+| | Print Certificate | only listed once the player's level is above 3 (Elk Class); prints the certificate (`SIMPARK.SMK`, a BMP) |
+| | Page Setup..., Print... | printing dialogs (not covered) |
+| | Exit | see Exiting |
+| Disasters | Fire, Kudzu, Garbage Dump, Alien Invasion | start that disaster; each is checked while it is in progress |
+| | No Disasters | toggles; checked when disasters are off |
+| Options | Pause Simulation | toggles pause; checked while paused |
+| | Sound Off | toggles all sound effects |
+| | Background Sounds Off | toggles background music |
+| | Rizzo Off | toggles Rizzo |
+| About | About SimPark... | opens the credits screen |
+
+Confidence: high for items and their checks; medium for exact loading outcomes.
+
+### Exiting
+
+Closing the window or choosing Exit: if the game is still in its first week (year 0, step
+below 18), a Yes/No box "Are you sure you want to exit SimPark?" (Yes quits). Otherwise a
+Yes/No/Cancel box "Do you want to save your game before leaving SimPark?": Yes opens the save
+dialog and quits once saved (cancelling the dialog keeps playing); No quits; Cancel keeps
+playing. Confidence: high.
+
+### Message boxes
+
+All dialogs are standard Windows message boxes, task-modal, titled "SimPark" unless stated, in
+six styles: warning (OK), information (OK), error (OK), Yes/No question, Yes/No/Cancel question,
+OK/Cancel warning. Ctrl+V anywhere shows "Version 1.0000" in a plain box. Confidence: high.
+
+### Keyboard
+
+The game reacts only to typed characters. The name screen uses them for the name. Elsewhere,
+the last ten characters typed (upper-cased) are kept, and when they end with one of these words
+its effect happens at once:
+
+| Word | Effect | Confidence |
+|---|---|---|
+| WARBUCKS | money set to $100,000 | high |
+| CATSNDOGS | sound 4003, then 2,500 tries to drop a random species on a random tile, kept where the ground suits it | high |
+| PAVEME | every plant or animal is removed and a paved-tile object (object 174) put in its place | medium |
+| SDI | removes every object of type 196 | medium |
+| HIALIENS | starts the alien invasion | medium |
+| MERRYMERRY | sound 20061 (empty) and makes object 181 available with a price of 200 | low |
+| BEAUREGARD | toggles a hidden flag (effect unknown) | low |
+| RIZME | shows a Rizzo screen | low |
+| EMAIL | walks all species and marks something on each (unknown) | low |
+
+### PDA
+
+Opened by the Computer button (sound 20022). The PDA body (sprite 300, 576×475) is centred:
+(32,2)–(608,477). The park view stays drawn behind it, the menu strip works, and clicking
+anywhere outside the PDA closes it (20022 again).
+
+Tabs along the top, each 71 px wide at y 30–57, x = 69 + 71·*i*:
+
+| Tab | Tooltip | Tab highlight sprite, x |
+|---|---|---|
+| 0 | Identa-Species | 337 at x 77 |
+| 1 | Species Checklist | 339 at x 152 |
+| 2 | Field Guide | 338 at x 224 |
+| 3 | Email | 340 at x 301 |
+| 4 | Budget | 343 at x 381 |
+| 5 | Park Information | 341 at x 450 |
+| 6 | Name That Song | 342 at x 517 |
+
+The highlight of the current tab is drawn at y = 33. Clicking another tab closes any tooltip,
+replaces the page, moves the highlight and plays 20029. Pages occupy (69,59)–(571,458). The
+PDA reopens on the last page shown; the very first time it shows the welcome page: background
+314 with " Welcome, *name*.| | Select a menu function." When the game's week changes while the
+PDA is open, the current page is told to refresh.
+
+| Page | Background sprite | Known contents |
+|---|---|---|
+| Welcome | 314 | greeting text |
+| Identa-Species | 302 | species category bar (sprites 70–75 on backing 77, tooltips Trees … Reptiles and Amphibians) along the bottom; "What is it?" / "Who is it?" flow, "Correct! | | %s, your species | list has been updated." / "Sorry! | | Better go back and | look more carefully.", "You have no more trees to identify at this time." and the like |
+| Species Checklist | 303 | scrolling list; print button "Print Species Checklist" |
+| Field Guide | (not found) | same category bar; encyclopedia pages; previous/next/play-sound buttons ("Previous species", "Next species", "Play sound for this species", "Go to the field guide page for this species") |
+| Email | (not found) | list "From / Subject / Date / Read", message view "From: %s|Subject: %s|Date: %s", Delete, Back; read/unread icons 312/313 |
+| Budget | 305 | "Budget For Year %d", "Balance from last year", "What you've spent" (Plants, Animals, People Stuff, Total Spent), "What you've earned" (Tax Revenue, Park Revenue, Eco Awards, Total Earned), "Current Money Available" |
+| Park Information | 306 | "Name:", "Level:" (Skink, Duck, Owl, Wolf, Elk Class), "Climate Type:", "Minimum Temperature:", "Annual Rainfall:"; buttons " Change| Park| Location", " Park| Census", " Population| Graphs" |
+| Change Park Location (from Park Information) | 308 | "Back to Park Info", "Change"; confirmation "Changing the location of your park may make some of the plants and animals in your park very unhappy.|You might want to save your park first." with "OK, Change" / "Don't Change It" |
+| Park Census | 309 | list with Plants/Animals, "Print Park Census", "Back to Park Info" |
+| Population Graphs | 315 | "Select the species to graph:" Species 1–5, "Select the number|of years to graph:", "%d Mo.|ago", "%d Yrs.|ago", "Now", "Print Population Graph" |
+| Name That Song | 321 | "Number of players:" One Player / Two Players, Easy / Hard, Play, Round, "Player %d Score:", "Max Score This Round:", "Select a Bird", "Play Song", Hint, "Game Over", "Congratulations Player %d--|you won!", "You tied!", "Play Again"; buttons 350–352 |
+
+The three Park Information sub-pages keep the Park Information tab highlighted. Confidence:
+high for the frame, tabs and page list; low for page contents (strings seen, layouts not
+studied).
+
+## Constants
+
+| Meaning | Value | Hard-coded or data (location) | Confidence |
+|---|---|---|---|
+| Logo time before the intro | 2,000 ms | hard-coded | high |
+| Screen panel size | 640×480, centred in the window | hard-coded | high |
+| New park size | 128×128 tiles | hard-coded | high |
+| First game step | 17 (May, year 0) | hard-coded | high |
+| Steps per year / per month | 48 / 4 | hard-coded | high |
+| Name length limit | 16 characters | hard-coded | high |
+| Default name | "Ranger " | executable text | high |
+| Default region | Semi-Arid | hard-coded | high |
+| Cards per page | slots across the window − 1 = 10 | hard-coded slot width 54 | high |
+| Maximum cards per category | 32 | hard-coded | high |
+| Compass scroll step interval | 100 ms | hard-coded | high |
+| Compass eye radius, ring radius | 12, 42 (ring counted up to 84) | hard-coded | high |
+| Email check interval | 5,000 ms | hard-coded | high |
+| Mail flag flash | 16 changes, 500 ms each | hard-coded | high |
+| Ambient creature call | every 10,000 ms, up to 20 tries | hard-coded | medium |
+| Menu strip height | 10 px | hard-coded | high |
+| Tooltip offset | 5 px below (or 19 px above) | hard-coded | high |
+| Tutorial wait | 10,000 ms | hard-coded | high |
+| Cheat money | $100,000 | hard-coded | high |
+
+## Edge cases and quirks
+
+- The main menu is silent (sound system shut down there), including its click sounds.
+- Typing any key during the logo skips the intro video entirely, not just the logo.
+- While scrolling with the compass the cursor does not change (the game asks for a cursor that
+  doesn't exist).
+- Re-clicking an active category button turns the tool off; re-clicking an active tool button
+  does not.
+- Clicking a category whose objects are hidden makes the category visible again.
+- A card's tooltip shows "$0" while free placements remain; free placements are counted down
+  each time a card is built for display as well as when placing (low confidence; observe).
+- The park map's layer buttons replace the park view's visibility filter on return, without
+  the left column's toggles showing it (medium; observe).
+- Cursor 57 (the "no" sign) exists but nothing uses it.
+
+## How to verify
+
+1. Start the game: the Maxis Kids logo stays about 2 s; pressing a key during it goes straight
+   to the SimPark title (no intro). Clicking the mouse does not skip.
+2. Main menu: label colours change on hover; clicks make no sound.
+3. Name screen: try typing 20 characters (stops at 16), Backspace to empty, Enter (no effect).
+   Easy/Medium/Hard: only the clicked one turns dark blue.
+4. Location screen: click each region; check label positions and gauges; click the ocean
+   (nothing happens). Confirm Semi-Arid is preselected.
+5. Map choice: "New map" regenerates; Back returns to location with the previous region.
+6. Park view: measure the compass, tool column, category column and status panel positions;
+   confirm "May '00" as the first date and the season icon by month.
+7. Hold the compass in each of the 8 sectors; measure scroll speed (should be 10 steps/s).
+8. Click the compass centre: tool and category columns vanish; click again: they return.
+   Note whether the lit-eye overlay is on in the normal or the hidden state.
+9. Open a category: count cards per page (10), check page arrows and the tooltip format.
+10. Use each tool; listen for the sounds in the table; check the bulldozer can't remove
+    some objects (kind 2/3, e.g. buildings?).
+11. Move the pointer to the top edge: the menu bar appears; check Print Certificate is missing
+    until Elk Class.
+12. Park map: confirm 320×320 map at (160,55), 7 layer buttons, clicking outside closes, and
+    whether a layer turned off on the map stays off in the view.
+13. PDA: confirm position (32,2), tab hit areas, the welcome text on first open, and that
+    clicking outside closes it.
+14. Type WARBUCKS in the park view: money becomes $100,000.
+15. Ctrl+V: "Version 1.0000" box.
+16. Screenshot palette indices 0, 253 and 255 on screen (expected black, magenta, white).
+
+## Confidence and open questions
+
+Overall: high for start-up, launch screens, park-view layout, tool/category/card mechanics,
+compass, status and menu bar; medium for placement rules and colours; low for PDA page contents.
+
+Open questions:
+- PDA inner screens: layout, controls and behaviour of each page (Identa-Species question tree,
+  checklist list, field guide navigation, email list/reading/deleting, budget figures, park
+  info and its three sub-pages, Name That Song game rules). Only the strings and backgrounds
+  are known. Needs a follow-up research task.
+- The climate gauge values per region and how the bars are drawn.
+- Card sort order within a category.
+- What the kind field values 8 and 16 mean (card frame colour) — for R4.
+- Which state of the compass eye shows sprite 9 (observe).
+- Content of `INTRO.SMK` and `BOSS.SMK` in an unripped copy.
+- Effects of the BEAUREGARD, RIZME, EMAIL and MERRYMERRY codes.
+- Use of sprites 100–105 (dark category icons, 47×48).
+- About screen (scrolling credits) and printing dialogs: not studied.
+- Rizzo's on-screen presence (R10).
+
+## Questions from implementation
+
+*(none yet)*

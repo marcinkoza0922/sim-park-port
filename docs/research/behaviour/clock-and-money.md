@@ -1,0 +1,419 @@
+# Clock and money: behaviour spec
+
+> Provenance: research task R1; binaries `SIMPARK.EXE` (Version 1.0000, 645,632 bytes, English
+> retail); 2026-11-29.
+> Written under the clean-room policy: describes behaviour, contains no original code.
+> Review: spec review (wave 1), 2026-11-29.
+
+## Summary
+
+The park runs on a calendar of **48 steps per year**: 12 months of 4 quarter-month steps
+("weeks" below). A new week can start at most once every **5 seconds** of real time, so a game
+month takes about 20 s and a year about 4 minutes. There is no speed setting, only pause. Money is a
+single whole-dollar balance. It goes down only when the player buys plants, animals or "people
+stuff", and up through a yearly grant, a yearly visitor income, and email events (ranger
+promotion bonuses, gazebo rentals). A purchase that costs more than the balance is refused, so
+money never goes below zero and there is no debt or bankruptcy.
+
+## Data it reads
+
+| What | Where | Interpretation |
+|---|---|---|
+| Purchase price of each plant, animal and people-stuff item | object table, `SIMPARK.SPD` type 3 group 1 (the price field; R4 / `objects.md` defines the record) | whole dollars; the card shows it as `Name ($price)` |
+| Email texts that mention money | `COMPUTER.SPD` type 7 group 16000, entries 0–102 (resource ID = 16000 + entry index) | display text only. The money each email moves is **hard-coded** (table in [Email money](#email-money)) and doesn't always match the text |
+| Season indicator icons | `SIMPARK.SPD` type 0 group 50, entries 10–13 (resource IDs 60–63) | entry 10 leaf and bud (spring), 11 sun (summer), 12 maple leaf (autumn), 13 snowflake (winter) |
+| Month names, budget panel labels | hard-coded strings (also the game's visible text) | "January"…"December", short forms "Jan"…"Dec" |
+| Starting money, yearly grant, climate temperatures | hard-coded (tables below) | |
+
+No INI key affects time or money. The keys read under `[Options]` are `NoBackgroundMusic`,
+`NoSound`, `RunInWindow`, `WindowWidth` and `WindowHeight` (confidence: medium-high, from the
+executable's strings).
+
+## Behaviour
+
+### Calendar
+
+The game keeps one counter, the **step** *s* (a non-negative integer). It never resets, and
+everything else is derived from it:
+
+- step within the year: *t* = *s* mod 48 (0…47)
+- month index: *m* = ⌊*t* / 4⌋ (0 = January … 11 = December)
+- week within the month: *w* = *t* mod 4 (0…3)
+- year number: *y* = ⌊*s* / 48⌋. The first year is **year 0**.
+
+**New game:** *s* = 17, i.e. year 0, May (*m* = 4), week 1, the second quarter of May.
+(confidence: high)
+
+**Date display:** the park view shows the short month name and a two-digit year:
+`May '00`, `Jan '01`, … (`'%02d` of *y*). Email dates use the form `May. '00` (short name, a
+full stop, the two-digit year). (confidence: high)
+
+**Budget panel year:** the title "Budget For Year %d" shows *y*, so the first panel reads
+"Budget For Year 0". (confidence: high)
+
+**Seasons.** There are two independent season notions:
+
+1. **Season indicator** (the icon in the park view), a pure function of *t*:
+
+   | *t* range | Calendar position | Icon |
+   |---|---|---|
+   | 10–21 | 3rd week of March to 2nd week of June | spring (leaf and bud) |
+   | 22–33 | 3rd week of June to 2nd week of September | summer (sun) |
+   | 34–45 | 3rd week of September to 2nd week of December | autumn (maple leaf) |
+   | 46–47 and 0–9 | 3rd week of December to 2nd week of March | winter (snowflake) |
+
+   Formula: icon = winter if *t* < 10, otherwise icon index ⌊(*t* − 10) / 12⌋ with
+   0 = spring, 1 = summer, 2 = autumn, 3 = winter. The icon is refreshed when *t* changes.
+   (confidence: high for the thresholds, medium for the icon names, read from the icon shapes)
+
+2. **Temperature and vegetation state**, recomputed at the start of every week from the
+   park's climate (see [Climate temperature](#climate-temperature)). These drive how the park
+   looks and sounds. They are described here because the calendar drives them; how they are
+   drawn belongs to R2.
+
+### Climate temperature
+
+Each climate has a yearly low *L* and high *H*, stored as °F + 50 (table under
+[Constants](#constants)). At the start of each week the current temperature *T* (same units)
+is:
+
+- for *t* < 24 (January to June): *T* = *L* + ⌊(*H* − *L*) · *t* / 24⌋
+- for *t* ≥ 24 (July to December): *T* = *L* + ⌊(*H* − *L*) · (48 − *t*) / 24⌋
+
+So the coldest point is the first week of January (*T* = *L*), the warmest is the first week of
+July (*T* = *H*), and the curve is a symmetric triangle. Displayed °F = *T* − 50.
+(confidence: high)
+
+**Vegetation state** (three values; a new park starts as "green" until the first climate
+update):
+
+- January to June (*t* < 24): **green** if *T* > 90 (above 40 °F), otherwise **winter**.
+- July to December (*t* ≥ 24): **winter** if *T* < 80 (below 30 °F); **autumn** if
+  80 ≤ *T* < 100 (30–49 °F); **green** if *T* ≥ 100 (50 °F or more).
+
+So in the first half of the year a park goes straight from winter to green, with no autumn
+colours. Warm climates whose temperature never drops below the thresholds stay green all year.
+When the state changes, the whole park view is redrawn and the background ambience switches
+(one track for winter, another otherwise, a third while certain disasters are active).
+(confidence: high for the thresholds; medium for the meaning "green / autumn / winter", inferred
+from the thresholds and from how it is used by the drawing code)
+
+**Cold level** (0–3), also recomputed every week:
+level = clamp(trunc((82 − *T*) / 12), 0, 3). Here 82 is 32 °F, so level 0 means above 20 °F,
+1 means 9–20 °F, 2 means −3 to 8 °F, and 3 means −4 °F or below. A change triggers a redraw.
+It selects one of four sets of terrain graphics, probably frozen water or snow cover; R2 should
+confirm. (confidence: high for the formula, low for the meaning)
+
+### Real-time pacing
+
+- **Frames.** The game redraws on a fixed 125 ms frame (8 frames/s). Once a frame's 125 ms are
+  up, it runs a batch of simulation work and starts the next frame. (confidence: high)
+- **Week length.** A week's simulation work runs in a fixed order (below). The next week may not
+  *start* until **5000 ms** after the current week started. On any modern machine the work
+  finishes well within that, so **one week = 5 s, one month = 20 s, one year = 240 s**. On slow
+  hardware a week stretched to however long the work took. (confidence: high for the 5000 ms
+  floor)
+- **Work batching (original only).** The work for one week is split into small units: one unit
+  per species per pass, plus a few park-wide units. Each frame runs *r* units, where
+  *r* = ⌊(*W* + 247) / 40⌋ and *W* = Σ over species that currently have at least one
+  individual in the park of 4 (for one plant category, probably trees) or 3 (all others). A
+  frame never runs more than *W* + 208 units. *W* and *r* are recomputed every 5 s. With an
+  empty park *r* = 6. The batching makes a week take roughly 5 s even on 1996 hardware.
+  **A port should not reproduce it:** run each week's work atomically, then wait until 5 s
+  after the week started. (confidence: medium for the exact constants, high that it doesn't
+  change behaviour on fast machines)
+
+**Order of events in one week** (the step counter *s* is incremented at the end):
+
+1. Wait until at least 5000 ms after the previous week started.
+2. Climate update: recompute *T*, the vegetation state and the cold level for the current *t*.
+3. Per-species passes, each visiting every species present in the park in a random order:
+   pass A for all; pass B for one plant category only; pass C **only in the first week of each
+   month** (*w* = 0), the monthly update; pass D for all.
+4. Two park-wide updates.
+5. A final per-species pass over all species.
+6. *s* ← *s* + 1. If the new *s* is a multiple of 48 (the first week of January), apply the
+   **year-end budget** (below) immediately.
+
+The contents of the passes belong to other subsystems (growth, animals, visitors). For this
+spec, what matters is that monthly logic runs on week 0 of each month, and that the year-end
+runs after the last week of December and before the first January climate update.
+(confidence: high for the order and the monthly gating, medium for "one plant category")
+
+**Display refresh:** the money and date shown in the park view are polled every frame and
+redrawn when the balance or *t* changes. (confidence: high)
+
+### Game speed and pause
+
+- **No speed control.** No speed menu item, INI key or command was found. The clock always runs
+  at the pacing above. (confidence: medium-high)
+- **Pause** toggles the clock. While paused, no simulation work runs (the week timer still
+  measures from the week's start, so on resume the next week can start at once if 5 s have
+  passed). The random disaster rolls, made every 5 s of real time, are also suspended.
+  Animation updates tied to the simulation stop. The park view stays interactive. (confidence:
+  medium-high for the toggle; medium for which menu item issues it, assumed to be "Pause" on the
+  top menu)
+- The clock is stopped while a park is being created or loaded, and starts running when the
+  park view opens (new game) or after a successful load. (confidence: medium-high)
+- Whether opening the PDA, a modal dialog or losing window focus pauses the clock was not
+  established. See the open questions.
+
+### Money
+
+The balance *M* is a signed 32-bit whole-dollar value. The budget panel also keeps seven
+per-year amounts:
+
+| Panel line | Meaning |
+|---|---|
+| Balance from last year | *M* at the moment of the last year-end, before that year's income |
+| Tax Revenue | yearly grant |
+| Park Revenue | yearly visitor income (and, in year 0, the starting money) |
+| Eco Awards | money received through email events this year |
+| Plants | spent on plants this year |
+| Animals | spent on animals this year |
+| People Stuff | spent on people stuff this year |
+
+Panel totals: **Total Earned** = Tax Revenue + Park Revenue + Eco Awards; **Total Spent** =
+Plants + Animals + People Stuff; **Current Money Available** = *M*. Amounts are shown with
+thousands separators (`15,000`). (confidence: high)
+
+#### Starting money (new game)
+
+| Difficulty (setup screen) | Starting *M* | Yearly Tax Revenue |
+|---|---|---|
+| Easy | 15,000 | 5,000 |
+| Medium | 10,000 | 4,000 |
+| Hard | 5,000 | 3,000 |
+
+All hard-coded. Easy is the preselected default on the difficulty screen. At a new game:
+Balance from last year = 0, Tax Revenue = 0, **Park Revenue = the starting money**, and all
+other lines are 0. So the year-0 panel shows the starting money as earned park revenue.
+(confidence: high)
+
+#### Year-end (each time *s* becomes a multiple of 48)
+
+In this order:
+
+1. Balance from last year ← *M*.
+2. Tax Revenue ← *G*, the yearly grant for the difficulty (table above).
+3. Park Revenue ← 10 · *V* mod 65,536, where *V* is the number of visitors (people) in the park
+   at that moment. The product is kept to 16 bits, which only matters above 6,553 visitors.
+4. Eco Awards, Plants, Animals, People Stuff ← 0.
+5. *M* ← min(*M* + *G* + Park Revenue, 999,999).
+
+The 999,999 cap is applied only here. Other income can push *M* above it until the next
+year-end clamps it. (confidence: high for the formula; medium-high that *V* is the current
+visitor head-count)
+
+#### Spending: buying from the card strip
+
+Placing an item from one of the six species categories (Trees, Shrubs, Grasses and Flowers,
+Mammals, Birds, Reptiles and Amphibians) or from People Stuff:
+
+- Cost *c* = the item's price from the object table, unless the item has **free units** pending
+  (see gifts below). In that case *c* = 0 and one free unit is used.
+- **Species items (plants and animals):** if *M* < *c*, the purchase is refused with the error
+  sound and nothing is placed. Otherwise, if the placement is valid (terrain and occupancy
+  rules, R4), the item is placed, *M* ← *M* − *c*, and *c* is added to **Plants** for plant
+  species or **Animals** for animal species. An invalid placement costs nothing.
+- **People Stuff:** if *M* < *c*, nothing happens, silently. Otherwise the placement is
+  attempted (paths are laid tile by tile; other items need their whole footprint free and
+  valid). If it succeeds, *M* ← *M* − *c* and *c* is added to **People Stuff**.
+- Money is checked against the price only (*M* ≥ *c*), so *M* can reach exactly 0 but never
+  goes negative through purchases.
+- **No refunds.** Removing things with the bulldozer or catching animals with the net changes
+  no money.
+
+(confidence: high)
+
+#### Gifts (free units)
+
+Some "?" emails offer free plants or animals. Accepting one **sets** that item's free-unit count
+to a fixed number (it doesn't add). While the count is above zero, placing that item costs $0
+and decreases the count (see the quirks for exactly when it decreases). Gifts don't touch any
+budget line.
+
+| Email (entry) | Subject | Object-table ID | Free units |
+|---|---|---|---|
+| 36 | Ponderosa pines | 48 | 40 |
+| 38 | Want a moose? | 115 | 40 |
+| 39 | Aspen bumper crop | 6 | 40 |
+| 41 | Lots of maples | 39 | 40 |
+| 44 | Free shooting stars | 96 | 40 |
+| 63 | Rebuilding marshes | 95 | 0 (see quirks) |
+
+(confidence: high for the values; object IDs index the object table and should be matched to
+names by R4)
+
+#### Email money
+
+All money from emails goes to **Eco Awards** and is added to *M* with no cap. The amounts are
+hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000.
+
+| Entries | Kind | When applied | Amount |
+|---|---|---|---|
+| 24, 25 | promotion to Chipmunk level ("*" message) | when the player opens the message and then closes it, once | $1,000 |
+| 26, 27 | promotion to Duck level | same | $2,500 |
+| 28, 29 | promotion to Owl level | same | $5,000 |
+| 30, 31 | promotion to Wolf level | same | $10,000 |
+| 32, 33 | promotion to Elk level | same | $25,000 |
+| 0 | gazebo rental, "Little boo-hoo Bobby" ("?" message) | when the player accepts (Yes) | $200; 8 visitors |
+| 1 | gazebo rental, wedding | accept | $500; 16 visitors |
+| 2 | gazebo rental, pond-scum club | accept | $300; 13 visitors |
+| 3 | gazebo rental, Bridge Club | accept | $300; 4 visitors |
+| 4 | gazebo rental, Deer Hunter's club | accept | $400; 40 visitors of a second visitor type (probably hunters) |
+| 5 | gazebo rental, graduation party | accept | $800; 40 visitors |
+| 6 | gazebo rental, Maxis picnic | accept | $500; 32 visitors |
+| 7 | gazebo rental, Maxis office space | accept | $2,000; 100 visitors |
+| 8 | gazebo rental, Harmonic Convergence | accept | $200; 8 visitors |
+
+On accepting a gazebo rental, the stated number of visitors is spawned at random valid tiles
+within about ±5 tiles of the gazebo (it fails if no valid tile is found), then the money is
+added. Gazebo requests only arrive while the park has at least one gazebo. (confidence: high for
+amounts and the budget line; medium for "on accept" and "on closing a read message")
+
+**Emails that mention money but move none:** entries 85 ("$2,500 donation"), 86 ("$500"),
+87 ("$1,000" inheritance), 48 and 53 move no money; their text is flavour only. (confidence:
+high)
+
+What triggers each email (promotion criteria, how often gazebo requests come) belongs to the
+email and ranger-level subsystem and isn't specified here.
+
+#### Cheat
+
+Typing the letters **WARBUCKS** in the park view sets *M* to exactly 100,000 (it doesn't add or
+change any budget line) and shows "Wow! So much money!". (confidence: high)
+
+#### Low money
+
+There is no game-over, loan or debt. When *M* < 100, Rizzo becomes eligible to give one of two
+hint lines (`RIZZO.SPD`, script group 2400, entries 6 and 8; R10 to describe). Beyond that,
+low money only blocks purchases. (confidence: high for no game-over; medium for the Rizzo
+lines)
+
+## Constants
+
+| Meaning | Value | Hard-coded or data (location) | Confidence |
+|---|---|---|---|
+| Steps per year / per month | 48 / 4 | hard-coded | high |
+| Starting step | 17 (year 0, May, week 1) | hard-coded | high |
+| Minimum real time between week starts | 5000 ms | hard-coded | high |
+| Frame period | 125 ms | hard-coded | high |
+| Work units per frame | ⌊(*W* + 247)/40⌋, max *W* + 208, recomputed every 5000 ms | hard-coded | medium |
+| Starting money Easy / Medium / Hard | 15,000 / 10,000 / 5,000 | hard-coded | high |
+| Yearly Tax Revenue Easy / Medium / Hard | 5,000 / 4,000 / 3,000 | hard-coded | high |
+| Park Revenue per visitor per year | $10 | hard-coded | high |
+| Money cap at year-end | 999,999 | hard-coded | high |
+| Cheat money | 100,000 | hard-coded | high |
+| Low-money hint threshold | *M* < 100 | hard-coded | medium |
+| Season indicator boundaries (*t*) | 10, 22, 34, 46 | hard-coded | high |
+| Vegetation thresholds (°F) | rising half: green above 40; falling half: winter below 30, autumn 30–49, green at 50 and above | hard-coded (as °F + 50: 90, 80, 100) | high |
+| Cold-level formula | clamp(trunc((82 − *T*)/12), 0, 3) | hard-coded | high |
+| Gazebo visitor scatter | ±5 tiles around the gazebo | hard-coded | medium |
+
+Climate table (hard-coded). Temperatures in °F, as stored values minus 50. The setup screen
+shows these as "Lo", "Hi" and "Rain in/yr":
+
+| # | Climate | Low °F | High °F | Rain (in/yr) |
+|---|---|---|---|---|
+| 0 | Tropical | 65 | 93 | 60 |
+| 1 | Subtropical | 30 | 90 | 45 |
+| 2 | Maritime | 30 | 75 | 60 |
+| 3 | Continental Warm | −10 | 80 | 35 |
+| 4 | Continental Cool | −20 | 70 | 30 |
+| 5 | Semi-Arid | −20 | 84 | 25 |
+| 6 | Arid | 10 | 95 | 10 |
+| 7 | Mountain | −30 | 70 | 20 |
+| 8 | Mediterranean | 30 | 87 | 20 |
+
+Before a climate is chosen, the park defaults to climate 5 (Semi-Arid). (confidence: high for
+the values, medium that "Hi" is displayed with the same −50 offset as "Lo")
+
+## Edge cases and quirks
+
+- **Year 0.** Years count from 0: the first budget panel is "Budget For Year 0" and dates show
+  `'00`.
+- **Starting money counted as Park Revenue** on the year-0 budget panel.
+- **Partial first year.** The game starts in May, so the first year-end comes after 31 weeks
+  (about 2 min 35 s at full speed).
+- **Email bonuses all land in Eco Awards**, including gazebo rental fees, which the player might
+  expect under Park Revenue. (The original routes exactly one email ID, entry 72 "Overnight
+  camping", to Park Revenue, but that email carries no money, so in practice nothing ever does.)
+- **Free units are used up early.** (a) For plants and animals, a free unit is used as soon as
+  the player clicks to place, *before* the placement is validated, so an invalid click wastes
+  it. People Stuff uses its free unit only on success. (b) Each time a card page is built in
+  the card strip (switching category, "Show More Cards"), every card on that page with free
+  units pending loses one, and that card's label shows `($0)`. A pending gift can therefore run
+  out just from browsing cards. (confidence: medium. Worth an observation check before
+  reproducing it.)
+- **"Rebuilding marshes"** (entry 63) sets the sedge item's free-unit count to 0. Accepting it
+  gives nothing, and it cancels any sedge free units still pending.
+- **Gifts overwrite.** Accepting a second gift of the same item resets its count to 40 rather
+  than adding.
+- **People Stuff with too little money** fails silently (no error sound), unlike plants and
+  animals.
+- **Money above 999,999** is possible through bonuses or the cheat. It is clamped only at the
+  next year-end.
+- **Park Revenue wraps** at 65,536 (more than 6,553 visitors).
+- **Vegetation season asymmetry:** spring has no separate look. Parks switch from winter
+  straight to green once the rising temperature passes 40 °F, while in autumn they pass through
+  autumn colours between 50 °F and 30 °F.
+
+## How to verify
+
+Checks for O1/O3 in the patched original:
+
+1. **Week length:** from a new game, time 12 consecutive month changes on the date display.
+   Expect 20 s ± a frame per month (240 s per year), with or without many objects in the park.
+2. **Start date and year format:** a new game shows `May '00`. The first change to `Jun` comes
+   after 3 weeks (≈15 s). `Jan '01` appears after 31 weeks (≈155 s).
+3. **Starting money:** new games on Easy, Medium and Hard start with 15,000, 10,000 and 5,000.
+   The PDA budget shows "Budget For Year 0", Park Revenue equal to the starting money, and
+   everything else 0.
+4. **Year-end:** on Easy with *n* visitors in the park on 31 December, note *M*. At `Jan '01`,
+   *M* should rise by 5,000 + 10·*n*. The panel then shows Balance from last year = the old *M*,
+   Tax Revenue 5,000, Park Revenue 10·*n*, and the spending lines reset to 0.
+5. **Spending lines:** buy one tree, one mammal and one bench and check that the price is
+   deducted and lands in Plants, Animals and People Stuff respectively. Bulldoze them: no
+   refund.
+6. **Insufficient money:** with less money than a species price, clicking plays the error
+   sound and places nothing. With a People Stuff item, nothing happens and there is no sound.
+7. **Cheat:** typing WARBUCKS sets money to 100,000 exactly (try it from both below and above
+   100,000).
+8. **Pause:** while paused the date never advances. After unpausing, the next week change comes
+   within ≤5 s.
+9. **Season icon:** it changes in the 3rd week of March, June, September and December
+   (≈10 s into those months).
+10. **Vegetation:** by the formula, a Continental Cool park (low −20 °F, high 70 °F) turns
+    autumn-coloured at *t* = 30 (3rd week of August), bare at *t* = 35 (4th week of
+    September), and green again at *t* = 17 (2nd week of May). Check these switch points in the
+    running game.
+11. **Free-unit quirk:** accept a 40-tree gift, then flip the card pages back and forth a few
+    times without placing anything. If the gift is used up or the card goes back to the full
+    price sooner than 40 placements, the quirk is confirmed.
+12. **Bonus timing:** a promotion bonus should appear in *M* only after its message is opened and
+    closed, not on arrival.
+13. Does the date advance with the PDA open, with a file dialog open, and with the window in
+    the background? (open question)
+
+## Confidence and open questions
+
+Overall confidence: **high** for the calendar, the 5 s week, starting money, the year-end
+formula, purchase deductions and email amounts; **medium** for the meaning of the vegetation
+and cold states, the exact work-batching constants, and when exactly email money is applied.
+
+Open questions:
+
+- Is *V* (year-end visitor count) the number of visitors physically in the park at that moment?
+  The evidence points to the live visitor head-count, but this needs observation.
+- Does the clock keep running while the PDA is open, during modal dialogs, or when the window
+  loses focus? Modal Windows dialogs almost certainly freeze it, since they block the game's
+  idle loop; the PDA case is unknown.
+- Which menu item maps to the pause toggle? The top menu text includes "Pause"; assumed to be
+  the one.
+- Exact meaning of the cold level (ice, snow?). Hand it to R2.
+- What triggers promotions, gazebo requests and gift offers (email/ranger subsystem, not covered
+  here).
+- Whether a saved park stores the in-week progress or only the step (2D / `.PRK` work).
+
+## Questions from implementation

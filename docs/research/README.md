@@ -22,6 +22,8 @@ Every research-role task gets a row, including ones that produced no spec.
 | Task | Subsystem | Binaries examined (version) | Date | Spec | Reviewed by |
 |---|---|---|---|---|---|
 | R0 | Display start-up (colour-depth check, palette setup); compatibility patch for the original, not a port spec | `SIMPARK.EXE` (Version 1.0000, 645,632 bytes) | 2026-11-29 | none (patcher and README in `~/simpark-research/display-patch/`) | n/a |
+| R1 | Clock and money: calendar, real-time pacing, pause, seasons and climate temperature, budget (starting money, year-end income, purchases, email money) | `SIMPARK.EXE` (Version 1.0000, 645,632 bytes) | 2026-11-29 | [`behaviour/clock-and-money.md`](behaviour/clock-and-money.md) | spec review 2026-11-29 |
+| R3 | Interface flow and layout: start-up, main menu, new-park setup, park view controls, park map, menu bar, PDA frame | `SIMPARK.EXE` (Version 1.0000, 645,632 bytes) | 2026-11-29 | [`behaviour/interface.md`](behaviour/interface.md) | spec review 2026-11-29 |
 
 ## Behaviour spec template
 
