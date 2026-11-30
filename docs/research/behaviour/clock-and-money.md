@@ -253,9 +253,13 @@ Mammals, Birds, Reptiles and Amphibians) or from People Stuff:
   species or **Animals** for animal species. An invalid placement costs nothing.
 - **People Stuff:** if *M* < *c*, nothing happens, silently. Otherwise the placement is
   attempted (paths are laid tile by tile; other items need their whole footprint free and
-  valid). If it succeeds, *M* ← *M* − *c* and *c* is added to **People Stuff**.
+  valid). If it succeeds, *M* ← *M* − *c* and *c* is added to **People Stuff**. (A People
+  Stuff item with free units would follow a different rule, see the quirks; no gift ever
+  gives People Stuff free units.) (corrected 2026-11-29, cross-check with R4)
 - Money is checked against the price only (*M* ≥ *c*), so *M* can reach exactly 0 but never
-  goes negative through purchases.
+  goes negative through purchases in normal play. The one path that could skip the check is
+  the People Stuff free-unit case, which nothing in the game reaches (`objects.md`).
+  (corrected 2026-11-29, cross-check with R4)
 - **No refunds.** Removing things with the bulldozer or catching animals with the net changes
   no money.
 
@@ -277,8 +281,10 @@ budget line.
 | 44 | Free shooting stars | 96 | 40 |
 | 63 | Rebuilding marshes | 95 | 0 (see quirks) |
 
-(confidence: high for the values; object IDs index the object table and should be matched to
-names by R4)
+Object-table IDs are type numbers in `objects.md`: 48 Ponderosa Pine, 115 Moose, 6 Quaking
+Aspen, 39 Red Maple, 96 Shooting Star, 95 Sedge. All are natural species, so gifts never
+apply to People Stuff. (corrected 2026-11-29, cross-check with R4)
+(confidence: high for the values)
 
 #### Email money
 
@@ -310,6 +316,11 @@ second Owl text) are never chosen, so their bonuses are never paid in normal pla
 isn't one of the game's five ranger classes (Skink, Duck, Owl, Wolf, Elk), so 24 and 25 look
 like leftovers. (confidence: high for which entries each promotion uses; medium that nothing
 else ever sends 24, 25 or 28)
+
+The ranger class (0 Skink … 4 Elk) is a counter that rises by one when each promotion email is
+sent. It is the same counter that makes the Rizzo Award (Duck), Ranger Award (Owl) and
+Merry-Go-Round (Wolf) cards available in `objects.md`. (corrected 2026-11-29, cross-check with
+R4)
 
 On accepting a gazebo rental, the stated number of visitors is spawned at random valid tiles
 within about ±5 tiles of the gazebo (it fails if no valid tile is found), then the money is
@@ -389,7 +400,9 @@ the values, medium that "Hi" is displayed with the same −50 offset as "Lo")
   camping", to Park Revenue, but that email carries no money, so in practice nothing ever does.)
 - **Free units are used up early.** (a) For plants and animals, a free unit is used as soon as
   the player clicks to place, *before* the placement is validated, so an invalid click wastes
-  it. People Stuff uses its free unit only on success. (b) Each time a card page is built in
+  it. People Stuff would also use its unit before validation, and a second one on success
+  (with only one unit the full price is charged, unchecked); this is unreachable because no
+  gift targets People Stuff, see `objects.md` (corrected 2026-11-29, cross-check with R4). (b) Each time a card page is built in
   the card strip (switching category, "Show More Cards"), every card on that page with free
   units pending loses one, and that card's label shows `($0)`. A pending gift can therefore run
   out just from browsing cards. (confidence: medium. Worth an observation check before

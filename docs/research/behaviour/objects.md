@@ -23,7 +23,8 @@ Terms used below:
 
 - **type number *N***: the object type's number, 1–207 (the record's resource ID).
 - **individual**: one instance of a type in the park (one tree, one deer, one bench).
-- **health**: an individual's current vitality, 0…*maxHealth*. At 0 it dies.
+- **health**: an individual's current vitality, from 0 up to its type's max health
+  *h*<sub>max</sub>. At 0 it dies. (corrected 2026-11-29, cross-check with R4)
 - **age**: an individual's age in weeks (one week = one simulation step, see
   [`clock-and-money.md`](clock-and-money.md)).
 - *t*: step within the year, 0–47 (four per month), as defined in `clock-and-money.md`.
@@ -65,7 +66,7 @@ start of the record.
 | *o*+6 | u8 | vigor | Size of most health changes per weekly update (gain when well, loss when stressed); also the food a plant or prey individual is worth in the food census. Seen 0–255. |
 | *o*+7 | u8 | (unused) | Always 0; skipped by the game. |
 | *o*+8 | u8 | appetite | Food an animal needs per week (see [Feeding](#feeding-animals)). Plants: no known effect. |
-| *o*+9 | u8 | max health | *maxHealth*, the health cap and starting health. Seen 1–255. |
+| *o*+9 | u8 | max health | *h*<sub>max</sub>, the health cap and starting health. Seen 1–255. |
 
 **Natural-species extension** (category has any of bits 0–2 or 4–6, i.e. not a structure):
 
@@ -136,23 +137,25 @@ its animation definition is group 30000 (see below). (confidence: medium)
 
 ### Special kinds
 
-| Kind | Types | Effect relevant here |
+| Kind | Types (type numbers) | Effect relevant here |
 |---|---|---|
 | 0 | ordinary | none |
-| 1 | Dirt Path | Joins neighbouring paths and entrances; becomes a bridge on water (see [Paths](#paths-and-bridges)). |
-| 2 | Garbage Dump | Cannot be bulldozed. Appears through a disaster: a 5 × 5 area is cleared and filled, and 19–38 Rats are released nearby. |
-| 3 | Fire (ground, shrub, tree) | Cannot be bulldozed. Removing one re-evaluates the background music. |
-| 4 | Kudzu (ground, shrub) | Spreads instead of taking the normal plant health update; the microphone plays a fixed sound on it. |
-| 5 | Alien Tile | Laid in a picture by the alien disaster. |
-| 6 | Mallard (water), Loon (water), Swan (water), Snp Turtle (water) | Water form of a land species; chosen automatically on water (see below). |
-| 7 | Water | The terrain tool: deepens water instead of being placed. |
-| 8 | Garbage | Litter. |
-| 9 | Ranger Award, Rizzo Award | Award statues. |
-| 10 | UberGarbage (hidden) | Hidden food source for the garbage-eating animals (its food group, bit 14, is in Black and Grizzly Bear's diet). |
-| 11 | Fish A/B (jumping) | Decorative fish that appear on water tiles each week and vanish again. |
+| 1 | Dirt Path (173) | Joins neighbouring paths and entrances; becomes a bridge on water (see [Paths](#paths-and-bridges)). |
+| 2 | Garbage Dump (189) | Cannot be bulldozed. Appears through a disaster: a 5 × 5 area is cleared and filled, and 19–38 Rats (122) are released nearby. |
+| 3 | Fire (ground 190, shrub 191, tree 192) | Cannot be bulldozed. Removing one re-evaluates the background music. |
+| 4 | Kudzu (ground 194, shrub 195) | Spreads instead of taking the normal plant health update; the microphone plays a fixed sound on it. |
+| 5 | Alien Tile (196) | Laid in a picture by the alien disaster. |
+| 6 | Mallard (water) 197, Loon (water) 198, Swan (water) 199, Snp Turtle (water) 200 | Water form of a land species (of 134, 144, 153 and 172); chosen automatically on water (see below). |
+| 7 | Water (175) | The terrain tool: deepens water instead of being placed. It is the only kind-7 type; paths are kind 1 and use the normal structure placement. (corrected 2026-11-29, cross-check with R4) |
+| 8 | Garbage (188) | Litter. |
+| 9 | Ranger Award (203), Rizzo Award (204) | Award statues. |
+| 10 | UberGarbage (hidden) (205) | Hidden food source for the garbage-eating animals (its food group, bit 14, is in Black and Grizzly Bear's diet). |
+| 11 | Fish B (206), Fish A (207) (jumping) | Decorative fish that appear on water tiles each week and vanish again. |
 
-(confidence: high for the kind numbers and which types carry them; medium for the
-disaster descriptions, which only sketch subsystems outside this spec)
+Other special types are ordinary kind 0: Charred Ground (193), Campfire (201), Picnic Table
+(202). Type numbers added (corrected 2026-11-29, cross-check with R4). (confidence: high for
+the kind numbers and which types carry them; medium for the disaster descriptions, which only
+sketch subsystems outside this spec)
 
 ### Food groups
 
@@ -193,7 +196,8 @@ are ours)
 | sprite | 4000 + *N* | dead image | evergreens (Fir, Joshua Tree, Juniper, Loblolly, Palm, Ponderosa, Spruce, White Pine) and some shrubs and flowers |
 | sprite | 8000 + *N* | card picture; its existence makes the type buyable | mature trees, all shrubs, flowers, animals (except water forms), Sycamore, 173–187, 201–204 |
 | animation (type 1) | 30000 + 50 · *N* | animated drawing (animals, animated structures, the path) | 101–172 except the Sycamore stages 133, 138, 170; 173, 177–182, 184, 186, 187, 190–192, 197–200, 202, 206, 207; 30000 for the visitor |
-| sound (type 5, `SOUNDZ.SPD`) | 21000 + *N* | the species' call (ambient and microphone) | most of 102–156 (45 of 55 slots filled) |
+| sound (type 5, `SOUNDZ.SPD`) | 21000 + *N* | the species' ambient call only; the microphone does not use it (corrected 2026-11-29, cross-check with R4) | most of 102–156 (45 of 55 slots filled) |
+| Rizzo voice (type 10, `RIZZO.SPD`) | 28000 + *N* | the spoken species name that starts the microphone report (see `interface.md`) | species with a card |
 | encyclopedia (type 6, `COMPUTER.SPD`) | 13000 + *N* | field-guide page | each species' card type; for trees the mature stage (13003 American Elm, 13006 Quaking Aspen, …) |
 
 Whether each of 4000/6000/7000/8000 + *N* exists is checked once at load and remembered.
@@ -232,8 +236,12 @@ no effect. (confidence: high)
 
 ### Climate suitability (card rating)
 
-When a park's climate is set, every natural type gets a suitability rating shown on its card
-(three levels; how they look belongs to the interface spec). With the climate's yearly low
+When a park's climate is set, every natural type gets a suitability rating shown on its card.
+The rating is held by the game at run time (it is not a field of the record) as one of three
+values: **good** = 8, **fair** = 16, **poor** = 32. These are the values that choose the card
+frame in `interface.md`: 8 → frame 3100 (green), 16 → 3101 (cyan), anything else → 3102
+(blue). The microphone's extra "content" line (`interface.md`) is also given only to types
+rated good. (corrected 2026-11-29, cross-check with R4) With the climate's yearly low
 *L* and high *H* (°F + 50, table under [Constants](#constants)) and the type's cold limit *c*:
 
 *p* = ⌊100 · (*H* − *c*) / (*H* − *L*)⌋
@@ -245,31 +253,41 @@ When a park's climate is set, every natural type gets a suitability rating shown
   otherwise **fair**.
 - Plants that accept neither: **poor**.
 
-Structures are always rated **good**. (confidence: high)
+Structures are always rated **good** (green frame). (confidence: high)
 
 ### Which objects can be bought
 
-Choosing a category tool fills the card strip with every type of that category that has a
-card picture (8000 + *N*), up to 32 cards. Natural types are sorted by name (byte order);
-People Stuff stays in table order. Each card shows "name ($price)". (confidence: high)
+Choosing a category tool fills the card strip with every **available** type of that
+category. Availability is a run-time flag per type, not a field of the record: at load it is
+set when the type has a card picture (8000 + *N*); afterwards only the ranger class (below)
+and the MERRYMERRY cheat change it. The strip has room for 32 cards; the game does not check
+the limit, but no category in the data has more than 29 available types. Natural types are
+sorted by name (byte order); People Stuff stays in table order. Each card shows
+"name ($price)". (corrected 2026-11-29, cross-check with R4) (confidence: high)
 
-Three People Stuff cards are unlocked by an **award level** (0–4) that rises by one with each
-eco award: level ≥ 1 adds the **Rizzo Award**, ≥ 2 the **Ranger Award**, ≥ 3 the
-**Merry-Go-Round**. Below those levels their card is absent even though a card picture
-exists. (confidence: high for the thresholds; when awards are given is outside this spec)
+Three People Stuff cards depend on the player's **ranger class**, the same counter as the
+promotions in `clock-and-money.md`: 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk. It rises by one
+each time a promotion email is sent, up to Elk. Duck or higher makes the **Rizzo Award (204)**
+available, Owl or higher the **Ranger Award (203)**, Wolf or higher the **Merry-Go-Round
+(181)**; below those classes the card is absent even though a card picture exists. (corrected 2026-11-29, cross-check with R4)
+(confidence: high for the thresholds and the link to promotions; promotion criteria are
+outside this spec)
 
-A type can also carry **free credits** (granted by events). While a type has credits its card
-shows $0 and a purchase costs nothing; see the quirks for how credits are consumed.
-(confidence: medium)
+A type can also carry **free units** ("free credits"), granted by the gift emails listed in
+`clock-and-money.md` (40 units on Ponderosa Pine 48, Moose 115, Quaking Aspen 6, Red Maple 39,
+Shooting Star 96; 0 on Sedge 95). Only natural types receive gifts. While a type has units its
+card shows $0. Units are used up: (a) one each time a card page showing the type is built
+(switching category, paging), and (b) by placement attempts as described under
+[Placing objects](#placing-objects). (corrected 2026-11-29, cross-check with R4) (confidence: high for (b), medium for (a))
 
 ### Tools and cursor
 
 The tool modes relevant here: one per card category (Trees, Shrubs, Grasses and Flowers,
-Mammals, Birds, Reptiles and Amphibians, People Stuff), the **Bulldozer**, the **NOT
-Button** and the **Microphone**. Choosing a category tool also turns that category's
-visibility on; choosing the active tool again deselects it. Each tool choice plays sound
-20010. (confidence: high; that the animal-removing tool is the NOT Button is medium,
-identified by elimination among the toolbar's names)
+Mammals, Birds, Reptiles and Amphibians, People Stuff), the **Bulldozer**, the **Net**
+(tooltip "Net"; the toolbar's name string is "The NOT Button") and the **Microphone**.
+Choosing a category tool also turns that category's visibility on. Clicking the active
+category tool again deselects it; clicking the active Net, Bulldozer or Microphone again keeps
+it selected. Each tool choice plays sound 20010. (corrected 2026-11-29, cross-check with R4) (confidence: high)
 
 The cursor tile under the mouse is found from the screen position by the isometric mapping of
 R2. Placement tools act only when that tile is inside the map.
@@ -282,7 +300,7 @@ drawing belongs to R2)
 
 **Dragging:** with the button held, Trees, Shrubs, Grasses and Flowers and People Stuff repeat
 the action each time the cursor enters a new tile (painting rows of flowers or a path);
-Bulldozer and NOT Button repeat on every mouse move. Animal tools act once per click.
+Bulldozer and Net repeat on every mouse move. Animal tools act once per click.
 (confidence: high)
 
 ### Terrain and tile states
@@ -309,8 +327,9 @@ The game refuses only if price > current money; there is no minimum balance.
 
 Let the card's type be *C* and the cursor tile *x*.
 
-1. **Price.** If *C* has free credits, one credit is used and the price is 0; otherwise the
-   price is *C*'s price. If the price exceeds the money: sound 20065, nothing else.
+1. **Price.** If *C* has free units, one unit is used at once and the price is 0, whether or
+   not the placement then succeeds; otherwise the price is *C*'s price. If the price exceeds
+   the money: sound 20065, nothing else.
 2. **What gets placed.** Normally the card's *offspring type*, or *C* itself if that is 0.
    This is how buying a mature tree (American Elm, $50) plants its **sapling** (Am Elm
    (sap)). For shrubs, flowers and animals the offspring type is the type itself. For the
@@ -318,7 +337,8 @@ Let the card's type be *C* and the cursor tile *x*.
    accepts the water form, the water form is placed; else if it accepts *C*, *C* is placed.
 3. **Validity.**
    - The tile must accept the card type *C* (for the four water-form species: *C* or its
-     water form). The placed type is not checked separately; in the data a sapling always
+     water form). There is no other way round the terrain rule: in particular an animal is
+     not allowed onto unsuitable terrain because a plant stands there. (corrected 2026-11-29, cross-check with R4) The placed type is not checked separately; in the data a sapling always
      has the same terrain mask as its card.
    - Plants (trees, shrubs, flowers) need a tile with no fixed object on it: no plant (alive
      or dead), path or structure.
@@ -326,10 +346,13 @@ Let the card's type be *C* and the cursor tile *x*.
    - No spacing rule: plants may be placed on adjacent tiles (crowding only matters later,
      see [Health](#health-weekly)).
 4. **Invalid terrain:** sound 20065. If the tile is land, the game counts consecutive
-   invalid-terrain attempts on tiles of the same terrain state; at the third it raises a hint
-   event about the species (Rizzo's advice). An occupied tile on acceptable terrain fails
-   silently.
-5. **Success:** a new individual at full health (*maxHealth*) and age 0 appears on the tile;
+   invalid-terrain attempts whose tile has exactly the same complete tile state as the
+   previous attempt's (level, moist, developed or occupied, and the shoreline markers the
+   renderer uses), whatever species is being placed; a different state restarts the count
+   at 1 and a successful placement resets it. At the third it raises a hint event about the
+   species last tried (Rizzo's advice). An occupied tile on acceptable terrain fails silently
+   and does not touch the count. (corrected 2026-11-29, cross-check with R4)
+5. **Success:** a new individual at full health (*h*<sub>max</sub>) and age 0 appears on the tile;
    the price is charged; sound 20023 for a plant, 20024 for an animal.
 
 (confidence: high)
@@ -338,8 +361,11 @@ Let the card's type be *C* and the cursor tile *x*.
 
 Let the card's type be *C*, cursor tile (*x*, *y*), footprint *s* = max(1, footprint).
 
-1. **Price.** If *C* has free credits, one is used now and the affordability check is
-   skipped. Otherwise, if the price exceeds the money, nothing happens (no sound).
+1. **Price.** If *C* has free units, one is used now, before validity, and the
+   affordability check is skipped. Otherwise, if the price exceeds the money, nothing happens
+   (no sound). On success the price is waived only if a further unit remains, which is then
+   used too (see the free-unit quirk). No gift gives People Stuff free units, so in normal
+   play this path is never taken. (corrected 2026-11-29, cross-check with R4)
 2. **Water tool** (kind 7): if the tile is land it becomes shallow water; if shallow it
    becomes deep (see [Terrain changes](#terrain-changes)). Sound 20027. Deep water: nothing.
 3. **Any other structure:** the footprint is the square of tiles
@@ -384,10 +410,12 @@ There is **no refund** for anything removed, and removal is free.
   tile one level: deep → shallow, shallow → land (sound 20027). Land with nothing on it:
   nothing. Bulldozing a structure removes its whole footprint and frees the tiles (no longer
   occupied or developed); bulldozing a path unjoins its neighbours.
-- **NOT Button:** removes the topmost visible animal under the cursor (mammal, bird, reptile
+- **Net:** removes the topmost visible animal under the cursor (mammal, bird, reptile
   or amphibian), sound 20026. It never removes plants or structures.
-- **Microphone:** removes nothing; it plays the object's sound (sound 20010, then a visitor's
-  remark, Kudzu's sound 4003, or the species' call / Rizzo's comment).
+- **Microphone:** removes nothing. It plays 20010, then a visitor's remark, Kudzu's sound
+  4003, or, for plants and animals, Rizzo's spoken report (species name 28000 + *N*, then
+  condition lines), as described in `interface.md`. It does not play the 21000 + *N* species
+  calls. (corrected 2026-11-29, cross-check with R4)
 
 Dead plants stay on their tile (drawn with their dead image) and can be bulldozed like live
 ones. (confidence: high)
@@ -399,9 +427,12 @@ When a tile's level changes (water tool, bulldozer, disasters):
 - every individual on the tile whose terrain mask does not include the new level is removed
   (plants, structures, paths and animals alike: the water tool on a building's footprint
   removes the building);
-- deep water may never touch land: making a tile land turns its deep neighbours shallow, and
-  making a tile deep turns its land neighbours shallow; each such change applies these rules
-  again (so it can remove objects on the neighbours too);
+- deep water may never touch land along an edge: making a tile land turns its deep
+  neighbours shallow, and making a tile deep turns its land neighbours shallow; each such
+  change applies these rules again (so it can remove objects on the neighbours too).
+  Neighbours are the four edge neighbours (±1 in x or y); diagonal neighbours are not
+  affected, so deep water and land may touch at a corner. Neighbours outside the map are
+  ignored. (corrected 2026-11-29, cross-check with R4)
 - a path that ends up on water becomes a bridge, and back.
 
 (confidence: high)
@@ -414,8 +445,9 @@ Whenever an individual is added to the park (placed, born or arriving):
   park, the attracted type is queued for arrival;
 - if it is a structure with a *visitor draw*, a visitor is queued.
 
-The queue holds each type at most once and at most 20 types. Once a week one type is taken
-from the front:
+The queue holds each type at most once and at most 20 types. Adding to a full queue drops
+the most recently queued type (the last one) and puts the new type in its place, so the
+oldest entries are kept. (corrected 2026-11-29, cross-check with R4) Once a week one type is taken from the front:
 
 - a visitor appears within ±3 tiles (clamped to the map) of a random individual structure
   whose type has a *visitor draw*; with none in the park, on a random tile as below;
@@ -432,8 +464,8 @@ rules, medium for the visitor placement)
 The weekly order of passes is in `clock-and-money.md`. Pass A is the health update, pass B
 tree growth, pass C (first week of each month) reproduction, pass D aging; the park-wide
 updates handle dead plants, one arrival, the food census and the jumping fish. The rules
-below are a summary for field meanings; amounts are applied with health clamped to
-0…*maxHealth*. (confidence: medium overall; per-rule notes below)
+below are a summary for field meanings; every gain or loss is applied with health clamped
+to 0…*h*<sub>max</sub>. (confidence: medium overall; per-rule notes below)
 
 #### Health (weekly)
 
@@ -444,25 +476,32 @@ the rainfall** if its rainfall classes include *R*, or if it stands on a moist t
 classes shifted one step drier (a wet-tolerant plant also accepts moderate, a moderate one
 also dry) include *R*.
 
-Trees, each week:
-1. if *k* > 0.01: health −= ⌊*v* · *k*⌋; otherwise health += *v*;
-2. disturbance 4 on developed land: health −= ⌊*v* / 2⌋;
-3. rainfall not tolerated: health −= *v* + rand(*v* + 1); otherwise, if another live
-   mature-stage tree stands within the 5 × 5 square centred on it: health −= *v* or 2*v*
-   (equal chance). This is the tree **spacing** rule.
+Trees: each week three adjustments are applied in turn.
 
-Shrubs, grasses and flowers:
-1. if health < ⌊*maxHealth* / 4⌋: health −= ⌊*v* / 2⌋ and nothing else;
-2. else if *k* > 0.01: health −= ⌊*v* · *k*⌋;
-3. else: health += *v*; disturbance 4 on developed land: −⌊*v* / 2⌋; rainfall not
-   tolerated: −(*v* + rand(*v* + 1)).
+- *Climate:* if *k* > 0.01 the tree loses ⌊*v* · *k*⌋ health; otherwise it gains *v*.
+- *Disturbance:* with disturbance 4, standing on developed land costs a further ⌊*v* / 2⌋.
+- *Water and spacing:* if the rainfall is not tolerated the tree loses *v* + rand(*v* + 1).
+  If it is tolerated and another live mature-stage tree stands within the 5 × 5 square
+  centred on it, the tree loses *v* or 2*v* (even odds). This is the tree **spacing** rule.
 
-Animals:
-1. if health < ⌊*maxHealth* / 4⌋: health −= ⌊*v* / 2⌋;
-2. else, **overpopulation**: with population *P* of the type and cap *Q* (below), if *P* > *Q*
-   then with probability (*P* − *Q*) / *Q*: health −= ⌊*v* / 2⌋;
-3. else if *k* > 0.001: health −= ⌊*v* · *k*⌋;
-4. else: disturbance 4 on developed land: health −= ⌊*v* / 2⌋; then feed (below).
+Shrubs, grasses and flowers: the first case that applies is used.
+
+- *Weak:* health below ⌊*h*<sub>max</sub> / 4⌋: loses ⌊*v* / 2⌋, nothing else.
+- *Cold:* *k* > 0.01: loses ⌊*v* · *k*⌋.
+- *Otherwise:* gains *v*; with disturbance 4 on developed land loses ⌊*v* / 2⌋; if the
+  rainfall is not tolerated loses *v* + rand(*v* + 1).
+
+Animals: the first case that applies is used.
+
+- *Weak:* health below ⌊*h*<sub>max</sub> / 4⌋: loses ⌊*v* / 2⌋.
+- *Overpopulation:* with population *P* of the type and cap *Q* (below), when *P* > *Q*, with
+  probability (*P* − *Q*) / *Q* the animal loses ⌊*v* / 2⌋. (When the chance fails, the next
+  cases are tried.)
+- *Cold:* *k* > 0.001: loses ⌊*v* · *k*⌋.
+- *Otherwise:* with disturbance 4 on developed land loses ⌊*v* / 2⌋; then it feeds (below).
+
+The wording of this section was rewritten from step lists into prose; the rules are unchanged
+(corrected 2026-11-29, cross-check with R4).
 
 The population cap *Q* is hard-coded from the animal's own *food groups*: 100 if it is a
 bird (bit 1); otherwise 600 for reptiles (bit 9); otherwise 400 for medium mammals (bit 7);
@@ -478,6 +517,8 @@ their own) with individuals in the park whose food groups meet their diet; they 
 that much health. With no prey, a diet including fish or insects eats up to *appetite* from
 the park's fish pool (the number of water tiles) or insect pool. The animal's health then
 changes by trunc((2*e* / appetite − 1) · *v*): +*v* when fully fed, −*v* when starving.
+With appetite 0 the formula is undefined; the original then changes health by 0. No flying
+animal in the data has appetite 0, so this never happens with the shipped table. (corrected 2026-11-29, cross-check with R4)
 Non-flying animals forage locally (outside this spec). (confidence: medium)
 
 The **food census** (weekly) sums, per food group, supply = Σ *v* · population over types in
@@ -490,8 +531,8 @@ For each type with brood size *b* > 0 and an offspring type, per individual (eve
 one if *alternate breeding* is set):
 
 - chance: 7/8 if the current month's bit is set in *breeding months*, else 1/88;
-- the individual must be older than 23 weeks and have health ≥ ⌊*maxHealth* / 4⌋; animals
-  need health > *maxHealth* − ⌊*maxHealth* / 4⌋;
+- the individual must be older than 23 weeks and have health ≥ ⌊*h*<sub>max</sub> / 4⌋;
+  animals need health > *h*<sub>max</sub> − ⌊*h*<sub>max</sub> / 4⌋;
 - number of offspring: animals rand(*b* + 1), plants rand(2*b* + 1);
 - each offspring goes to a random tile within ±*r* of the parent in x and y, where *r* is 64
   for flying animals, 5 for trees, 7 for shrubs, 3 for flowers, 32 for non-flying birds and
@@ -502,16 +543,16 @@ one if *alternate breeding* is set):
 - a plant offspring needs an empty tile, or a tile holding Charred Ground, a dead shrub or
   flower, or a dead tree stage whose own offspring type is 0 (most saplings); that object is
   replaced;
-- offspring start at full health, animals then lose rand(⌊*maxHealth* / 2⌋ + 1); types with
-  *maxHealth* ≤ 1 never produce offspring.
+- offspring start at full health, animals then lose rand(⌊*h*<sub>max</sub> / 2⌋ + 1); types
+  with *h*<sub>max</sub> ≤ 1 never produce offspring.
 
 (confidence: medium for the odds and conditions, high for the radii)
 
 #### Growth (trees)
 
 A tree stage with a next stage turns into it when its age ≥ *growth age*, its health is above
-*maxHealth* − ⌊*maxHealth* / 4⌋, and a 1-in-6 weekly chance succeeds. Age is kept; health is
-set to the new stage's *maxHealth*. American Elm: sapling → pole at 96 weeks or later, pole
+*h*<sub>max</sub> − ⌊*h*<sub>max</sub> / 4⌋, and a 1-in-6 weekly chance succeeds. Age is kept;
+health is set to the new stage's *h*<sub>max</sub>. American Elm: sapling → pole at 96 weeks or later, pole
 → mature at 240 weeks or later (ages are cumulative). (confidence: high)
 
 #### Aging and death
@@ -521,7 +562,7 @@ a 1-in-6 chance of death by old age. Structures do not age.
 
 At health 0 an individual dies. A dead plant whose type has a 4000 + *N* or 7000 + *N* image
 stays on its tile as a dead plant; any other dead individual is removed. Each week a dead
-plant revives (health ⌊*maxHealth* / 2⌋) with chance 2 / (6 · *maxHealth* + 1); otherwise,
+plant revives (health ⌊*h*<sub>max</sub> / 2⌋) with chance 2 / (6 · *h*<sub>max</sub> + 1); otherwise,
 unless it is a non-final tree stage, it is removed with chance 1/100. (confidence: medium)
 
 ### Image selection
@@ -546,10 +587,10 @@ Animated types (those with an animation definition) are drawn from their animati
 | 20023 | plant placed |
 | 20024 | animal placed |
 | 20025 | structure placed |
-| 20026 | animal removed with the NOT Button |
+| 20026 | animal removed with the Net |
 | 20027 | bulldozer removal; any terrain change by bulldozer or water tool |
 | 20065 | natural species: cannot afford, or terrain not accepted |
-| 21000 + *N* | species call (ambient, microphone) |
+| 21000 + *N* | species call, ambient only (corrected 2026-11-29, cross-check with R4) |
 | 4001 | Garbage Dump disaster |
 | 4003 | microphone on Kudzu |
 
@@ -564,7 +605,7 @@ Animated types (those with an animation definition) are drawn from their animati
 | Animation definition ID | 30000 + 50 · *N* | hard-coded | high |
 | Species call ID | 21000 + *N* | hard-coded | high |
 | Field-guide page ID | 13000 + *N* | data (`COMPUTER.SPD` type 6 group 13003) | high |
-| Max cards per strip | 32 | hard-coded | medium |
+| Card strip capacity | 32 slots, not checked; at most 29 available types per category in the data | hard-coded | high (corrected 2026-11-29, cross-check with R4) |
 | Cold stress divisor | 16 (°F) | hard-coded | high |
 | Cold stress thresholds | plants 0.01, animals 0.001 | hard-coded | high |
 | Animal population caps | 100 / 600 / 400 / 100 / 600 (see Health) | hard-coded | medium |
@@ -574,11 +615,11 @@ Animated types (those with an animation definition) are drawn from their animati
 | Tree crowding square | 5 × 5 centred | hard-coded | high |
 | Growth chance | 1/6 per week | hard-coded | high |
 | Old-age death chance | 1/6 per week once age > lifespan | hard-coded | high |
-| Dead plant: revive / removal | 2 / (6 · *maxHealth* + 1); 1/100 | hard-coded | medium |
-| Arrival queue | 20 types, one arrival per week | hard-coded | medium |
+| Dead plant: revive / removal | 2 / (6 · *h*<sub>max</sub> + 1); 1/100 | hard-coded | medium |
+| Arrival queue | 20 types, one arrival per week; when full, the newest entry is replaced | hard-coded | medium |
 | Visitor arrival spread | ±3 tiles | hard-coded | medium |
 | Arrival area | 1…126 in x and y | hard-coded | medium |
-| Award unlocks | level 1 Rizzo Award, 2 Ranger Award, 3 Merry-Go-Round | hard-coded | high |
+| Ranger-class unlocks | Duck: Rizzo Award (204); Owl: Ranger Award (203); Wolf: Merry-Go-Round (181) | hard-coded | high (corrected 2026-11-29, cross-check with R4) |
 | Garbage Dump disaster | 5 × 5, 19–38 Rats | hard-coded and data (footprint 5) | medium |
 | Random generator | *r* ← 1103515245 · *r* + 12345 (mod 2³²), output bits 16–30 | hard-coded | high |
 
@@ -610,15 +651,20 @@ order of the climate names in the executable's strings; shared with `clock-and-m
   point at each other as offspring, so ducks born on water are water forms and vice versa.
   Snapping Turtle's land form cannot stand on water but its water form can, so on water the
   card still succeeds.
-- **Free credits on People Stuff:** a credit is used before validity is checked, so a failed
-  placement wastes it. After a successful placement, if another credit remains it is used
-  too and the item is free; if none remains, the full price is charged even though a credit
-  was used. Net effect: one credit alone only skips the affordability check (and can drive
-  the money negative); two credits make one item free. For natural species a credit is also
-  used before validity, but makes that attempt free. (confidence: medium)
-- **Negative money:** the affordability test compares the price with the balance as an
-  unsigned number, so a negative balance (reachable through the quirk above) looks huge and
-  allows any purchase. (confidence: low)
+- **Free units are used early.** Natural species: a unit is used on every placement click,
+  before validity, so an invalid click wastes it (that attempt is free). Building a card
+  page also uses one unit per card shown, so a gift can run out from browsing alone (see
+  `clock-and-money.md`). People Stuff (never gifted in the shipped game): a unit is used
+  before validity; after a successful placement, if another unit remains it is used too and
+  the item is free, otherwise the full price is charged without an affordability check.
+  (confidence: high for placement, medium for page building) (corrected 2026-11-29, cross-check with R4)
+- **Money never goes negative in normal play.** The only way past the affordability check is
+  the People Stuff free-unit path above, and no gift or other event gives People Stuff free
+  units. If a port ever gives People Stuff free units it should decide that case itself: in
+  the original one unit would charge the full price unchecked and could push money below 0,
+  after which the affordability test, which compares as an unsigned number, would let any
+  purchase through. (confidence: high that it is unreachable; low for the hypothetical)
+  (corrected 2026-11-29, cross-check with R4)
 - **Building placement fails silently**, unlike natural species which play 20065.
 - **The water tool ignores what is on the tile.** Deepening a tile removes anything that cannot
   stand on the new level, including a structure's whole footprint, and can turn neighbouring
@@ -651,7 +697,7 @@ Observations for O1/O2 (patched original under Wine):
 6. Bulldoze a bench, a path, a flower and a dead tree: each disappears, no money back, sound
    20027. Bulldoze an empty shallow tile (becomes land) and a deep one (becomes shallow).
    Try to bulldoze a fire: nothing.
-7. Use the NOT Button on a deer: it disappears, sound 20026; on a tree: nothing.
+7. Use the Net on a deer: it disappears, sound 20026; on a tree: nothing.
 8. Use Water on land under a 2 × 2 structure: the structure disappears.
 9. Plant one American Elm in a park without squirrels and watch for a Tree Squirrel to
    arrive within a few weeks somewhere in the park.
@@ -659,8 +705,10 @@ Observations for O1/O2 (patched original under Wine):
     and mature no earlier than 5 years.
 11. Check card ratings in a Tropical park: Iguana (cold limit 60 °F) rated good, Black Spruce
     poor.
-12. Set up the conditions for one free People Stuff credit (an award) and buy the item: check
-    whether the price is charged.
+12. Accept a free-trees gift email, then page the card strip back and forth and watch the
+    free count drop (card shows $0 until it runs out); click the gift tree on water and check
+    that a unit is used.
+13. Re-click an active category button (tool drops) and an active Bulldozer (stays).
 
 ## Confidence and open questions
 
@@ -693,13 +741,76 @@ Open questions:
 - How non-flying animals forage, move and choose tiles (and how appetite works for them).
 - What the insect pool counts.
 - Whether new maps start with land near water marked moist.
-- When events grant free credits and how many; how the card shows them.
-- The event conditions for eco awards (award level) are outside this spec.
-- The visual form of the three suitability ratings on cards (interface spec / observation).
+- The criteria for ranger promotions are outside this spec.
 - How visitors choose and use structures (`Loop`, `LLinger`, entrance and exit), and the
   people-stuff spending line's label in the budget.
 - Fire, Kudzu, garbage, aliens and the Garbage Dump are only sketched.
 
 ## Questions from implementation
 
-None yet.
+Review questions (wave 1 cross-check with `clock-and-money.md` and `interface.md`), answered
+by research on 2026-11-29.
+
+**Q1. Free units: when are they used up, and who grants them?**
+A. Gifts come only from the "?" emails listed in `clock-and-money.md`, all for natural types.
+A unit is used per placement click (before validity) and per card page build. The People
+Stuff rule ("only on success") in `clock-and-money.md` was wrong and is corrected there: a
+People Stuff unit would be used before validity, with a second one on success; the path is
+unreachable in normal play.
+
+**Q2. Can money go negative?**
+A. Not in normal play; `clock-and-money.md` is right in practice. See the quirk "Money never
+goes negative in normal play".
+
+**Q3. Which name does the animal-removing tool have?**
+A. Its tooltip is "Net"; this spec now uses that name.
+
+**Q4. Does the microphone play the 21000 + *N* calls?**
+A. No. It plays Rizzo's spoken report (28000 + *N* and condition lines); 21000 + *N* is only
+the ambient call.
+
+**Q5. What is kind 7?**
+A. Only the Water item (175). Paths are kind 1 and are placed like other structures.
+`interface.md` is corrected.
+
+**Q6. What chooses the card frame?**
+A. The run-time suitability rating: 8 good (green 3100), 16 fair (cyan 3101), 32 poor (blue
+3102); structures are always 8.
+
+**Q7. Habitat placement, availability, the 32-card limit, re-clicking tools.**
+A. There is no "animal on a matching plant" rule; `interface.md` misread the water-form
+rule and is corrected. Availability is a run-time flag (card picture at load, then ranger
+class and the MERRYMERRY cheat), not a field of the record. The strip has 32 slots and no
+check; the data never needs more than 29. Re-clicking deselects only category tools.
+
+**Q8. Is the award level the ranger class?**
+A. Yes. It is the same counter (Skink 0 … Elk 4) that drives the promotion emails.
+
+**Q9. The Health section read like code.**
+A. Rewritten as prose: each rule now says what is gained or lost and which case wins.
+
+**Q10. A camel-case name for max health looked like an internal identifier.**
+A. Replaced by *h*<sub>max</sub> ("max health") throughout.
+
+**Q11. Deep/land adjacency: 4 or 8 neighbours?**
+A. Four edge neighbours only; diagonal contact is allowed. Neighbours outside the map are
+ignored.
+
+**Q12. "Same terrain state" for the hint counter: level only, or level plus moist?**
+A. The complete tile state: level, moist, developed/occupied and the shoreline markers. Any
+difference restarts the count at 1; a successful placement resets it to 0. The species tried
+does not matter.
+
+**Q13. Feeding with appetite 0?**
+A. Undefined in the formula; the original changes health by 0. No flying animal has appetite
+0 in the data.
+
+**Q14. What happens when the arrival queue is full?**
+A. The most recently queued entry is dropped and the new type takes its place; the oldest
+19 are kept.
+
+**Q15. Type numbers for the special kinds and award unlocks.**
+A. Added to the special-kinds table and the constants: Dirt Path 173, Water 175, Garbage
+188, Garbage Dump 189, Fire 190–192, Charred Ground 193, Kudzu 194–195, Alien Tile 196,
+water forms 197–200, Ranger Award 203, Rizzo Award 204, UberGarbage 205, Fish 206–207,
+Rats 122; unlocks Rizzo Award 204 (Duck), Ranger Award 203 (Owl), Merry-Go-Round 181 (Wolf).

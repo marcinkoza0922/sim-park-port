@@ -82,7 +82,7 @@ Every species and placeable object has one numeric ID, the same number throughou
 interface: card picture = sprite 8000 + ID, ambient call = sound 21000 + ID, spoken species name
 (microphone) = Rizzo voice 28000 + ID, and the IDs named in the cheat words below. The game
 looks objects up by this ID. That it equals the record number in the object table (type 3) is
-likely but not checked here; R4 owns that mapping. Confidence: high that it is one ID space.
+confirmed by R4: the ID is the object-table type number. (corrected 2026-11-29, cross-check with R4) Confidence: high that it is one ID space.
 
 ### Sounds
 
@@ -385,15 +385,20 @@ Confidence: high.
 
 Opens at the bottom when a category tool is chosen.
 
-- Holds the objects of that category that are available to the player (an availability flag in
-  the object record), up to 32. Plant and animal lists are sorted; People Stuff keeps table
-  order. Sort key not determined (open question).
+- Holds the objects of that category that are available to the player, up to 32 (32 slots;
+  the game does not check the limit, and no category has more than 29 available objects).
+  Availability is a run-time flag, not a field of the object record: set at load for objects
+  that have a card picture (8000 + ID), later changed by the ranger class (Rizzo Award, Ranger
+  Award, Merry-Go-Round) and the MERRYMERRY cheat (`objects.md`). Plant and animal lists are
+  sorted by name (byte order); People Stuff keeps table order. (corrected 2026-11-29, cross-check with R4)
 - Shows 10 cards per page (one less than the number of 54-pixel slots that fit across the
   window). Cards are 54×68, the first at x = 63, then every 54 px, from y = 412 to 480. The strip
   is only as wide as its cards.
 - Each card draws the object's picture (sprite 8000 + object ID) and a frame on top: 3100
-  (green), 3101 (cyan) or 3102 (blue), chosen by a kind field in the object record (values 8,
-  16 and anything else respectively; meaning for R4).
+  (green), 3101 (cyan) or 3102 (blue), chosen by the object's climate suitability rating
+  (8 good, 16 fair, anything else, i.e. 32, poor; `objects.md`). The rating is computed when
+  the park's climate is set, not stored in the record; People Stuff is always rated 8, so its
+  frames are green. (corrected 2026-11-29, cross-check with R4)
 - The selected card gets a 2-pixel outline in colour 253.
 - Tooltip: "*name* ($*cost*)" with the object's name and price from the object table. Shows
   $0 while the object has free placements left.
@@ -403,7 +408,7 @@ Opens at the bottom when a category tool is chosen.
 - Clicking a card plays 20014 and selects it.
 - The selected card and the current page are remembered per category for the session.
 
-Confidence: high (layout and paging), medium (sorting, the kind field).
+Confidence: high (layout, paging, sorting and the frame rule).
 
 ### Compass (scrolling and the eye)
 
@@ -485,7 +490,7 @@ down per tile step; exact conversion belongs to the renderer spec).
 |---|---|---|
 | none (arrow) | nothing | nothing |
 | Net (30) | picks the animal under the pointer (only mammals, birds, reptiles count); if there is one, plays 20026 and removes it from the park. Free. | repeats on every move |
-| Bulldozer (31) | picks a plant or people-stuff object under the pointer, else whatever is on the tile; objects of kind 2 or 3 are refused silently; otherwise plays 20027 and removes it. With nothing on the tile, it tries to clear the ground itself (paths or similar, see R4) and plays 20027 if that worked. Free. | repeats on every move |
+| Bulldozer (31) | picks a plant or people-stuff object under the pointer, else whatever is on the tile; objects of kind 2 or 3 are refused silently; otherwise plays 20027 and removes it. With nothing on the tile, it dries the tile one level (deep water → shallow, shallow → land; `objects.md`) and plays 20027 if that worked; bare land: nothing. (corrected 2026-11-29, cross-check with R4) Free. | repeats on every move |
 | Microphone (32) | picks any object under the pointer and plays 20010, then: a person (an object whose seven category bits are all zero: visitors and other people walking the park) plays a random voice line from one of four `RIZZO.SPD` type 5 sound groups, 1000 (36 lines), 1100 (16), 1200 (13) or 1300 (9), the group chosen by a 2-bit value of that person; an object of kind 4 plays 4003; a plant or animal "speaks" (see Microphone on plants and animals) | no repeat |
 | Trees, Shrubs, Grasses (50–52) | places the selected card's object on the tile (rules below) | repeats on each new tile |
 | Mammals, Birds, Reptiles (53–55) | places the selected animal on the tile | no repeat |
@@ -496,7 +501,8 @@ queues a short spoken report and plays it in order:
 1. the species name: Rizzo voice clip 28000 + object ID (`RIZZO.SPD` type 10, group 28003);
 2. if the individual's condition is at least 60% of its maximum, one or two "content" lines
    (Rizzo voice groups 2900–3000 range), varying with how many of its kind are around and, for
-   kind-8 objects, a random extra line;
+   types rated good for the climate (suitability 8, see the card strip), a random extra
+   line (corrected 2026-11-29, cross-check with R4);
 3. otherwise lines naming each problem (water, climate, predation, food, age, and so on) that
    accounts for more than 20% of its total unhappiness, with a random choice among 2–4 variants
    per problem.
@@ -509,14 +515,18 @@ Placement of plants and animals:
 1. Cost = the object's price, or 0 while it has free placements left (then one is used).
 2. If cost > money: sound 20065, nothing placed.
 3. The tile's terrain must suit the object (terrain mask in the object record) and must not be a
-   forbidden combination; animals can also be placed on top of a matching plant ("habitat"
-   objects; R4). Otherwise 20065. Three refused clicks in a row on the same terrain type, when
-   that terrain has its lowest flag bit set (meaning per R4), set a flag that the hint system
-   reads (R10).
+   forbidden combination (land inside a structure's footprint). There is no "habitat" rule
+   letting animals onto unsuitable terrain because of a plant; the only exception is that
+   the four species with a water form (Mallard Duck, Loon, Swan, Snapping Turtle) are placed
+   as their water form on water (`objects.md`). Otherwise 20065. Three refused clicks in a
+   row on land tiles with the same complete tile state (level, moist, developed, shoreline
+   markers; any species) set a flag that the hint system reads (R10). (corrected 2026-11-29, cross-check with R4)
 4. On success the object is created, money goes down by the cost, the cost is added to the
    year's spending on plants (20023) or animals (20024).
 
-People Stuff: objects of kind 7 modify the ground (paths and similar) and play 20027; others
+People Stuff: the Water item (ID 175, the only object of kind 7) deepens the tile one level
+(land → shallow → deep) and plays 20027; paths are kind 1 and are placed like the others
+(corrected 2026-11-29, cross-check with R4); others
 need a square footprint of *s*×*s* tiles (*s* from the object record, at least 1): the square
 whose largest tile *x* and largest tile *y* are the pointer tile's. All its tiles must suit the
 object and be empty; the object is then created at (pointer *x* − *s* + 1, pointer *y*).
@@ -717,7 +727,7 @@ studied).
    Note whether the lit-eye overlay is on in the normal or the hidden state.
 9. Open a category: count cards per page (10), check page arrows and the tooltip format.
 10. Use each tool; listen for the sounds in the table; check the bulldozer can't remove
-    some objects (kind 2/3, e.g. buildings?).
+    the fire (kind 3) and the garbage dump (kind 2) (corrected 2026-11-29, cross-check with R4).
 11. Move the pointer to the top edge: the menu bar appears; check Print Certificate is missing
     until Elk Class.
 12. Park map: confirm 320×320 map at (160,55), 7 layer buttons, clicking outside closes, and
@@ -745,8 +755,8 @@ Open questions:
   info and its three sub-pages, Name That Song game rules). Only the strings and backgrounds
   are known. Needs a follow-up research task.
 - The climate gauge values per region and how the bars are drawn.
-- Card sort order within a category.
-- What the kind field values 8 and 16 mean (card frame colour) — for R4.
+- Answered: card sort order (by name) and the frame values 8 and 16 (suitability rating), see
+  the card strip section (corrected 2026-11-29, cross-check with R4).
 - Which state of the compass eye shows sprite 9 (observe).
 - Content of `INTRO.SMK` and `BOSS.SMK` in an unripped copy.
 - Effects of the BEAUREGARD, RIZME, EMAIL and MERRYMERRY codes.
