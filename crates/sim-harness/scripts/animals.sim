@@ -1,0 +1,82 @@
+# Animals over five years (wave 3, task 3B; docs/design/sim.md "Animals (3B)"): walking,
+# foraging, breeding, predators, flyers, water birds, jumping fish. Map seed 1996 (as M4), an
+# Easy Continental Warm park. On that map (30–55, 40–60) is dry land, (64, 56) shallow water
+# and the sea east of x 67 at y 56 is deep.
+seed 1996
+newmap
+newpark "Animal Park" easy continental-warm
+
+# The park view over the sea, so jumping fish appear (animals.md §17): tiles x 80–97,
+# y 32–51.
+view 80 40 640 400
+
+# Food: a meadow of flowers and shrubs (foliage, berries), two elms (seeds, leaves), water
+# plants.
+place "Daisy" 32 42
+place "Bluebell" 35 42
+place "Blueberry" 38 42
+place "Daisy" 41 42
+place "Bluebell" 44 42
+place "Blueberry" 47 42
+place "Daisy" 50 42
+place "Bluebell" 32 45
+place "Blueberry" 35 45
+place "Daisy" 38 45
+place "Bluebell" 41 45
+place "Blueberry" 44 45
+place "Daisy" 47 45
+place "Bluebell" 50 45
+place "Blueberry" 32 48
+place "Daisy" 35 48
+place "Bluebell" 38 48
+place "Blueberry" 41 48
+place "Daisy" 44 48
+place "Bluebell" 47 48
+place "Blueberry" 50 48
+place "Daisy" 32 51
+place "Bluebell" 35 51
+place "Blueberry" 38 51
+place "Daisy" 41 51
+place "Bluebell" 44 51
+place "Blueberry" 47 51
+place "Daisy" 50 51
+place "Bluebell" 32 54
+place "Blueberry" 35 54
+place "Daisy" 38 54
+place "Bluebell" 41 54
+place "Blueberry" 44 54
+place "Daisy" 47 54
+place "Bluebell" 50 54
+place "Blueberry" 32 57
+place "Daisy" 35 57
+place "Bluebell" 38 57
+place "Blueberry" 41 57
+place "Daisy" 44 57
+place "Bluebell" 47 57
+place "Blueberry" 50 57
+place "American Elm" 30 54
+place "American Elm" 54 42
+place "Cattail" 64 56
+place "Water Lily" 70 56
+
+# Grazers, a predator, flyers and a water bird.
+place "Deer" 40 46
+place "Deer" 42 50
+place "Cottontail" 38 46
+place "Cottontail" 44 48
+place "Cottontail" 46 50
+place "Wolf" 50 54
+place "Robin" 45 45
+place "Hawk" 48 44
+place "Mallard Duck" 71 57
+
+# A bench with a path: developed land the animals may walk over.
+place "Bench" 52 48
+place "Dirt Path" 53 48
+place "Dirt Path" 54 48
+
+# Five years (to May '05, step 257).
+# -- run --
+until 257
+expect step 257
+dump
