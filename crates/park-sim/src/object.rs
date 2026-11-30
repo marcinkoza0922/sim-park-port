@@ -19,8 +19,26 @@ impl ObjectType {
     pub const WATER: Self = Self(175);
     /// Litter, special kind 8.
     pub const GARBAGE: Self = Self(188);
+    /// The Garbage Dump, special kind 2 (5 × 5).
+    pub const GARBAGE_DUMP: Self = Self(189);
+    /// Fire (ground), (shrub) and (tree), special kind 3.
+    pub const FIRE_GROUND: Self = Self(190);
+    pub const FIRE_SHRUB: Self = Self(191);
+    pub const FIRE_TREE: Self = Self(192);
     /// "Charred Ground": always drawn, even when its layer is hidden.
     pub const CHARRED_GROUND: Self = Self(193);
+    /// Kudzu (ground) and (shrub), special kind 4.
+    pub const KUDZU_GROUND: Self = Self(194);
+    pub const KUDZU_SHRUB: Self = Self(195);
+    /// The alien invasion's tile, special kind 5.
+    pub const ALIEN_TILE: Self = Self(196);
+    /// The three fire types, in table (visiting) order.
+    pub const FIRES: [Self; 3] = [Self::FIRE_GROUND, Self::FIRE_SHRUB, Self::FIRE_TREE];
+
+    /// One of the three fire types (190–192).
+    pub fn is_fire(self) -> bool {
+        Self::FIRES.contains(&self)
+    }
 
     /// Dirt Path, Packed Earth and Garbage are ground coverings (`objects.md`, People Stuff
     /// step 4): they make a land tile developed but not occupied, placing one removes nothing
@@ -89,23 +107,30 @@ impl PlacedObject {
     }
 }
 
-/// A facility's visit in progress (`visitors.md` §5). The visitor inside is not in the park
-/// while this lasts; the facility keeps its colour set and puts a visitor back on its exit
-/// tile when the leaving frames end. "Free" is `in_use: None`. The "reserved" state (a
-/// visitor walking in from the entrance) is wave 3's to add.
+/// A facility's visit in progress (`visitors.md` §5), or a fire's loop (`hazards.md` §2).
+/// While a visitor is inside it is not in the park; the facility keeps its colour set and
+/// puts a visitor back on its exit tile when the leaving frames end. "Free" is
+/// `in_use: None`.
+///
+/// Fires use `Using` with `frame` the entry of their `Loop` list (one per tick, set by the
+/// hazards subsystem); the renderer draws it without colour substitution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InUse {
-    /// The colours of the visitor inside; set 0 for a rented Gazebo, which has no one inside.
+    /// The colours of the visitor inside; set 0 for a rented Gazebo, which has no one inside,
+    /// and for fires. While `Reserved`, the colours of the visitor walking in.
     pub colours: ColourSet,
     pub phase: UsePhase,
     /// The entry of the phase's frame list shown now, from 0. It advances one entry per tick
-    /// (the type's `Speed` is not used).
+    /// (the type's `Speed` is not used). 0 while `Reserved`.
     pub frame: u8,
 }
 
-/// The three animated states of a facility (`visitors.md` §5).
+/// The states of a facility other than free (`visitors.md` §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum UsePhase {
+    /// A visitor at the entrance has set off into the footprint: drawn as the still, and
+    /// blocked to other visitors.
+    Reserved,
     /// The `Toward` frames, played once.
     Arriving,
     /// "In use": the `Loop` frames, repeated until the visitor leaves.

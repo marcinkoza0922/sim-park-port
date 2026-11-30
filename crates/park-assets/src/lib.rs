@@ -99,8 +99,7 @@ impl GameData {
                 .map_err(Error::format(format!("animation definition {id}")))?;
             anim_defs.insert(id, def);
         }
-        let sprites =
-            index.ids(ResourceType::SPRITE).map(|id| (id, OnceLock::new())).collect();
+        let sprites = index.ids(ResourceType::SPRITE).map(|id| (id, OnceLock::new())).collect();
         Ok(Self { dir: None, archives, index, palette, objects, anim_defs, sprites })
     }
 

@@ -19,7 +19,7 @@ use park_assets::GameData;
 use park_platform::{Framebuffer, Palette, Size, convert, headless};
 use park_render::{
     Camera, OVERVIEW_BG_MAP_WINDOW, OVERVIEW_BG_SETUP, OVERVIEW_SIZE, Outline, ParkRenderer, Rect,
-    RenderTime, demo, synthetic,
+    demo, synthetic,
 };
 use park_sim::{
     Climate, ColourSet, Command, Creature, Difficulty, Dir, Layers, Motion, ObjectType, ParkView,
@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut view = base.clone();
         (view.vegetation, view.cold_level, view.layers, view.beauregard) =
             (vegetation, cold_level, layers, beauregard);
-        renderer.draw(&mut fb, &view, &camera, RenderTime(1000));
+        renderer.draw(&mut fb, &view, &camera);
         if name == "summer" {
             let (x, y) = (demo::CENTRE.0 + 3, demo::CENTRE.1 + 3);
             renderer.draw_outline(&mut fb, &camera, Outline { tile: (x, y), footprint: 2 });
@@ -74,8 +74,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let frames = 200u32;
     let start = Instant::now();
-    for i in 0..frames {
-        renderer.draw(&mut fb, &base, &camera, RenderTime(i * 125));
+    for _ in 0..frames {
+        renderer.draw(&mut fb, &base, &camera);
     }
     let per_frame = start.elapsed() / frames;
     writeln!(stdout, "full 640x480 repaint, showcase: {per_frame:?} per frame ({frames} frames)")?;
@@ -83,8 +83,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // A worst case: a tree on every tile in view and an animal walking on each of them.
     let dense = dense_park()?;
     let start = Instant::now();
-    for i in 0..frames {
-        renderer.draw(&mut fb, &dense, &camera, RenderTime(i * 125));
+    for _ in 0..frames {
+        renderer.draw(&mut fb, &dense, &camera);
     }
     let per_frame = start.elapsed() / frames;
     writeln!(stdout, "full 640x480 repaint, dense: {per_frame:?} per frame ({frames} frames)")?;
@@ -94,7 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let sim = generated_park(&data);
     let view = sim.view();
     let camera = Camera::new(view.start_origin, Rect::new(0, 0, 640, 480));
-    renderer.draw(&mut fb, view, &camera, RenderTime(0));
+    renderer.draw(&mut fb, view, &camera);
     save(&out.join("generated.png"), &fb, &palette)?;
     let preview = renderer.overview(view, Layers::ALL, OVERVIEW_BG_SETUP);
     let image = Framebuffer::from_pixels(Size::new(side, side), preview).ok_or("overview size")?;

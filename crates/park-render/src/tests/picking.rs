@@ -5,7 +5,7 @@ use park_sim::{Layers, Level, Motion, ParkView};
 
 use super::{T, WALK_SE, camera, creature, object, renderer, set_level, tile};
 use crate::overview::colour;
-use crate::{Camera, OVERVIEW_SIZE, Rect, RenderTime};
+use crate::{Camera, OVERVIEW_SIZE, Rect};
 
 #[test]
 fn picks_the_frontmost_opaque_pixel() {
@@ -72,7 +72,7 @@ fn off_map_pixels_have_no_tile() {
 }
 
 #[test]
-fn picking_uses_the_last_drawn_frame() {
+fn picking_tests_the_frames_the_state_shows() {
     let mut view = ParkView::new();
     let fish = view.insert_creature(creature(206, T, 24, Motion::Walking(park_sim::Dir::Ne)));
     let fire = view.insert_object(object(190, T.0 + 3, T.1)).unwrap();
@@ -80,12 +80,18 @@ fn picking_uses_the_last_drawn_frame() {
     let cam = camera();
     let mut fb = Framebuffer::new(Size::new(640, 480));
     // Every synthetic frame is the same shape, so the hit doesn't depend on the frame; this
-    // checks that picking after a draw at another time still works. The fish's frame comes
-    // from its progress, the fire's from the time.
+    // checks picking whatever the frame. The fish's frame comes from its progress, the
+    // fire's from its loop position.
     let (x, y) = cam.anchor(T.0, T.1);
     let (fx, fy) = cam.anchor(T.0 + 3, T.1);
-    for ms in [0, 250, 5000] {
-        r.draw(&mut fb, &view, &cam, RenderTime(ms));
+    for frame in [None, Some(0), Some(3)] {
+        let in_use = frame.map(|frame| park_sim::InUse {
+            colours: park_sim::ColourSet(0),
+            phase: park_sim::UsePhase::Using,
+            frame,
+        });
+        view.edit_object(fire, |s| s.in_use = in_use);
+        r.draw(&mut fb, &view, &cam);
         assert_eq!(r.pick(&view, &cam, x, y - 30, Layers::ALL).creature, Some(fish));
         assert_eq!(r.pick(&view, &cam, fx, fy - 21, Layers::ALL).object, Some(fire));
     }

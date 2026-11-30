@@ -1,9 +1,11 @@
 //! The park view (`interface.md`, Park view layout onwards): the isometric park drawn by
 //! `park-render`, the floating controls, the park map window, the PDA frame, the menu bar and
 //! message boxes. The view runs a frame every 125 ms (the compass step and the sim tick) while
-//! the window is active and no message box is up; the sim ticks in it unless paused.
+//! the window is active and no message box is up; the sim ticks in it unless paused. The time
+//! without ticks goes to the sim's session clock (`clock.rs`).
 
 pub mod cards;
+mod clock;
 pub mod compass;
 mod draw;
 pub mod extras;
@@ -15,9 +17,10 @@ pub mod status;
 pub mod tools;
 
 use park_render::Camera;
-use park_sim::{Command, Event, Layers, MAP_SIZE, TICK_MS};
+use park_sim::{Command, Event, Layers, MAP_SIZE, Screen, TICK_MS};
 
 use self::cards::{Memories, Strip};
+use self::clock::SessionSync;
 use self::compass::{Scroll, Zone};
 use self::extras::{CheatBuffer, MailFlag, Pda};
 use self::layout::ParkLayout;
@@ -73,9 +76,8 @@ pub struct ParkScreen {
     next_tick: u64,
     /// Shell time at the last update.
     last_update: u64,
-    /// Time the view has run frames for, the renderer's `RenderTime`: it stops while the
-    /// frames do.
-    pub(crate) running_ms: u64,
+    /// The session clock and the camera, as the sim last heard them.
+    sync: SessionSync,
 }
 
 impl ParkScreen {
@@ -106,12 +108,12 @@ impl ParkScreen {
             pda: Pda::default(),
             menu: MenuBar::default(),
             dialog: None,
-            mail: MailFlag::new(c.now, reactions::mail_count(&c.sim)),
+            mail: MailFlag::new(c.now, c.sim.mailbox().len()),
             calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
             cheats: CheatBuffer::default(),
             next_tick: c.now + u64::from(TICK_MS),
             last_update: c.now,
-            running_ms: 0,
+            sync: SessionSync::default(),
         }
     }
 
@@ -174,6 +176,7 @@ impl ParkScreen {
             let tile = self.camera().tile_at(x, y);
             if tools::repeats(d.tool, Some(d.last_tile), tile) {
                 self.drag = Some(ToolDrag { last_tile: tile, ..d });
+                send(c, Command::Touch);
                 self.act(x, y, c);
             }
         }
@@ -205,6 +208,7 @@ impl ParkScreen {
                 if !m.geom.panel.contains(x, y) {
                     let layers = m.layers;
                     self.overlay = Overlay::None;
+                    send(c, Command::SetScreen(Screen::ParkView));
                     send(c, Command::SetLayers(layers));
                 } else if let Some(i) = m.button_at(x, y) {
                     m.toggle(i);
@@ -223,6 +227,7 @@ impl ParkScreen {
                 let screen = c.screen();
                 if !Pda::body(screen).contains(x, y) {
                     self.overlay = Overlay::None;
+                    send(c, Command::SetScreen(Screen::ParkView));
                     c.sounds.play(id::PDA);
                 } else if let Some(tab) = Pda::tab_at(screen, x, y)
                     && self.pda.tab != Some(tab)
@@ -266,11 +271,13 @@ impl ParkScreen {
         if self.strip_press(x, y, c) {
             return None;
         }
-        if self.layout.view.contains(x, y)
-            && let Some(tool) = self.tool
-        {
-            self.drag = Some(ToolDrag { tool, last_tile: self.camera().tile_at(x, y) });
-            self.act(x, y, c);
+        if self.layout.view.contains(x, y) {
+            // Any press in the park view restarts Rizzo's idle time (`rizzo.md` §5.1).
+            send(c, Command::Touch);
+            if let Some(tool) = self.tool {
+                self.drag = Some(ToolDrag { tool, last_tile: self.camera().tile_at(x, y) });
+                self.act(x, y, c);
+            }
         }
         None
     }
@@ -294,8 +301,10 @@ impl ParkScreen {
             let mut m = MapWindow::new(self.layout.view, c.sim.view().layers);
             m.refresh(c);
             self.overlay = Overlay::Map(m);
+            send(c, Command::SetScreen(Screen::Map));
         } else if click.open_pda {
             self.overlay = Overlay::Pda;
+            send(c, Command::SetScreen(Screen::Pda));
         }
     }
 
@@ -364,17 +373,21 @@ impl ParkScreen {
         if !self.running(c) {
             // Everything the frames drive stops (the date, the sim, the compass, animation,
             // the mail check, ambient calls), and the time isn't caught up: the next frame
-            // comes a frame after the return.
+            // comes a frame after the return. The sim's session clock gets it later.
             self.next_tick = now + u64::from(TICK_MS);
+            self.sync.stalled(elapsed);
             return None;
         }
-        self.running_ms += elapsed;
+        if c.sim.view().paused {
+            self.sync.stalled(elapsed);
+        }
         while now >= self.next_tick {
             self.next_tick += u64::from(TICK_MS);
             if let Some(s) = &mut self.scroll {
                 s.frame(&mut self.origin, MAP);
             }
             if !c.sim.view().paused {
+                self.sync.resume(c);
                 let events = c.tick();
                 if !events.is_empty()
                     && let Overlay::Map(m) = &mut self.overlay
@@ -383,7 +396,8 @@ impl ParkScreen {
                 }
             }
         }
-        if self.mail.update(now, reactions::mail_count(&c.sim)) {
+        self.sync.view(c, self.origin, self.layout.view);
+        if self.mail.update(now, c.sim.mailbox().len()) {
             c.sounds.play(id::NEW_MAIL);
         }
         let data = &c.data;

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use park_assets::GameData;
 use park_formats::anim_def::AnimDef;
-use park_formats::object_table::{ObjectRecord, ObjectTable, resource};
+use park_formats::object_table::{Category, ObjectRecord, ObjectTable, SpecialKind, resource};
 
 use crate::object::ObjectType;
 
@@ -23,13 +23,64 @@ pub struct Art {
     pub dead: bool,
 }
 
-/// Object table, art flags and animation definitions.
+/// Object table, art flags and animation definitions, plus the links between types derived
+/// from them (tree stages, water forms).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tables {
     pub objects: ObjectTable,
     pub art: BTreeMap<ObjectType, Art>,
     /// By object type (0 = visitor).
     pub anims: BTreeMap<ObjectType, AnimDef>,
+    links: Links,
+}
+
+/// Tree stages and water forms, derived once from the object table.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Links {
+    /// Every tree stage → its line's mature stage (the last one reached by following "next
+    /// stage"; a mature tree maps to itself).
+    mature: BTreeMap<ObjectType, ObjectType>,
+    /// Land form → water form, for the four species with one.
+    water: BTreeMap<ObjectType, ObjectType>,
+    /// Water form → land form.
+    land: BTreeMap<ObjectType, ObjectType>,
+}
+
+impl Links {
+    fn new(objects: &ObjectTable, art: &BTreeMap<ObjectType, Art>) -> Self {
+        let resolve = |n: u32| objects.resolve(n).map(|r| ObjectType(r.id));
+        let mut links = Self::default();
+        for r in objects.records() {
+            let t = ObjectType(r.id);
+            if r.category == Category::Tree {
+                let mut stage = t;
+                // A stage chain is three long in the data; the bound only stops a cycle.
+                for _ in 0..objects.len() {
+                    let next = objects
+                        .get(stage.0)
+                        .and_then(|s| s.body.growth())
+                        .and_then(|g| resolve(g.next_stage))
+                        .filter(|&n| n != stage);
+                    match next {
+                        Some(n) => stage = n,
+                        None => break,
+                    }
+                }
+                links.mature.insert(t, stage);
+            }
+            // A land form: a card whose offspring is a different type of special kind 6.
+            let has_card = art.get(&t).is_some_and(|a| a.card);
+            let water = r.body.natural().and_then(|n| resolve(n.offspring)).filter(|&o| {
+                o != t
+                    && objects.get(o.0).is_some_and(|w| w.special_kind() == SpecialKind::WaterForm)
+            });
+            if let Some(w) = water.filter(|_| has_card) {
+                links.water.insert(t, w);
+                links.land.insert(w, t);
+            }
+        }
+        links
+    }
 }
 
 impl Tables {
@@ -38,7 +89,8 @@ impl Tables {
         art: BTreeMap<ObjectType, Art>,
         anims: BTreeMap<ObjectType, AnimDef>,
     ) -> Self {
-        Self { objects, art, anims }
+        let links = Links::new(&objects, &art);
+        Self { objects, art, anims, links }
     }
 
     pub fn from_game_data(data: &GameData) -> Self {
@@ -63,7 +115,46 @@ impl Tables {
                 anims.insert(ObjectType(n), def.clone());
             }
         }
-        Self { objects, art, anims }
+        Self::new(objects, art, anims)
+    }
+
+    /// Every type in the table, in table order.
+    pub fn types(&self) -> impl Iterator<Item = ObjectType> + '_ {
+        self.objects.records().iter().map(|r| ObjectType(r.id))
+    }
+
+    /// A tree stage's mature stage (the last stage of its line, `plants.md`: next stage 0);
+    /// `None` for types that aren't trees.
+    pub fn mature_stage(&self, object_type: ObjectType) -> Option<ObjectType> {
+        self.links.mature.get(&object_type).copied()
+    }
+
+    /// The stages of the tree line whose mature stage is `mature`, in table order (the
+    /// mature stage included); empty if `mature` isn't a mature tree.
+    pub fn stages(&self, mature: ObjectType) -> Vec<ObjectType> {
+        if self.mature_stage(mature) != Some(mature) {
+            return Vec::new();
+        }
+        self.links.mature.iter().filter(|&(_, &m)| m == mature).map(|(&t, _)| t).collect()
+    }
+
+    /// The water form of a land species (Mallard Duck, Loon, Swan, Snapping Turtle).
+    pub fn water_form(&self, land: ObjectType) -> Option<ObjectType> {
+        self.links.water.get(&land).copied()
+    }
+
+    /// The land form of a water form (types 197–200 in the data).
+    pub fn land_form(&self, water: ObjectType) -> Option<ObjectType> {
+        self.links.land.get(&water).copied()
+    }
+
+    /// The type a type reports as: a tree stage as its mature stage, a water form as its
+    /// land form, anything else as itself (`animals.md` §13, `plants.md` §11, `rizzo.md`
+    /// §10). Cause tallies and the microphone use it.
+    pub fn report_type(&self, object_type: ObjectType) -> ObjectType {
+        self.mature_stage(object_type)
+            .or_else(|| self.land_form(object_type))
+            .unwrap_or(object_type)
     }
 
     pub fn record(&self, object_type: ObjectType) -> Option<&ObjectRecord> {

@@ -5,7 +5,7 @@
 //! methods, and tools and tests can build one by hand (e.g. synthetic creatures for the
 //! renderer's tests).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::clock::{Calendar, Climate, Vegetation};
 use crate::money::{Budget, Difficulty, Money, RangerClass};
@@ -79,6 +79,8 @@ pub struct ParkView {
     occupant: Vec<Option<ObjectId>>,
     /// Creatures per tile, in arrival order.
     on_tile: BTreeMap<Tile, Vec<ObjectId>>,
+    /// Fixed objects and creatures per type, in handle order.
+    by_type: BTreeMap<ObjectType, BTreeSet<ObjectId>>,
     next_id: u32,
 }
 
@@ -105,6 +107,7 @@ impl Default for ParkView {
             creatures: BTreeMap::new(),
             occupant: vec![None; TILE_COUNT],
             on_tile: BTreeMap::new(),
+            by_type: BTreeMap::new(),
             next_id: 1,
         }
     }
@@ -176,6 +179,7 @@ impl ParkView {
                 *slot = Some(id);
             }
         }
+        self.index(id, object.object_type);
         self.objects.insert(id, object);
     }
 
@@ -189,8 +193,21 @@ impl ParkView {
         true
     }
 
+    /// Changes a fixed object's type in place (a tree growing to its next stage): same
+    /// handle, footprint and state. Returns false if there's no such object.
+    pub fn set_object_type(&mut self, id: ObjectId, object_type: ObjectType) -> bool {
+        let Some(old) = self.objects.get(&id).map(|o| o.object_type) else { return false };
+        self.unindex(id, old);
+        self.index(id, object_type);
+        if let Some(o) = self.objects.get_mut(&id) {
+            o.object_type = object_type;
+        }
+        true
+    }
+
     pub fn remove_object(&mut self, id: ObjectId) -> Option<PlacedObject> {
         let object = self.objects.remove(&id)?;
+        self.unindex(id, object.object_type);
         for t in object.tiles() {
             if let Some(slot) = self.occupant.get_mut(t.index()).filter(|s| **s == Some(id)) {
                 *slot = None;
@@ -230,17 +247,26 @@ impl ParkView {
     pub fn insert_creature(&mut self, creature: Creature) -> ObjectId {
         let id = self.allocate_id();
         self.on_tile.entry(creature.tile).or_default().push(id);
+        self.index(id, creature.object_type);
         self.creatures.insert(id, creature);
         id
     }
 
     /// Replaces a creature's state, moving it between tile lists if its tile changed (it goes
-    /// to the end of the new tile's list).
+    /// to the end of the new tile's list) and between types if its type changed (an animal
+    /// taking its water form).
     pub fn update_creature(&mut self, id: ObjectId, creature: Creature) {
-        let Some(old_tile) = self.creatures.get(&id).map(|c| c.tile) else { return };
+        let Some((old_tile, old_type)) = self.creatures.get(&id).map(|c| (c.tile, c.object_type))
+        else {
+            return;
+        };
         if old_tile != creature.tile {
             self.unlist(id, old_tile);
             self.on_tile.entry(creature.tile).or_default().push(id);
+        }
+        if old_type != creature.object_type {
+            self.unindex(id, old_type);
+            self.index(id, creature.object_type);
         }
         self.creatures.insert(id, creature);
     }
@@ -248,7 +274,48 @@ impl ParkView {
     pub fn remove_creature(&mut self, id: ObjectId) -> Option<Creature> {
         let creature = self.creatures.remove(&id)?;
         self.unlist(id, creature.tile);
+        self.unindex(id, creature.object_type);
         Some(creature)
+    }
+
+    // --- per type ---
+
+    /// The fixed objects and creatures of a type, in handle order (dead plants included).
+    pub fn of_type(&self, object_type: ObjectType) -> impl Iterator<Item = ObjectId> + '_ {
+        self.by_type.get(&object_type).into_iter().flatten().copied()
+    }
+
+    fn is_dead(&self, id: ObjectId) -> bool {
+        self.objects.get(&id).is_some_and(|o| o.dead)
+    }
+
+    /// The number of live individuals of a type: its fixed objects and creatures, dead plants
+    /// excluded (population is live-only in the specs).
+    pub fn live_count(&self, object_type: ObjectType) -> usize {
+        self.of_type(object_type).filter(|&id| !self.is_dead(id)).count()
+    }
+
+    /// Whether a type has at least one live individual.
+    pub fn has_live(&self, object_type: ObjectType) -> bool {
+        self.of_type(object_type).any(|id| !self.is_dead(id))
+    }
+
+    /// The live individuals of a type, in handle order.
+    pub fn live_of_type(&self, object_type: ObjectType) -> impl Iterator<Item = ObjectId> + '_ {
+        self.of_type(object_type).filter(|&id| !self.is_dead(id))
+    }
+
+    fn index(&mut self, id: ObjectId, object_type: ObjectType) {
+        self.by_type.entry(object_type).or_default().insert(id);
+    }
+
+    fn unindex(&mut self, id: ObjectId, object_type: ObjectType) {
+        if let Some(set) = self.by_type.get_mut(&object_type) {
+            set.remove(&id);
+            if set.is_empty() {
+                self.by_type.remove(&object_type);
+            }
+        }
     }
 
     fn unlist(&mut self, id: ObjectId, tile: Tile) {
@@ -292,6 +359,7 @@ impl ParkView {
     /// Re-adds a creature under its saved handle, at the end of its tile's list.
     pub(crate) fn restore_creature(&mut self, id: ObjectId, creature: Creature) {
         self.on_tile.entry(creature.tile).or_default().push(id);
+        self.index(id, creature.object_type);
         self.creatures.insert(id, creature);
     }
 

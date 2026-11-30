@@ -16,7 +16,7 @@ use park_sim::{
 
 use crate::scene::{Op, Owner, Scene};
 use crate::synthetic::{self, shape};
-use crate::{Camera, ParkRenderer, Rect, RenderTime};
+use crate::{Camera, ParkRenderer, Rect};
 
 /// The synthetic data, built once per test binary.
 pub fn data() -> Arc<GameData> {
@@ -73,11 +73,11 @@ pub fn set_level(view: &mut ParkView, x: i32, y: i32, level: Level, edges: u8) {
 }
 
 /// The painter's ops for the whole default view.
-pub fn ops(view: &ParkView, time: RenderTime) -> Vec<Op> {
+pub fn ops(view: &ParkView) -> Vec<Op> {
     let art = crate::art::ArtTable::new(&data());
     let camera = camera();
     let mut out = Vec::new();
-    Scene { art: &art, view, camera: &camera, time }.build(camera.viewport, &mut out);
+    Scene { art: &art, view, camera: &camera }.build(camera.viewport, &mut out);
     out
 }
 
@@ -86,8 +86,8 @@ pub fn owned(ops: &[Op], keep: impl Fn(Owner) -> bool) -> Vec<Op> {
     ops.iter().copied().filter(|op| keep(op.owner)).collect()
 }
 
-pub fn render(view: &ParkView, time: RenderTime) -> Framebuffer {
+pub fn render(view: &ParkView) -> Framebuffer {
     let mut fb = Framebuffer::new(Size::new(640, 480));
-    renderer().draw(&mut fb, view, &camera(), time);
+    renderer().draw(&mut fb, view, &camera());
     fb
 }

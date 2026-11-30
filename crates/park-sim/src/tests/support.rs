@@ -35,6 +35,9 @@ pub struct Natural {
     pub attracts: u32,
     pub cold: u8,
     pub rain: u8,
+    /// Trees: the next growth stage (0 on the mature stage).
+    pub next_stage: u32,
+    pub food: u32,
 }
 
 impl Natural {
@@ -48,6 +51,8 @@ impl Natural {
             attracts: 0,
             cold: 0,
             rain: 7,
+            next_stage: 0,
+            food: 0,
         }
     }
 }
@@ -73,11 +78,13 @@ pub fn natural_record(id: u16, kind: u16, name: &str, n: Natural) -> Vec<u8> {
     out.extend_from_slice(&0x0810u16.to_le_bytes()); // breeding months
     out.extend_from_slice(&[0, 2]); // alternate breeding, brood size
     out.extend_from_slice(&n.offspring.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes()); // food groups
+    out.extend_from_slice(&n.food.to_le_bytes());
     out.extend_from_slice(&[n.cold, n.rain, 2]);
     out.extend_from_slice(&n.attracts.to_le_bytes());
     if n.category & 0x7F == TREE {
-        out.extend_from_slice(&[0; 9]);
+        out.extend_from_slice(&0u32.to_le_bytes()); // growth age
+        out.extend_from_slice(&n.next_stage.to_le_bytes());
+        out.push(0);
     } else if n.category & 0x70 != 0 {
         out.extend_from_slice(&0u32.to_le_bytes()); // diet
     }
@@ -110,6 +117,8 @@ pub struct TableBuilder {
     records: BTreeMap<u16, Vec<u8>>,
     cards: BTreeSet<u16>,
     anims: BTreeMap<u16, AnimDef>,
+    /// Dead and winter images, by type.
+    images: BTreeMap<u16, (bool, bool)>,
 }
 
 impl TableBuilder {
@@ -155,6 +164,12 @@ impl TableBuilder {
         self
     }
 
+    /// Gives a type a dead image and/or a winter image.
+    pub fn images(&mut self, id: u16, dead: bool, winter: bool) -> &mut Self {
+        self.images.insert(id, (dead, winter));
+        self
+    }
+
     pub fn anim(&mut self, id: u16, source: &str) -> &mut Self {
         self.anims.insert(id, AnimDef::parse_str(source).unwrap());
         self
@@ -172,7 +187,8 @@ impl TableBuilder {
         let objects = ObjectTable::parse(bytes.iter().map(Vec::as_slice)).unwrap();
         let art = (1..=last)
             .map(|id| {
-                let art = Art { card: self.cards.contains(&id), ..Art::default() };
+                let (dead, winter) = self.images.get(&id).copied().unwrap_or_default();
+                let art = Art { card: self.cards.contains(&id), dead, winter, ..Art::default() };
                 (ObjectType(id), art)
             })
             .collect();
@@ -201,22 +217,40 @@ pub const FIRE: ObjectType = ObjectType(190);
 pub const MALLARD_WATER: ObjectType = ObjectType(197);
 pub const SNAPPER_WATER: ObjectType = ObjectType(200);
 
+/// Food groups of the test species: berries for the bluebell, foliage for the elm stages.
+pub const BERRIES: u32 = 1;
+pub const FOLIAGE: u32 = 1 << 4;
+/// The deer counts as this group when eaten.
+pub const VENISON: u32 = 1 << 6;
+
 /// The standard test table: a few of each category with retail numbers.
 pub fn tables() -> Tables {
+    builder().build()
+}
+
+/// The standard test table's builder, for tests that add to it.
+pub fn builder() -> TableBuilder {
     let mut b = TableBuilder::default();
-    let elm = |price, offspring| Natural {
+    let elm = |price, offspring, next_stage| Natural {
         offspring,
         attracts: 127,
         rain: 2,
+        next_stage,
+        food: FOLIAGE,
         ..Natural::new(TREE, LAND, price)
     };
-    b.natural(1, "Am Elm (sap)", elm(0, 0), false)
-        .natural(2, "Am Elm (pole)", elm(0, 1), false)
-        .natural(3, "American Elm", elm(50, 1), true)
-        .natural(77, "Bluebell", Natural::new(FLOWER, LAND, 15), true)
+    b.natural(1, "Am Elm (sap)", elm(0, 0, 2), false)
+        .natural(2, "Am Elm (pole)", elm(0, 1, 3), false)
+        .natural(3, "American Elm", elm(50, 1, 0), true)
+        .natural(77, "Bluebell", Natural { food: BERRIES, ..Natural::new(FLOWER, LAND, 15) }, true)
         .natural(79, "Cattail", Natural::new(FLOWER, SHALLOW, 15), true)
         .natural(91, "Water Lily", Natural::new(FLOWER, DEEP, 15), true)
-        .natural(111, "Deer", Natural { offspring: 111, ..Natural::new(MAMMAL, LAND, 100) }, true)
+        .natural(
+            111,
+            "Deer",
+            Natural { offspring: 111, food: VENISON, ..Natural::new(MAMMAL, LAND, 100) },
+            true,
+        )
         .natural(127, "Tree Squirrel", Natural::new(MAMMAL, LAND, 50), true)
         .natural(
             134,
@@ -254,8 +288,10 @@ pub fn tables() -> Tables {
         .structure(189, 2, "Garbage Dump", LAND, 0, 5, 0, (0, 0), false)
         .structure(190, 3, "Fire (ground)", LAND, 0, 0, 0, (0, 0), false)
         .structure(203, 9, "Ranger Award", LAND, 0, 0, 1, (0, 0), true)
-        .structure(204, 9, "Rizzo Award", LAND, 0, 0, 1, (0, 0), true);
-    b.build()
+        .structure(204, 9, "Rizzo Award", LAND, 0, 0, 1, (0, 0), true)
+        .images(77, true, false)
+        .images(1, false, true);
+    b
 }
 
 pub fn tile(x: i32, y: i32) -> Tile {

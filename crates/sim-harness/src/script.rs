@@ -1,9 +1,13 @@
 //! The script language: one statement per line, `#` starts a comment, words separated by
 //! spaces, double quotes around words with spaces. Syntax: `docs/design/sim.md`, sim-harness.
 
+mod wave3;
+
 use std::fmt;
 
-use park_sim::{Climate, Difficulty};
+use park_sim::{Climate, Difficulty, DisasterKind, MailAction, Screen, ViewRect};
+
+pub use wave3::{command as wave3_command, command_line as wave3_command_line};
 
 /// An object type in a script: its number, or its object-table name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +38,12 @@ pub enum Field {
     Step,
     Objects,
     Creatures,
+    /// Evaluations made this session.
+    Evaluations,
+    /// Messages in the mailbox.
+    Mail,
+    /// The identification count *I*.
+    Identified,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +86,26 @@ pub enum Op {
     Dump,
     ExpectHash(u64),
     Expect(Field, i64),
+    /// `elapse MS`: wall time with no ticks (`Command::Elapsed`).
+    Elapse(u32),
+    Touch,
+    Screen(Screen),
+    /// `view X Y W H`: the park view's origin tile and size in pixels.
+    View(ViewRect),
+    Disaster(DisasterKind),
+    NoDisasters(bool),
+    Rizzo(bool),
+    /// `peek-ended clicked|ignored`.
+    PeekEnded(bool),
+    RizzoDone,
+    Mail {
+        id: u32,
+        action: MailAction,
+    },
+    Identify(TypeRef),
+    Climate(Climate),
+    /// `graph-slots T…`: up to five types, `-` for an empty slot.
+    GraphSlots(Vec<Option<TypeRef>>),
 }
 
 /// A statement with its 1-based line number.
@@ -202,6 +232,9 @@ fn optional_id(word: Option<&String>) -> Result<Option<IdRef>, String> {
 
 fn op(words: &[String]) -> Result<Op, String> {
     let w: Vec<&str> = words.iter().map(String::as_str).collect();
+    if let Some(op) = wave3::op(&w) {
+        return op;
+    }
     let arg = |i: usize| w.get(i).copied().unwrap_or("");
     let arity = |n: std::ops::RangeInclusive<usize>| {
         let found = w.len().saturating_sub(1);
@@ -287,6 +320,9 @@ fn op(words: &[String]) -> Result<Op, String> {
                 "step" => Field::Step,
                 "objects" => Field::Objects,
                 "creatures" => Field::Creatures,
+                "evaluations" => Field::Evaluations,
+                "mail" => Field::Mail,
+                "identified" => Field::Identified,
                 other => return Err(format!("unknown field {other:?}")),
             };
             Op::Expect(field, number(arg(2))?)

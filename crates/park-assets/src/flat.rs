@@ -35,18 +35,21 @@ impl FlatIndex {
     }
 
     /// The bytes of a non-empty slot.
-    pub fn get<'a>(&self, archives: &'a [Archive], kind: ResourceType, id: u32) -> Option<&'a [u8]> {
+    pub fn get<'a>(
+        &self,
+        archives: &'a [Archive],
+        kind: ResourceType,
+        id: u32,
+    ) -> Option<&'a [u8]> {
         let (archive, group, index) = self.locate(kind, id)?;
         archives.get(archive)?.get(kind, group, index)
     }
 
     /// Every flat ID that has a slot (possibly empty) of resource type `kind`, ascending.
     pub fn ids(&self, kind: ResourceType) -> impl Iterator<Item = u32> + '_ {
-        self.groups
-            .range((kind, 0)..=(kind, u32::MAX))
-            .flat_map(|(&(_, group), &(_, len))| {
-                (0..u32::try_from(len).unwrap_or(0)).map(move |i| group + i)
-            })
+        self.groups.range((kind, 0)..=(kind, u32::MAX)).flat_map(|(&(_, group), &(_, len))| {
+            (0..u32::try_from(len).unwrap_or(0)).map(move |i| group + i)
+        })
     }
 }
 

@@ -1,19 +1,23 @@
 //! The sim's whole mutable state ([`State`]) and the context rules run in ([`World`]).
 //!
-//! Everything in `State` is saved (`save.rs`) except the MERRYMERRY flag and the free units;
-//! `Sim::state_hash` covers the save and those two. Rules are
-//! methods on `World`, spread over one module per concern (`place`, `remove`, `terrain`,
-//! `paths`, `cards`, `arrivals`, `weekly`).
+//! Everything in `State` is saved (`save.rs`) except the session ([`Session`]) and the free
+//! units; `Sim::state_hash` covers the save and those. Rules are methods on `World`, spread
+//! over one module per concern (`place`, `remove`, `terrain`, `paths`, `cards`, `arrivals`,
+//! `spawn`, `food`, `weekly`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use park_formats::object_table::{Category, ObjectRecord, SpecialKind};
 
-use crate::command::{Event, Removal};
+use crate::command::{Event, GraphSlots, Removal};
+use crate::history::Histories;
+use crate::mailbox::Mailbox;
 use crate::money::Money;
 use crate::object::{ObjectId, ObjectType};
 use crate::rng::Rng;
+use crate::session::Session;
 use crate::tables::Tables;
+use crate::tallies::Tallies;
 use crate::tile::{Level, Tile};
 use crate::view::ParkView;
 
@@ -44,6 +48,9 @@ pub struct TileState {
 pub struct HintCounter {
     pub last: Option<TileState>,
     pub count: u32,
+    /// The card last refused on terrain (Rizzo's hint names it, `rizzo.md` terrain hint).
+    /// Kept when the count is cleared; reset with the count by a natural success.
+    pub species: Option<ObjectType>,
 }
 
 /// Everything the sim keeps between commands and ticks, except the tables and subsystems.
@@ -61,9 +68,19 @@ pub struct State {
     pub hint: HintCounter,
     /// The arrival queue: types waiting to arrive, newest first (a stack, `arrivals.rs`).
     pub arrivals: Vec<ObjectType>,
-    /// The MERRYMERRY cheat was typed: the Merry-Go-Round is available at $200. Not saved;
-    /// cleared by `NewMap`, `NewPark` and loading (`objects.md`, MERRYMERRY).
-    pub merry: bool,
+    /// Species identified on the Identa-Species page (`pda.md` §4).
+    pub identified: BTreeSet<ObjectType>,
+    /// The Population Graphs' species slots (`pda.md` §9).
+    pub graph_slots: GraphSlots,
+    /// The Disasters menu's No Disasters option (`hazards.md` §1).
+    pub no_disasters: bool,
+    pub mailbox: Mailbox,
+    /// Population histories (`pda.md` §9).
+    pub histories: Histories,
+    /// Cause tallies (`plants.md` §11, `animals.md` §13).
+    pub tallies: Tallies,
+    /// Session state: not saved, kept by a new park and Park > Open.
+    pub session: Session,
 }
 
 impl State {
@@ -77,7 +94,13 @@ impl State {
             individuals: BTreeMap::new(),
             hint: HintCounter::default(),
             arrivals: Vec::new(),
-            merry: false,
+            identified: BTreeSet::new(),
+            graph_slots: [None; 5],
+            no_disasters: false,
+            mailbox: Mailbox::default(),
+            histories: Histories::default(),
+            tallies: Tallies::default(),
+            session: Session::default(),
         }
     }
 }
@@ -162,12 +185,21 @@ impl<'a> World<'a> {
         }
     }
 
-    /// The number of individuals (fixed objects and creatures, dead plants included) of a
-    /// type in the park.
+    /// The live number of individuals of a type (fixed objects and creatures, dead plants
+    /// excluded).
     pub fn population(&self, object_type: ObjectType) -> usize {
-        let view = &self.state.view;
-        view.objects().filter(|(_, o)| o.object_type == object_type).count()
-            + view.creatures().filter(|(_, c)| c.object_type == object_type).count()
+        self.state.view.live_count(object_type)
+    }
+
+    /// The population lookup of overpopulation and attraction (`animals.md` §11): the graph
+    /// population as of the last final pass, with the card and water-form rules.
+    pub fn population_lookup(&self, object_type: ObjectType) -> u32 {
+        self.state.histories.lookup(self.tables, object_type)
+    }
+
+    /// Records a health loss for the cause tallies (`plants.md` §11, `animals.md` §13).
+    pub fn record_loss(&mut self, object_type: ObjectType, cause: crate::Cause, amount: u32) {
+        self.state.tallies.record(self.tables, object_type, cause, amount);
     }
 
     /// Sets the money, emitting `MoneyChanged` if it changed.

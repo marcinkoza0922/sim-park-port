@@ -351,3 +351,44 @@ fn music_plays_only_in_the_park_view_and_restarts_on_open() {
     assert_eq!(h.shell.screen.name(), "name");
     assert_eq!(sounds(&h), (false, 2));
 }
+
+#[test]
+fn the_session_hears_stalls_screens_presses_and_the_camera() {
+    let data = require_data!();
+    let mut h = run(data);
+    into_park(&mut h);
+    h.sleep(500);
+    let sent = |h: &Headless, f: &dyn Fn(&Command) -> bool| {
+        h.shell.common.commands.iter().filter(|c| f(c)).count()
+    };
+    assert_eq!(sent(&h, &|c| matches!(c, Command::SetViewRect(_))), 1);
+    // Five seconds out of focus: no ticks, then one `Elapsed` when they resume.
+    let before = h.shell.common.sim.session().ms;
+    h.run_script("focus out", Path::new(".")).unwrap();
+    h.sleep(5_000);
+    assert_eq!(h.shell.common.sim.session().ms, before);
+    h.run_script("focus in", Path::new(".")).unwrap();
+    h.sleep(130);
+    let elapsed: Vec<u32> = h
+        .shell
+        .common
+        .commands
+        .iter()
+        .filter_map(|c| match c {
+            Command::Elapsed { ms } => Some(*ms),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(elapsed.len(), 1);
+    assert!((4_900..=5_200).contains(&elapsed[0]), "{elapsed:?}");
+    assert!(h.shell.common.sim.session().ms >= before + 5_000);
+    // The map window is a screen of its own; a press in the park view is a touch.
+    h.click(608, 285, 40);
+    assert_eq!(h.shell.common.sim.session().screen, park_sim::Screen::Map);
+    h.click(10, 300, 40);
+    assert_eq!(h.shell.common.sim.session().screen, park_sim::Screen::ParkView);
+    let touches = sent(&h, &|c| matches!(c, Command::Touch));
+    h.click(300, 250, 40);
+    assert_eq!(sent(&h, &|c| matches!(c, Command::Touch)), touches + 1);
+    assert_eq!(h.shell.common.sim.session().idle_ms(), 0);
+}

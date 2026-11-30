@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use super::support::*;
 use crate::state::World;
-use crate::weekly::{Phase, Subsystem};
+use crate::subsystem::Subsystem;
+use crate::weekly::Phase;
 use crate::{
     Budget, Calendar, Climate, Command, Creature, Difficulty, Event, Money, Motion, ObjectType,
     PROGRESS_CENTRE, START_STEP, Sim, TICKS_PER_WEEK, Vegetation,
@@ -188,9 +189,14 @@ fn subsystems_run_in_r1_order_with_monthly_gating() {
     };
     assert_eq!(of(Phase::A).len(), 3, "each present species once");
     assert_eq!(of(Phase::Final).len(), types, "each type once");
-    // Steps 18, 19, then 20 (week 0 of June) has the monthly pass.
+    // Steps 18, 19, then 20 (week 0 of June) has the monthly pass. (The squirrel the elm
+    // attracted has arrived or been lost by now; keep the species to the three placed.)
     for _ in 0..2 {
         week(&mut sim);
+    }
+    let squirrels: Vec<_> = sim.view().of_type(SQUIRREL).collect();
+    for &id in &squirrels {
+        sim.view_mut().remove_creature(id);
     }
     log.lock().unwrap().clear();
     week(&mut sim);

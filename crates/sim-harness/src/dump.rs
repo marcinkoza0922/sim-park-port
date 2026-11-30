@@ -1,5 +1,8 @@
 //! Text dumps of the sim state: one summary line, or the full state. Both are stable and
-//! diffable (ordered collections, no addresses, no floats).
+//! diffable (ordered collections, no addresses; the tallies' floats print in Rust's
+//! shortest round-trip form, the same on every platform).
+
+mod wave3;
 
 use park_sim::{Event, Level, Motion, ObjectType, Sim, Tile};
 
@@ -28,7 +31,7 @@ pub fn summary(sim: &Sim, tick: u64) -> String {
     let c = v.calendar;
     format!(
         "tick {tick} step {} {} w{} money {} temp {} veg {:?} cold {} objects {} creatures {} \
-         queue {} hash {:016x}",
+         queue {} evals {} hash {:016x}",
         c.step,
         date(sim),
         c.week(),
@@ -39,6 +42,7 @@ pub fn summary(sim: &Sim, tick: u64) -> String {
         v.objects().count(),
         v.creatures().count(),
         sim.arrival_queue().len(),
+        sim.evaluation().count,
         sim.state_hash()
     )
 }
@@ -124,6 +128,9 @@ pub fn full(sim: &Sim, tick: u64, terrain: bool) -> String {
     line(format!("seed {} rng {:#010x}", sim.seed(), sim.rng_state()));
     let queue: Vec<String> = sim.arrival_queue().iter().map(|t| type_name(sim, *t)).collect();
     line(format!("arrivals [{}]", queue.join(", ")));
+    for l in wave3::lines(sim) {
+        line(l);
+    }
     line(format!("objects {}", v.objects().count()));
     for (id, o) in v.objects() {
         let life = sim.individual(id).map(|i| format!(" health {} age {}", i.health, i.age));

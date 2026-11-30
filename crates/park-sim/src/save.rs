@@ -1,9 +1,10 @@
-//! Our own save format (roadmap D5), version 3. Layout: `docs/design/sim.md`, Save format.
-//! It covers the whole sim state, so `Sim::state_hash` (FNV-1a over these bytes) is a hash
-//! of the state.
+//! Our own save format (roadmap D5), version 4. Layout: `docs/design/sim.md`, Save format.
+//! It covers the whole park state; `Sim::state_hash` hashes it followed by the session state
+//! ([`session`]).
 
 mod codec;
 mod motion;
+mod park;
 
 use std::collections::BTreeMap;
 
@@ -14,12 +15,12 @@ use crate::clock::{Calendar, Climate, Vegetation};
 use crate::money::{Budget, Difficulty, Money, RangerClass};
 use crate::object::{Creature, ObjectId, ObjectType, PROGRESS_MAX, PlacedObject};
 use crate::state::{HintCounter, Individual, State, TileState};
+use crate::subsystem::{Subsystem, session_bytes};
 use crate::tile::{Level, TILE_COUNT, Terrain, Tile};
 use crate::view::{Layers, ParkView};
-use crate::weekly::Subsystem;
 
 pub const MAGIC: &[u8; 4] = b"SPRK";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 fn corrupt(what: impl Into<String>) -> LoadError {
     LoadError::Corrupt(what.into())
@@ -97,17 +98,19 @@ pub fn save(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
         w.bool(flag);
     }
     w.u32(state.hint.count);
+    w.u16(state.hint.species.map_or(0, |t| t.0));
     w.len(state.arrivals.len());
     for t in &state.arrivals {
         w.u16(t.0);
     }
-    save_view(&mut w, &state.view);
+    save_view(&mut w, &state.view, state.no_disasters);
     w.len(state.individuals.len());
     for (id, i) in &state.individuals {
         w.u32(id.0);
         w.u8(i.health);
         w.u32(i.age);
     }
+    park::write(&mut w, state);
     w.len(subsystems.len());
     for s in subsystems {
         let mut section = Writer::new();
@@ -120,7 +123,7 @@ pub fn save(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
     w.into_bytes()
 }
 
-fn save_view(w: &mut Writer, v: &ParkView) {
+fn save_view(w: &mut Writer, v: &ParkView, no_disasters: bool) {
     w.str(&v.name);
     w.u8(index_of(&Difficulty::ALL, &v.difficulty));
     w.u8(v.climate.index());
@@ -145,6 +148,7 @@ fn save_view(w: &mut Writer, v: &ParkView) {
     w.u8(v.layers.0);
     w.bool(v.beauregard);
     w.bool(v.paused);
+    w.bool(no_disasters);
     w.i32(v.start_origin.0);
     w.i32(v.start_origin.1);
     for t in Tile::all() {
@@ -177,16 +181,24 @@ fn save_view(w: &mut Writer, v: &ParkView) {
     }
 }
 
-/// The state a save leaves out, for the state hash: the MERRYMERRY flag u8, then the free
-/// units (count, then type u16 and units u16 each, in type order). Neither the original nor
-/// the port saves them (`docs/design/sim.md`, Save format).
-pub fn session(state: &State) -> Vec<u8> {
+/// The state a save leaves out, for the state hash: the free units (count, then type u16 and
+/// units u16 each, in type order), the core session (`Session::write`), then each
+/// subsystem's session section (count; name, length u32, bytes). Neither the original nor the
+/// port saves them (`docs/design/sim.md`, Save format).
+pub fn session(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
     let mut w = Writer::new();
-    w.bool(state.merry);
     w.len(state.view.free_units.len());
     for (t, n) in &state.view.free_units {
         w.u16(t.0);
         w.u16(*n);
+    }
+    state.session.write(&mut w);
+    let sections = session_bytes(subsystems);
+    w.len(sections.len());
+    for (name, bytes) in sections {
+        w.str(name);
+        w.len(bytes.len());
+        w.bytes(&bytes);
     }
     w.into_bytes()
 }
@@ -211,15 +223,21 @@ pub fn load(bytes: &[u8], subsystems: &mut [Box<dyn Subsystem>]) -> Result<State
         developed: r.bool()?,
         occupied: r.bool()?,
     };
-    state.hint = HintCounter { last: has_hint.then_some(hint), count: r.u32()? };
+    let count = r.u32()?;
+    let species = match r.u16()? {
+        0 => None,
+        n => Some(ObjectType(n)),
+    };
+    state.hint = HintCounter { last: has_hint.then_some(hint), count, species };
     for _ in 0..r.len(2)? {
         state.arrivals.push(ObjectType(r.u16()?));
     }
-    state.view = load_view(&mut r)?;
+    (state.view, state.no_disasters) = load_view(&mut r)?;
     for _ in 0..r.len(9)? {
         let id = ObjectId(r.u32()?);
         state.individuals.insert(id, Individual { health: r.u8()?, age: r.u32()? });
     }
+    park::read(&mut r, &mut state)?;
     let mut sections = BTreeMap::new();
     for _ in 0..r.len(8)? {
         let name = r.str()?;
@@ -244,7 +262,7 @@ pub fn load(bytes: &[u8], subsystems: &mut [Box<dyn Subsystem>]) -> Result<State
     Ok(state)
 }
 
-fn load_view(r: &mut Reader<'_>) -> Result<ParkView, LoadError> {
+fn load_view(r: &mut Reader<'_>) -> Result<(ParkView, bool), LoadError> {
     let mut v = ParkView::new();
     v.name = r.str()?;
     v.difficulty = from_index(&Difficulty::ALL, r.u8()?, "difficulty")?;
@@ -268,6 +286,7 @@ fn load_view(r: &mut Reader<'_>) -> Result<ParkView, LoadError> {
     v.layers = Layers(r.u8()?);
     v.beauregard = r.bool()?;
     v.paused = r.bool()?;
+    let no_disasters = r.bool()?;
     v.start_origin = (r.i32()?, r.i32()?);
     let terrain = r.bytes(TILE_COUNT)?;
     for (t, &b) in Tile::all().zip(terrain) {
@@ -307,5 +326,5 @@ fn load_view(r: &mut Reader<'_>) -> Result<ParkView, LoadError> {
         v.restore_creature(id, Creature { object_type, tile, progress, motion, colours });
     }
     v.set_next_id(next_id);
-    Ok(v)
+    Ok((v, no_disasters))
 }

@@ -168,9 +168,13 @@ pub fn showcase(data: &GameData) -> ParkView {
         let use_ = InUse { colours: ColourSet(set), phase, frame };
         view.edit_object(id, |s| s.in_use = Some(use_));
     }
-    // Fires and their aftermath.
-    place(&mut view, data, 190, 4, -4);
-    place(&mut view, data, 192, 5, -4);
+    // Fires (at two positions of their loop) and their aftermath.
+    for (n, u, frame) in [(190, 4, 0), (192, 5, 2)] {
+        if let Some(id) = place(&mut view, data, n, u, -4) {
+            let use_ = InUse { colours: ColourSet(0), phase: UsePhase::Using, frame };
+            view.edit_object(id, |s| s.in_use = Some(use_));
+        }
+    }
     place(&mut view, data, 193, 6, -3);
     // Plants in screen rows: shrubs at the back, trees (every third dead), flowers in
     // front, water plants in the pond.
