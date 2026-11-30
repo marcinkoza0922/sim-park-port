@@ -1,0 +1,247 @@
+//! The PDA's scrolling lists (`pda.md` §1): rows one font-0 height + 1 px tall in two
+//! alternating colours, an 18 px scroll bar on the right edge (arrows that repeat while held,
+//! a thumb between them), optional hover highlighting. Only complete rows show items.
+
+use park_platform::Framebuffer;
+
+use crate::common::Common;
+use crate::text::{FontId, Fonts};
+use crate::ui::{Rect, fill};
+
+/// Width of the scroll bar.
+pub const BAR: i32 = 18;
+/// Scroll sprites (up, down, thumb) of every list but the email list's.
+pub const SCROLL: [u32; 3] = [310, 311, 318];
+/// The email list's lighter set.
+pub const EMAIL_SCROLL: [u32; 3] = [335, 336, 334];
+/// A held arrow scrolls again after this long, then every [`REPEAT_MS`] (the original's
+/// repeat rate isn't specified).
+const FIRST_REPEAT_MS: u64 = 300;
+const REPEAT_MS: u64 = 100;
+
+/// A list's colours: row backgrounds *A* (first item) and *B*, and the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Style {
+    pub a: u8,
+    pub b: u8,
+    pub text: u8,
+    pub hover: bool,
+    pub scroll: [u32; 3],
+    /// Item rows start with *B* (observed on the Species Checklist only; the empty rows
+    /// below keep *A* on even rows).
+    pub items_from_b: bool,
+}
+
+/// What a press on the list hit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    Item(usize),
+    /// The scroll bar (the list may have moved).
+    Bar,
+    Miss,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct List {
+    pub rect: Rect,
+    pub style: Style,
+    pub len: usize,
+    /// The first item shown.
+    pub top: usize,
+    pub row_h: i32,
+    /// Draw no rows, only the scroll bar (Identa-Species with nothing to identify).
+    pub blank: bool,
+    /// A held arrow: the direction (−1 up, +1 down) and when it next repeats.
+    held: Option<(i32, u64)>,
+}
+
+impl List {
+    pub fn new(rect: Rect, style: Style, len: usize, fonts: &Fonts) -> Self {
+        let row_h = fonts.line_height(FontId::A) + 1;
+        Self { rect, style, len, top: 0, row_h, blank: false, held: None }
+    }
+
+    /// Complete rows that fit.
+    pub fn rows(&self) -> usize {
+        usize::try_from(self.rect.height / self.row_h.max(1)).unwrap_or(0)
+    }
+
+    pub fn max_top(&self) -> usize {
+        self.len.saturating_sub(self.rows())
+    }
+
+    pub fn scrollable(&self) -> bool {
+        self.len > self.rows()
+    }
+
+    /// Row slot `slot` (0 = top), without the scroll bar.
+    pub fn row_rect(&self, slot: usize) -> Rect {
+        let y = self.rect.y + self.row_h * i32::try_from(slot).unwrap_or(0);
+        Rect::new(self.rect.x, y, self.rect.width - BAR - 1, self.row_h)
+    }
+
+    /// The item under (`x`, `y`), if a complete row holds one there.
+    pub fn item_at(&self, x: i32, y: i32) -> Option<usize> {
+        let slot = (0..self.rows()).find(|&s| self.row_rect(s).contains(x, y))?;
+        let item = self.top + slot;
+        (item < self.len).then_some(item)
+    }
+
+    fn up(&self) -> Rect {
+        Rect::new(self.rect.right() - BAR, self.rect.y, BAR, BAR)
+    }
+
+    fn down(&self) -> Rect {
+        Rect::new(self.rect.right() - BAR, self.rect.bottom() - BAR, BAR, BAR)
+    }
+
+    fn bar(&self) -> Rect {
+        Rect::new(self.rect.right() - BAR, self.rect.y, BAR, self.rect.height)
+    }
+
+    /// The thumb's top: the track between the arrows, in proportion to the first item shown.
+    fn thumb_y(&self) -> i32 {
+        let first = self.rect.y + BAR;
+        let last = self.rect.bottom() - 2 * BAR;
+        let max = i32::try_from(self.max_top()).unwrap_or(1).max(1);
+        let top = i32::try_from(self.top).unwrap_or(0);
+        first + (last - first) * top / max
+    }
+
+    pub fn scroll(&mut self, by: i32) {
+        let top = i64::try_from(self.top).unwrap_or(0) + i64::from(by);
+        let max = i64::try_from(self.max_top()).unwrap_or(0);
+        self.top = usize::try_from(top.clamp(0, max)).unwrap_or(0);
+    }
+
+    /// A press at (`x`, `y`) at shell time `now`.
+    pub fn press(&mut self, x: i32, y: i32, now: u64) -> Hit {
+        if !self.rect.contains(x, y) {
+            return Hit::Miss;
+        }
+        if self.bar().contains(x, y) {
+            let dir = if self.up().contains(x, y) {
+                -1
+            } else if self.down().contains(x, y) {
+                1
+            } else {
+                // The track pages, towards the press.
+                let page = i32::try_from(self.rows()).unwrap_or(1).max(1);
+                self.scroll(if y < self.thumb_y() { -page } else { page });
+                return Hit::Bar;
+            };
+            self.scroll(dir);
+            self.held = Some((dir, now + FIRST_REPEAT_MS));
+            return Hit::Bar;
+        }
+        self.item_at(x, y).map_or(Hit::Miss, Hit::Item)
+    }
+
+    pub fn release(&mut self) {
+        self.held = None;
+    }
+
+    /// Repeats a held arrow.
+    pub fn update(&mut self, now: u64) {
+        while let Some((dir, at)) = self.held
+            && now >= at
+        {
+            self.scroll(dir);
+            self.held = Some((dir, at + REPEAT_MS));
+        }
+    }
+
+    /// Draws the rows and the scroll bar, and each visible item through `item(fb, index,
+    /// row, text colour)`. With hover highlighting, the row under `pointer` is filled in the
+    /// text colour and its text drawn in colour *A*.
+    pub fn draw(
+        &self,
+        fb: &mut Framebuffer,
+        c: &Common,
+        pointer: (i32, i32),
+        mut item: impl FnMut(&mut Framebuffer, usize, Rect, u8),
+    ) {
+        let s = self.style;
+        let hovered = if s.hover { self.item_at(pointer.0, pointer.1) } else { None };
+        // Only complete rows are drawn; the rest of the rectangle shows the page behind.
+        for slot in (0..self.rows()).filter(|_| !self.blank) {
+            let r = self.row_rect(slot);
+            let index = self.top + slot;
+            if index >= self.len {
+                fill(fb, r, if slot.is_multiple_of(2) { s.a } else { s.b });
+                continue;
+            }
+            let (bg, text) = if hovered == Some(index) {
+                (s.text, s.a)
+            } else {
+                (if index.is_multiple_of(2) == s.items_from_b { s.b } else { s.a }, s.text)
+            };
+            fill(fb, r, bg);
+            item(fb, index, r, text);
+        }
+        // The scroll bar's track is filled in colour A.
+        fill(fb, self.bar(), s.a);
+        let [up, down, thumb] = s.scroll;
+        let (u, d) = (self.up(), self.down());
+        c.sprite(fb, up, u.x, u.y);
+        c.sprite(fb, down, d.x, d.y);
+        if self.scrollable() {
+            c.sprite(fb, thumb, u.x, self.thumb_y());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::ltrb;
+
+    fn list(len: usize) -> List {
+        let style = Style { a: 1, b: 2, text: 3, hover: true, scroll: SCROLL, items_from_b: false };
+        List {
+            rect: ltrb(83, 90, 558, 372),
+            style,
+            len,
+            top: 0,
+            row_h: 15,
+            blank: false,
+            held: None,
+        }
+    }
+
+    #[test]
+    fn rows_paging_and_hits() {
+        let mut l = list(30);
+        assert_eq!(l.rows(), 18, "the email list shows 18 complete rows");
+        assert_eq!(l.max_top(), 12);
+        assert_eq!(l.row_rect(0), ltrb(83, 90, 539, 105));
+        assert_eq!(l.press(100, 106, 0), Hit::Item(1));
+        assert_eq!(l.press(100, 365, 0), Hit::Miss, "below the last complete row");
+        assert_eq!(l.press(545, 95, 0), Hit::Bar);
+        assert_eq!(l.top, 0, "already at the top");
+        assert_eq!(l.press(545, 365, 0), Hit::Bar);
+        assert_eq!(l.top, 1);
+        l.update(299);
+        assert_eq!(l.top, 1);
+        l.update(400);
+        assert_eq!(l.top, 3, "first repeat at 300 ms, then every 100 ms");
+        l.release();
+        l.update(10_000);
+        assert_eq!(l.top, 3);
+        assert_eq!(l.press(100, 91, 0), Hit::Item(3));
+        // The track pages.
+        assert_eq!(l.press(545, 300, 0), Hit::Bar);
+        assert_eq!(l.top, 12, "clamped at the end");
+        assert_eq!(l.press(545, 120, 0), Hit::Bar);
+        assert_eq!(l.top, 0);
+    }
+
+    #[test]
+    fn short_lists_dont_scroll() {
+        let mut l = list(3);
+        assert!(!l.scrollable());
+        l.scroll(5);
+        assert_eq!(l.top, 0);
+        assert_eq!(l.item_at(100, 140), None, "no item in that row");
+    }
+}

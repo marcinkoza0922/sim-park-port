@@ -79,6 +79,8 @@ pub struct Common {
     /// park view's frames stop while it isn't (`clock-and-money.md`, Background and modal
     /// dialogs).
     pub active: bool,
+    /// What the PDA keeps for the session (the page shown last, its generator, …).
+    pub pda: crate::pda::Session,
 }
 
 impl Common {
@@ -127,6 +129,7 @@ impl Common {
             event_log: log_events.then(Vec::new),
             dismiss_tip: false,
             active: true,
+            pda: crate::pda::Session::new(seed.rotate_left(16)),
             data,
         }
     }

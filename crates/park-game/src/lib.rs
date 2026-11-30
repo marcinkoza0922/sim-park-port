@@ -11,6 +11,7 @@ pub mod headless;
 pub mod input;
 pub mod launch;
 pub mod park;
+pub mod pda;
 pub mod save;
 pub mod screen;
 pub mod shell;

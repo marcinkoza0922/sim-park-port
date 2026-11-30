@@ -886,4 +886,35 @@ Open questions:
 
 ## Questions from implementation
 
-None yet.
+From task 3F (2026-11-30), comparing the port with `ref-driver` screenshots of the same pages
+(`docs/design/pda.md`, Comparison). Items 1–6 were observed and the port follows the
+observation; please confirm or correct the body.
+
+1. **List scroll track.** Every list's track between the arrows is filled in its colour *A*
+   (census 150, checklist 198, email 197, Identa 193, picker 93). The thumb is drawn only when
+   the list can scroll (empty and short lists show the arrows alone). §1 doesn't say either.
+2. **Partial last row.** The space below the last complete row (e.g. census y 336–350, picker
+   328–342, email 360–372) is not filled: the page background shows there, and on Population
+   Graphs the x-axis labels stay visible under the open picker.
+3. **Species Checklist row colours.** The checklist's item rows start with colour 199 (item 0
+   is 199, item 1 198, …), while the empty rows below continue with 198 on even rows (row 4
+   after four items is 198 again). Every other list starts its items with *A* as §1 says. Is
+   the checklist's *A*/*B* swapped for items, or is there another rule?
+4. **Census order of equal counts.** Observed: plants "Alder (4), Bluebell (3), Bearberry (3),
+   Buffalo Grass (1)" (Bluebell is type 77, Bearberry 58), animals "Armadillo, Bat, Blue Jay,
+   Bluebird, Box Turtle (4 each), Hawk, Bobcat, Alligator, Warbler (1 each)" (141, 106, 157,
+   155). Neither type order nor name order. Which order does the sort leave equal counts in?
+   The port keeps type order.
+5. **Identa-Species with nothing to identify.** The list draws no rows at all (only its scroll
+   arrows on the background), and the answer buttons show only the background's hatched art.
+6. **Alignments the tables leave open**: the Budget's "Balance from last year" value is
+   centred vertically like its label; the Population Graphs x labels are top-aligned in
+   y 330–342 (the "ago" line hangs below 342), "centred" being horizontal only; the chosen
+   years frame (329) is drawn under the number, which stays visible.
+7. **Email header.** "From␣…␣Read" is one label padded with spaces; the words' pens are at
+   x 91, 237, 391 and 494 on screen (Arial black 16). How many spaces are there between the
+   words? (The port places the four words at those positions.)
+8. **Play Again** (§10): does the set-up it returns to keep the player count and difficulty,
+   or reset to one player, Easy (as when the page is built)? The port keeps them.
+9. **List arrow repeat rate** (§1, "the arrows repeat while held"): the delay before the first
+   repeat and the repeat interval. The port uses 300 ms, then 100 ms.

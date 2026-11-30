@@ -22,13 +22,15 @@ use park_sim::{Command, Event, Layers, MAP_SIZE, Screen, TICK_MS};
 use self::cards::{Memories, Strip};
 use self::clock::SessionSync;
 use self::compass::{Scroll, Zone};
-use self::extras::{CheatBuffer, MailFlag, Pda};
+use self::extras::{CheatBuffer, MailFlag};
 use self::layout::ParkLayout;
 use self::map_window::MapWindow;
 use self::menu::Ask;
 use self::tools::{COLUMN, Tool, ToolButton};
 use crate::common::Common;
 use crate::input::{CTRL_V, Input};
+use crate::pda::Pda;
+use crate::pda::about::About;
 use crate::screen::Next;
 use crate::sound::id;
 use crate::ui::Rect;
@@ -66,7 +68,10 @@ pub struct ParkScreen {
     scroll: Option<Scroll>,
     drag: Option<ToolDrag>,
     pub overlay: Overlay,
-    pda: Pda,
+    /// The open PDA (with [`Overlay::Pda`]).
+    pub pda: Option<Pda>,
+    /// The About box, over everything (`pda.md` §11).
+    pub about: Option<About>,
     pub menu: MenuBar,
     dialog: Option<Dialog<Ask>>,
     mail: MailFlag,
@@ -105,7 +110,8 @@ impl ParkScreen {
             scroll: None,
             drag: None,
             overlay: Overlay::None,
-            pda: Pda::default(),
+            pda: None,
+            about: None,
             menu: MenuBar::default(),
             dialog: None,
             mail: MailFlag::new(c.now, c.sim.mailbox().len()),
@@ -124,7 +130,11 @@ impl ParkScreen {
     /// The cursor the original would show: the tool's number, or `None` for the arrow
     /// (menus, windows, no tool).
     pub fn cursor(&self) -> Option<u32> {
-        if self.menu.shown() || self.dialog.is_some() || !matches!(self.overlay, Overlay::None) {
+        if self.menu.shown()
+            || self.dialog.is_some()
+            || self.about.is_some()
+            || !matches!(self.overlay, Overlay::None)
+        {
             return None;
         }
         self.tool.map(Tool::cursor)
@@ -145,10 +155,14 @@ impl ParkScreen {
                 None
             }
             Input::Press(x, y) => self.press(x, y, c),
-            Input::Release(..) => {
+            Input::Release(x, y) => {
                 self.release(c);
+                if let Some(p) = &mut self.pda {
+                    p.release(x, y, c);
+                }
                 None
             }
+            Input::Char(_) if self.about.is_some() => None,
             Input::Char(ch) => {
                 if ch == CTRL_V {
                     let text = format!("SimPark port, version {}", env!("CARGO_PKG_VERSION"));
@@ -202,6 +216,15 @@ impl ParkScreen {
             MenuPress::Consumed => return None,
             MenuPress::NotMine => {}
         }
+        if let Some(about) = &self.about {
+            // Nothing behind the box reacts; only OK closes it.
+            if about.press(x, y) {
+                self.about = None;
+                let back = if self.pda.is_some() { Screen::Pda } else { Screen::ParkView };
+                send(c, Command::SetScreen(back));
+            }
+            return None;
+        }
         let camera = self.camera();
         match &mut self.overlay {
             Overlay::Map(m) => {
@@ -224,17 +247,10 @@ impl ParkScreen {
                 return None;
             }
             Overlay::Pda => {
-                let screen = c.screen();
-                if !Pda::body(screen).contains(x, y) {
+                if self.pda.as_mut().is_none_or(|p| p.press(x, y, c)) {
+                    self.pda = None;
                     self.overlay = Overlay::None;
                     send(c, Command::SetScreen(Screen::ParkView));
-                    c.sounds.play(id::PDA);
-                } else if let Some(tab) = Pda::tab_at(screen, x, y)
-                    && self.pda.tab != Some(tab)
-                {
-                    self.pda.tab = Some(tab);
-                    c.sounds.play(id::PDA_TAB);
-                    c.dismiss_tip = true;
                 }
                 return None;
             }
@@ -303,6 +319,7 @@ impl ParkScreen {
             self.overlay = Overlay::Map(m);
             send(c, Command::SetScreen(Screen::Map));
         } else if click.open_pda {
+            self.pda = Some(Pda::open(c));
             self.overlay = Overlay::Pda;
             send(c, Command::SetScreen(Screen::Pda));
         }
@@ -397,6 +414,17 @@ impl ParkScreen {
             }
         }
         self.sync.view(c, self.origin, self.layout.view);
+        if let Some(p) = &mut self.pda {
+            p.update(c);
+        }
+        if let Some(a) = &mut self.about {
+            a.update(now, c.fonts.line_height(crate::text::FontId::B));
+        }
+        // The mail check and the ambient calls run only while the park view itself is up
+        // (`events.md` §5, `pda.md` §2).
+        if !matches!(self.overlay, Overlay::None) || self.about.is_some() {
+            return None;
+        }
         if self.mail.update(now, c.sim.mailbox().len()) {
             c.sounds.play(id::NEW_MAIL);
         }

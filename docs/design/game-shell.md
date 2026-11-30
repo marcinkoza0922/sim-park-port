@@ -31,7 +31,7 @@ main.rs ── CLI ── Shell (impl park_platform::Game)
                     ├─ Common: GameData, Fonts, Sounds, Sim, ParkRenderer, Setup, clock, pointer
                     ├─ Screen (state machine) ─┬─ Startup: logo → INTRO.SMK → title → BOSS.SMK
                     │                          ├─ MainMenu ── Name ── Location ── MapChoice
-                    │                          └─ ParkScreen: controls, map window, PDA frame,
+                    │                          └─ ParkScreen: controls, map window, PDA, About box,
                     │                                         menu bar, message boxes
                     └─ Tooltip
 headless.rs ── Headless: the same Shell, a script of inputs, frames to PNG
@@ -43,7 +43,8 @@ headless.rs ── Headless: the same Shell, a script of inputs, frames to PNG
 | `screen` | `Screen` (one variant per screen) and `Next` (where to go). Screens are plain structs with `input`, `update`, `draw` and `tip`; the enum dispatches, so tests can look inside (`Screen::Park(p)`). |
 | `common` | `Common`: what every screen shares. `Common::apply` sends a command to the sim and logs it. |
 | `launch/*` | Start-up sequence and the four launch screens. |
-| `park` and `park/*` | The park view: `layout` (rectangles from the view's size), `tools` (tool and cursor rules), `compass`, `cards` (strip paging), `status` (date and money), `map_window`, `extras` (cheat buffer, mail flag, PDA frame), `menu` (menu commands, message boxes, tool actions), `reactions` (events to sounds, ambient calls, local adapters), `draw`. |
+| `park` and `park/*` | The park view: `layout` (rectangles from the view's size), `tools` (tool and cursor rules), `compass`, `cards` (strip paging), `status` (date and money), `map_window`, `extras` (cheat buffer, mail flag), `menu` (menu commands, message boxes, tool actions), `reactions` (events to sounds, ambient calls, local adapters), `draw`. |
+| `pda` and `pda/*` | The PDA: frame, tabs, every page and the About box, with their own design note, [`pda.md`](pda.md). |
 | `ui/*` | Labels, sprites, rectangles; `tooltip`, `dialog` (message boxes), `menubar`. |
 | `text` | Fonts A–F (and one for the port's menus) rasterised once at start-up. |
 | `sound` | Interface sounds by number, the scroll loop, the music, Sound Off / Background Sounds Off, the main-menu shutdown. |
@@ -150,7 +151,8 @@ enters the top 10 px and stays while the pointer is over the bar or a menu is op
 items are R3's plus Page Setup... and Print... seen in the reference. Enabled now: Park >
 New, Open..., Save..., Exit; Options > Pause Simulation, Sound Off, Background Sounds Off
 (with check marks). Greyed: Minimize (no platform API), Page Setup and Print (no printing),
-the Disasters menu (wave 3), Rizzo Off (3G), About (credits not specified). Message boxes are modal, centred, with the
+the Disasters menu (wave 3), Rizzo Off (3G). About SimPark... opens the About box (3F,
+[`pda.md`](pda.md)). Message boxes are modal, centred, with the
 original's texts; Enter picks the first button, Escape cancels, a button's initial letter
 picks it.
 
@@ -232,8 +234,8 @@ already gone. See the requests below.
   1000 ms gives exactly 8 steps.
 - Tool buttons: Park Map and Computer drop the active tool as well as closing the strip
   (observed, and confirmed by R12).
-- The PDA (task 3F fills it): the body, the welcome page with its text, the tab highlights and
-  the page backgrounds that R3 names; clicking outside closes it (20022), tabs play 20029.
+- The PDA and the About box: task 3F, see [`pda.md`](pda.md). The new-mail check and the
+  ambient calls pause while the PDA, the park map or the About box is up (`events.md` §5).
 - The card strip shows `Sim::cards` (availability, price with free units, rating).
 - Microphone: the shell plays 20010 when something is under the pointer, and 4003 on Kudzu;
   the spoken report is wave 3.
@@ -307,7 +309,7 @@ on wall time while the headless run is exact, so dates drift apart in long sessi
 | Category tooltip, card strip, page 2, selected card outline, card tooltip | 0.3–2.2 % | identical layout; page 2 of Trees orders four cards differently (a `park-sim` matter, below) |
 | Park map window, layer off, tooltip | 10 % | the maps differ; panel, frame, buttons, button states and the tooltip agree; the view rectangle is 27 rows in the reference, 27–28 in ours |
 | After closing the map | 0.25 % | the left column shows the layer change (R3's suspected quirk doesn't happen); no strip; arrow cursor |
-| PDA welcome | 1.3 % | frame, page and text in place; text glyphs only |
+| PDA welcome | 1.3 % | frame, page and text in place; text glyphs only (every PDA page since: [`pda.md`](pda.md)) |
 | Eye | 0.25 % | sprite 9 (closed eye) shows while the panels are hidden: answers R3's open question |
 | Menu bar, Park menu | 0.9 % / 2.4 % | layout and colours close; Wine's menu font is smaller than ours |
 | Exit question | – | "Do you want to save your game before leaving SimPark?" with Yes/No/Cancel, as R3 says; the port's box is centred, Windows' sits top-left |
@@ -344,8 +346,9 @@ Observations that settle or contradict a spec or the screen tour:
 - **`park-sim`**: none left from wave 2: the new-mail flag reads `Sim::mailbox` since 3S.
   (The Trees page 2 order is fixed: R12's sort quirk is in `Sim::cards` since 2I.)
 - **`park-render`**: none; `draw`, `draw_outline`, `pick` and `overview` are used as is.
-- Local adapters left in the shell: none (`reactions::mail_count` went with 3S; the card
-  adapter written before 2A merged is gone).
+- Local adapters left in the shell: `reactions::mail_count` went with 3S; the card adapter
+  written before 2A merged is gone. The PDA's few remaining helpers are in
+  [`pda.md`](pda.md), Sim API.
 
 ## Open questions
 

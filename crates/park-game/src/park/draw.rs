@@ -6,7 +6,7 @@ use park_render::Outline;
 
 use super::cards::{self, ARROW_DOWN, ARROW_UP, ARROWS_INACTIVE, CARD_PICTURE_BASE};
 use super::compass::{self, EYE_SPRITE, Zone};
-use super::extras::{MailFlag, Pda};
+use super::extras::MailFlag;
 use super::tools::{CATEGORY_NAMES, COLUMN, Tool, ToolButton};
 use super::{MAP, Overlay, ParkScreen, reactions, status};
 use crate::common::Common;
@@ -18,7 +18,6 @@ const TIP_TOOL: u32 = 100;
 const TIP_CATEGORY: u32 = 200;
 const TIP_TOGGLE: u32 = 300;
 const TIP_LAYER: u32 = 500;
-const TIP_TAB: u32 = 600;
 const TIP_CARD: u32 = 1000;
 
 const COMPASS: u32 = 8;
@@ -37,7 +36,14 @@ impl ParkScreen {
         match &self.overlay {
             Overlay::None => self.draw_controls(fb, c),
             Overlay::Map(m) => m.draw(fb, c, &camera, MAP),
-            Overlay::Pda => self.pda.draw(fb, c),
+            Overlay::Pda => {
+                if let Some(p) = &self.pda {
+                    p.draw(fb, c);
+                }
+            }
+        }
+        if let Some(a) = &self.about {
+            a.draw(fb, c);
         }
         let model = super::menu::Model::of(c);
         self.menu.draw(fb, &c.fonts, &model);
@@ -140,6 +146,7 @@ impl ParkScreen {
     /// The caption of the control under (`x`, `y`).
     pub fn tip(&self, x: i32, y: i32, c: &Common) -> Option<Tip> {
         if self.dialog.is_some()
+            || self.about.is_some()
             || self.menu.shown()
             || self.scroll.is_some()
             || self.drag.is_some()
@@ -154,13 +161,7 @@ impl ParkScreen {
                 let (index, rect, text) = map.tip(x, y)?;
                 return tip(TIP_LAYER + u32::try_from(index).unwrap_or(0), rect, text, false);
             }
-            Overlay::Pda => {
-                let screen = c.screen();
-                let tab = Pda::tab_at(screen, x, y)?;
-                let name = Pda::TAB_NAMES.get(tab)?;
-                let key = TIP_TAB + u32::try_from(tab).unwrap_or(0);
-                return tip(key, Pda::tab_rect(screen, tab), (*name).to_owned(), false);
-            }
+            Overlay::Pda => return self.pda.as_ref()?.tip(x, y, c),
             Overlay::None => {}
         }
         let lay = &self.layout;
