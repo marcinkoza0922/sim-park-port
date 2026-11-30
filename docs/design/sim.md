@@ -885,7 +885,7 @@ sim-harness [--game-dir DIR] run SCRIPT [OPTIONS]    # run a script
 sim-harness [--game-dir DIR] replay LOG [OPTIONS]    # run a recorded log (checks its hash)
 sim-harness [--game-dir DIR] m4 [OPTIONS]            # the built-in M4 scenario
 sim-harness show-m4                                  # print the M4 script
-OPTIONS: --seed N  --dump none|events|week|tick  --full  --terrain  --out FILE  --record LOG
+OPTIONS: --seed N  --dump none|events|week|tick|species  --full  --terrain  --out FILE  --record LOG
 ```
 
 **Script syntax.** One statement per line; `#` starts a comment; words are separated by
@@ -926,7 +926,12 @@ record's exact name in quotes; handles are a number or `last` (the last `Placed`
 | `graph-slots TYPE…` | `Command::SetGraphSlots`: up to five, `-` for an empty slot |
 
 **Output.** `--dump week` (the default) writes one summary line per date change; `tick`
-one per tick; `events` only the commands and events; `none` only `dump` statements. Commands
+one per tick; `events` only the commands and events; `none` only `dump` statements;
+`species` (added by O3b) one population line per date change and nothing else:
+`step 61 Apr '01 | Am Elm (sap) 6 | CtnWd (sap) 1+2d | … | visitors 0 | in-use 0` (every
+type present in type order, live count, `+Nd` dead plants, walking visitors, structures in
+use), which lines up with the population histories of the original's saves (`park-tool prk
+--histories`). Commands
 are echoed as `> place 3 52 54` and events follow, indented. A summary line reads
 `tick 40 step 18 May '00 w2 money 14370 temp 103 veg Green cold 0 objects 9 creatures 0
 queue 5 evals 1 hash a2d5…`. `--full` writes the full state instead: park, date, climate,

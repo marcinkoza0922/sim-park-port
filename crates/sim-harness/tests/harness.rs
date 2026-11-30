@@ -47,6 +47,19 @@ fn records_and_replays_exactly() {
 }
 
 #[test]
+fn species_dump_writes_one_population_line_per_week() {
+    let options = Options { dump: DumpMode::Species, ..Options::default() };
+    let run = run_source(SCRIPT, tables(), &options).unwrap();
+    let lines: Vec<&str> = run.output.lines().filter(|l| l.starts_with("step ")).collect();
+    // Steps 18, 19 and 20 (the `dump` statement's block adds no `step ` lines); no commands
+    // or events.
+    assert_eq!(lines.len(), 3, "{}", run.output);
+    assert!(lines[0].starts_with("step 18 May '00"), "{}", lines[0]);
+    assert!(lines[2].ends_with("| visitors 0 | in-use 0"), "{}", lines[2]);
+    assert!(!run.output.contains("> "), "{}", run.output);
+}
+
+#[test]
 fn checks_fail_with_the_line_number() {
     let err = run_source("newpark x easy arid\nexpect money 1\n", tables(), &Options::default())
         .unwrap_err()

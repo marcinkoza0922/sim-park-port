@@ -47,6 +47,39 @@ pub fn summary(sim: &Sim, tick: u64) -> String {
     )
 }
 
+/// One line of populations: the step and date, then every type present as `name live`, with
+/// `+Nd` for its dead plants, then the walking visitors and the structures in use. Types are in
+/// type order, so lines of two runs line up for comparisons with the original's population
+/// histories.
+pub fn species(sim: &Sim) -> String {
+    use std::collections::BTreeMap;
+    let v = sim.view();
+    // (live, dead) per type.
+    let mut counts: BTreeMap<u16, (u32, u32)> = BTreeMap::new();
+    let mut in_use = 0;
+    for (_, o) in v.objects() {
+        let c = counts.entry(o.object_type.0).or_default();
+        if o.dead { c.1 += 1 } else { c.0 += 1 }
+        in_use += u32::from(o.in_use.is_some());
+    }
+    let mut visitors = 0;
+    for (_, cr) in v.creatures() {
+        if cr.is_visitor() {
+            visitors += 1;
+        } else {
+            counts.entry(cr.object_type.0).or_default().0 += 1;
+        }
+    }
+    let mut parts = vec![format!("step {} {}", v.calendar.step, date(sim))];
+    for (t, (live, dead)) in counts {
+        let dead = if dead > 0 { format!("+{dead}d") } else { String::new() };
+        parts.push(format!("{} {live}{dead}", type_name(sim, ObjectType(t))));
+    }
+    parts.push(format!("visitors {visitors}"));
+    parts.push(format!("in-use {in_use}"));
+    parts.join(" | ")
+}
+
 pub fn event(sim: &Sim, e: &Event) -> String {
     match e {
         Event::Placed { id, object_type } => {
