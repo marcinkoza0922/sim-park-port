@@ -863,3 +863,12 @@ From the wave 1 spec review (2026-11-29):
     as character height without internal leading (the em size); the cell is taller by the
     font's internal leading. A port using its own font files should size by em (pixel size
     12/16/24) and accept small per-font differences. Body (Fonts) updated. Confidence: high.
+
+From the re-review of the answers (2026-11-29), still open:
+
+12. **Park-map conversion.** Are the divisions q/(2H), p/(2W) and p/W exact or integer divisions?
+13. **Microphone report.**
+    - Give the exact voice groups ("2900–3000 range" vs "groups 2900 and 3000").
+    - Double-check that the names are in `RIZZO.SPD` type 10 and the visitor lines in type 5.
+    - What plays for objects that aren't available to the player?
+14. **Ambient calls.** Which set of IDs is the "uniformly among all species IDs" draw taken from?
