@@ -134,6 +134,10 @@ port checks the level only (`place.rs`, `terrain_allows`) and treats occupied la
 same rule applies to animals on occupied land. To reproduce: Easy park, place a Bench, then an
 American Elm on the Bench's tile.
 
+*Resolved by 2H:* natural species now need a tile that accepts them (level allowed, not
+occupied land), so an elm or an animal on a structure's tile is `Refused(Terrain)`: 20065
+and a count toward the hint. A plant on a path or another plant stays a silent `Occupied`.
+
 **B. Vegetation and snow change one week later than the date** (`park-sim`, the week). The
 original runs a week's climate update at the start of the week, about 0.5 s after the previous
 date change, and the step increment at its end (`clock-and-money.md`, "Order of events in one
@@ -148,10 +152,20 @@ change timing differ, but this shifts the state itself against the calendar. A f
 "all at once": at the end of week *t* − 1, increment the step, then run week *t*'s climate
 update at once (the rest of the week's work stays at its end).
 
+*Resolved by 2H:* the week's last tick now runs the passes, the step increment and the
+year-end, then the next week's climate update at once; a new park runs its first climate
+update when it starts. A headless `park-game` run of a Continental Cool park (trace lines,
+and a frame) shows autumn from Aug '00 week 2 (step 30) and bare trees from Sep '00 week 3
+(step 35), each with its own date (`sim.md`, "Tick and week"). `M4_HASH` was re-recorded as
+`0xaf94_1d4e_2d6e_c616`.
+
 **C. Compass speed** (`park-game`, compass). The port scrolls 10 steps a second (a step on the
 press, then one every 100 ms, as `park-rendering.md` §11 and `interface.md` say); the
 reference scrolled 8 steps in a 1 s hold, as O2 measured. Already open as
 `park-rendering.md` Q (k) and `interface.md` question 15.
+
+*Resolved by 2H:* one step per 125 ms frame (8 a second), the first still on the press
+(`game-shell.md`, Other decisions).
 
 **D. The park map's view rectangle is clipped to the map image** (`park-game`, map window).
 With the view at the bottom corner (origin (119, 129)), the reference drew the magenta
@@ -160,6 +174,10 @@ open where the buttons cover it; at the top corner it reached y 38, above the pa
 draws `view_rect(...).intersect(map)`: a closed rectangle cut at the image's edge (y 365–374).
 O2 saw the same overhang (`verify-wave1.md`, R3 item 19). To reproduce: scroll to a corner
 and open the park map.
+
+*Resolved by 2H:* the rectangle is clipped to the park view, not the map image; the layer
+buttons are drawn over it (it shows only through their see-through pixels). At (119, 129)
+it starts on row 365 and runs on past row 374 under the buttons.
 
 ## sim-harness M4
 
@@ -183,10 +201,11 @@ the bench `Occupied` (difference A).
   frames with a second set of `ref-driver` templates (learned from the port's own frames; in
   winter the snow speckles merge glyphs and `learn` refuses). A script verb that prints the
   sim's date, money and the events since the last call (or `--trace` with shell times) would
-  make the port's side exact.
+  make the port's side exact. *Resolved by 2H:* `trace [LABEL]` script lines and
+  `--trace-every MS` (`game-shell.md`, Testing).
 - **Headless click timing.** A headless `click` takes 120 ms of shell time (move, press and
   hold, release, each followed by 40 ms); the table in `headless.rs` says press, hold,
-  release, then 40 ms.
+  release, then 40 ms. *Resolved by 2H:* the table now says 120 ms (the code was right).
 - **Sounds.** `ref-driver` still has no `record` (O2 asked for it); this run used `parec` and
   a throwaway correlator. Killing `parec` loses the last second or so of audio, so the last
   click of a recording needs 2–3 s of slack.
