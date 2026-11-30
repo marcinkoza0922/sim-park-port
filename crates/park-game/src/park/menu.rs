@@ -1,7 +1,7 @@
 //! The park view's menu commands, message boxes and tool actions.
 
 use park_formats::object_table::Category;
-use park_sim::{Command, Layers};
+use park_sim::{Command, DisasterKind, Layers};
 
 use super::tools::Tool;
 use super::{Overlay, ParkScreen, reactions, send};
@@ -27,10 +27,25 @@ pub enum Ask {
 }
 
 /// The menu's view of the park state.
+#[expect(clippy::struct_excessive_bools, reason = "independent check marks, as in the menu")]
 pub struct Model {
     paused: bool,
     sound_off: bool,
     music_off: bool,
+    /// Which disasters are in progress, in `DisasterKind::ALL` order (3E: their check marks).
+    disasters: [bool; 4],
+    no_disasters: bool,
+}
+
+/// The Disasters menu's item for a disaster (3E).
+fn disaster(cmd: MenuCmd) -> Option<DisasterKind> {
+    match cmd {
+        MenuCmd::Fire => Some(DisasterKind::Fire),
+        MenuCmd::Kudzu => Some(DisasterKind::Kudzu),
+        MenuCmd::GarbageDump => Some(DisasterKind::GarbageDump),
+        MenuCmd::AlienInvasion => Some(DisasterKind::Aliens),
+        _ => None,
+    }
 }
 
 impl MenuModel for Model {
@@ -45,6 +60,12 @@ impl MenuModel for Model {
                 | MenuCmd::SoundOff
                 | MenuCmd::MusicOff
                 | MenuCmd::About
+                // 3E: the Disasters menu.
+                | MenuCmd::Fire
+                | MenuCmd::Kudzu
+                | MenuCmd::GarbageDump
+                | MenuCmd::AlienInvasion
+                | MenuCmd::NoDisasters
         )
     }
 
@@ -53,7 +74,11 @@ impl MenuModel for Model {
             MenuCmd::Pause => self.paused,
             MenuCmd::SoundOff => self.sound_off,
             MenuCmd::MusicOff => self.music_off,
-            _ => false,
+            MenuCmd::NoDisasters => self.no_disasters,
+            _ => disaster(cmd).is_some_and(|k| {
+                let i = DisasterKind::ALL.iter().position(|&a| a == k);
+                i.and_then(|i| self.disasters.get(i)).copied().unwrap_or(false)
+            }),
         }
     }
 }
@@ -64,6 +89,8 @@ impl Model {
             paused: c.sim.view().paused,
             sound_off: !c.sounds.effects_on(),
             music_off: !c.sounds.music_on(),
+            disasters: DisasterKind::ALL.map(|k| c.sim.disaster_in_progress(k)),
+            no_disasters: c.sim.no_disasters(),
         }
     }
 }
@@ -101,6 +128,16 @@ impl ParkScreen {
             }
             MenuCmd::SoundOff => c.sounds.set_effects(!c.sounds.effects_on()),
             MenuCmd::MusicOff => c.sounds.set_music(!c.sounds.music_on()),
+            // 3E: a disaster at once (paused or not), and the No Disasters toggle.
+            MenuCmd::Fire | MenuCmd::Kudzu | MenuCmd::GarbageDump | MenuCmd::AlienInvasion => {
+                if let Some(kind) = disaster(cmd) {
+                    send(c, Command::StartDisaster(kind));
+                }
+            }
+            MenuCmd::NoDisasters => {
+                let on = !c.sim.no_disasters();
+                send(c, Command::SetNoDisasters(on));
+            }
             MenuCmd::About => {
                 self.about = Some(crate::pda::about::About::new(c));
                 send(c, Command::SetScreen(park_sim::Screen::Other));
@@ -192,9 +229,18 @@ mod tests {
 
     #[test]
     fn menu_model_checks() {
-        let m = Model { paused: true, sound_off: false, music_off: true };
+        let m = Model {
+            paused: true,
+            sound_off: false,
+            music_off: true,
+            disasters: [false, true, false, true],
+            no_disasters: true,
+        };
         assert!(m.checked(MenuCmd::Pause) && !m.checked(MenuCmd::SoundOff));
         assert!(m.checked(MenuCmd::MusicOff));
-        assert!(m.enabled(MenuCmd::Exit) && !m.enabled(MenuCmd::Fire));
+        assert!(m.enabled(MenuCmd::Exit) && m.enabled(MenuCmd::Fire));
+        assert!(!m.checked(MenuCmd::Fire) && m.checked(MenuCmd::Kudzu));
+        assert!(!m.checked(MenuCmd::GarbageDump) && m.checked(MenuCmd::AlienInvasion));
+        assert!(m.checked(MenuCmd::NoDisasters) && !m.enabled(MenuCmd::RizzoOff));
     }
 }
