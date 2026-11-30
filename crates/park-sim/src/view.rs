@@ -151,6 +151,13 @@ impl ParkView {
 
     /// Adds a fixed object; every footprint tile must be on the map and free.
     pub fn insert_object(&mut self, object: PlacedObject) -> Result<ObjectId, PlaceError> {
+        let tiles = self.free_footprint(&object)?;
+        let id = self.allocate_id();
+        self.occupy(id, object, tiles);
+        Ok(id)
+    }
+
+    fn free_footprint(&self, object: &PlacedObject) -> Result<Vec<Tile>, PlaceError> {
         let n = usize::from(object.footprint.max(1));
         let tiles: Vec<Tile> = object.tiles().collect();
         if tiles.len() != n * n {
@@ -159,14 +166,16 @@ impl ParkView {
         if let Some(&taken) = tiles.iter().find(|&&t| self.object_at(t).is_some()) {
             return Err(PlaceError::Occupied(taken));
         }
-        let id = self.allocate_id();
+        Ok(tiles)
+    }
+
+    fn occupy(&mut self, id: ObjectId, object: PlacedObject, tiles: Vec<Tile>) {
         for t in tiles {
             if let Some(slot) = self.occupant.get_mut(t.index()) {
                 *slot = Some(id);
             }
         }
         self.objects.insert(id, object);
-        Ok(id)
     }
 
     /// Changes the fields that don't move the footprint: `dead`, `joins` and `in_use`.
@@ -258,6 +267,34 @@ impl ParkView {
     /// The handle the next insert will get.
     pub fn next_id(&self) -> ObjectId {
         ObjectId(self.next_id)
+    }
+
+    /// Every tile with creatures on it, row-major, with its creatures in arrival order.
+    pub fn creature_tiles(&self) -> impl Iterator<Item = (Tile, &[ObjectId])> {
+        self.on_tile.iter().map(|(&t, ids)| (t, ids.as_slice()))
+    }
+
+    // --- restoring a saved park ---
+
+    /// Re-adds a fixed object under its saved handle.
+    pub(crate) fn restore_object(
+        &mut self,
+        id: ObjectId,
+        object: PlacedObject,
+    ) -> Result<(), PlaceError> {
+        let tiles = self.free_footprint(&object)?;
+        self.occupy(id, object, tiles);
+        Ok(())
+    }
+
+    /// Re-adds a creature under its saved handle, at the end of its tile's list.
+    pub(crate) fn restore_creature(&mut self, id: ObjectId, creature: Creature) {
+        self.on_tile.entry(creature.tile).or_default().push(id);
+        self.creatures.insert(id, creature);
+    }
+
+    pub(crate) fn set_next_id(&mut self, next: ObjectId) {
+        self.next_id = next.0;
     }
 }
 

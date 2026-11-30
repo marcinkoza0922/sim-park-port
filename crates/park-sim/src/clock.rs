@@ -160,3 +160,129 @@ impl Climate {
         }
     }
 }
+
+impl Climate {
+    /// The temperature *T* (°F + 50) at step-within-year `t`: a symmetric triangle from *L*
+    /// in the first week of January to *H* in the first week of July.
+    pub fn temperature(self, t: u32) -> i32 {
+        let (low, high) = self.range();
+        let t = i32::try_from(t % STEPS_PER_YEAR).unwrap_or(0);
+        let half = i32::try_from(STEPS_PER_YEAR / 2).unwrap_or(24);
+        let x = if t < half { t } else { 2 * half - t };
+        low + (high - low) * x / half
+    }
+
+    /// The climate's index in setup-screen order (as saved).
+    pub fn index(self) -> u8 {
+        let i = Self::ALL.iter().position(|&c| c == self).unwrap_or(5);
+        u8::try_from(i).unwrap_or(5)
+    }
+
+    pub fn from_index(index: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(index)).copied()
+    }
+}
+
+impl Rainfall {
+    /// The class's bit in an object type's rainfall classes (dry 1, moderate 2, wet 4).
+    pub fn bit(self) -> u8 {
+        match self {
+            Self::Dry => 1,
+            Self::Moderate => 2,
+            Self::Wet => 4,
+        }
+    }
+}
+
+impl Vegetation {
+    /// The vegetation state for temperature `temperature` (°F + 50) at step-within-year `t`.
+    /// The rising half of the year goes straight from winter to green; the falling half
+    /// passes through autumn.
+    pub fn for_temperature(t: u32, temperature: i32) -> Self {
+        if t % STEPS_PER_YEAR < STEPS_PER_YEAR / 2 {
+            if temperature > 90 { Self::Green } else { Self::Winter }
+        } else if temperature < 80 {
+            Self::Winter
+        } else if temperature < 100 {
+            Self::Autumn
+        } else {
+            Self::Green
+        }
+    }
+}
+
+/// The cold level 0–3 for temperature `temperature` (°F + 50): clamp(trunc((82 − *T*) / 12)).
+pub fn cold_level(temperature: i32) -> u8 {
+    u8::try_from(((82 - temperature) / 12).clamp(0, 3)).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_fields_derive_from_the_step() {
+        let c = Calendar::default();
+        assert_eq!((c.year(), c.month(), c.week(), c.t()), (0, 4, 1, 17));
+        let jan = Calendar { step: 48 };
+        assert_eq!((jan.year(), jan.month(), jan.week()), (1, 0, 0));
+        let seasons: Vec<_> =
+            [9, 10, 21, 22, 34, 45, 46].map(|t| Calendar { step: t }.season()).into();
+        assert_eq!(
+            seasons,
+            [
+                Season::Winter,
+                Season::Spring,
+                Season::Spring,
+                Season::Summer,
+                Season::Autumn,
+                Season::Autumn,
+                Season::Winter
+            ]
+        );
+    }
+
+    #[test]
+    fn temperature_is_a_triangle_between_low_and_high() {
+        let c = Climate::ContinentalCool; // 30 … 120
+        assert_eq!(c.temperature(0), 30);
+        assert_eq!(c.temperature(24), 120);
+        assert_eq!(c.temperature(12), 75);
+        assert_eq!(c.temperature(36), 75);
+        assert_eq!(c.temperature(47), 30 + 90 / 24);
+    }
+
+    #[test]
+    fn continental_cool_switch_points_match_r1() {
+        // R1 "How to verify" 10: autumn at t = 30, winter at t = 35, green again at t = 17.
+        let c = Climate::ContinentalCool;
+        let veg = |t| Vegetation::for_temperature(t, c.temperature(t));
+        assert_eq!(veg(29), Vegetation::Green);
+        assert_eq!(veg(30), Vegetation::Autumn);
+        assert_eq!(veg(34), Vegetation::Autumn);
+        assert_eq!(veg(35), Vegetation::Winter);
+        assert_eq!(veg(16), Vegetation::Winter);
+        assert_eq!(veg(17), Vegetation::Green);
+        assert!((0..48).all(|t| Climate::Tropical.temperature(t) > 100));
+    }
+
+    #[test]
+    fn cold_level_steps_every_twelve_degrees() {
+        assert_eq!(cold_level(83), 0);
+        assert_eq!(cold_level(71), 0);
+        assert_eq!(cold_level(70), 1);
+        assert_eq!(cold_level(58), 2);
+        assert_eq!(cold_level(46), 3);
+        assert_eq!(cold_level(0), 3);
+        assert_eq!(cold_level(200), 0);
+    }
+
+    #[test]
+    fn climate_indexes_round_trip() {
+        for c in Climate::ALL {
+            assert_eq!(Climate::from_index(c.index()), Some(c));
+        }
+        assert_eq!(Climate::default().index(), 5);
+        assert_eq!(Climate::from_index(9), None);
+    }
+}

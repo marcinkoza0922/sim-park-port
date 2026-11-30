@@ -4,32 +4,59 @@
 //! view is open; the renderer draws [`Sim::view`]. Design and the decisions this crate is
 //! held to (tick and week, randomness, determinism, who owns what): `docs/design/sim.md`.
 //!
-//! Wave 2 step 0 (the contract): the public types are fixed here; most rules are stubs that
-//! task 2A fills in. 2A may add to the public API; renaming or removing needs the coordinator.
+//! Layout: `state::State` holds everything that is saved; rules are methods on
+//! `state::World`, one module per concern (`place`, `remove`, `terrain`, `paths`, `cards`,
+//! `arrivals`, `weekly`); `mapgen` makes new maps; `save` is our own format.
 
+mod arrivals;
+mod cards;
 mod clock;
 mod command;
+mod mapgen;
 mod money;
 mod object;
+mod paths;
+mod place;
+mod remove;
+mod rng;
+mod save;
+mod state;
 mod tables;
+mod terrain;
 mod tile;
 mod view;
+mod weekly;
+
+#[cfg(test)]
+mod tests;
 
 use park_formats::object_table::Category;
 
+pub use arrivals::QUEUE_LEN;
+pub use cards::{MERRY_GO_ROUND, MERRY_PRICE, RANGER_AWARD, RIZZO_AWARD};
 pub use clock::{
     Calendar, Climate, Rainfall, START_STEP, STEPS_PER_MONTH, STEPS_PER_YEAR, Season, TICK_MS,
-    TICKS_PER_WEEK, Vegetation,
+    TICKS_PER_WEEK, Vegetation, cold_level,
 };
 pub use command::{Card, Command, Event, Rating, Refusal, Removal};
-pub use money::{Budget, Difficulty, Money, RangerClass};
+pub use mapgen::{edge_mask, generate as generate_map};
+pub use money::{
+    Budget, CHEAT_MONEY, Difficulty, MONEY_CAP, Money, REVENUE_PER_VISITOR, RangerClass, year_end,
+};
 pub use object::{
     Axis, ColourSet, Creature, Facing, InUse, Look, Motion, ObjectId, ObjectType, PROGRESS_CENTRE,
     PROGRESS_MAX, PlacedObject,
 };
+pub use place::HINT_AFTER;
+pub use rng::Rng;
+pub use save::VERSION as SAVE_VERSION;
+pub use state::{Individual, TileState};
 pub use tables::{Art, Tables};
 pub use tile::{Dir, Level, MAP_SIZE, TILE_COUNT, Terrain, Tile};
 pub use view::{Layers, ObjectState, ParkView, PlaceError};
+
+use state::{HintCounter, State, World};
+use weekly::Subsystem;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LoadError {
@@ -45,16 +72,16 @@ pub enum LoadError {
 #[derive(Debug, Clone)]
 pub struct Sim {
     tables: Tables,
-    view: ParkView,
-    seed: u32,
-    /// Ticks into the current week, 0…[`TICKS_PER_WEEK`] − 1.
-    tick_in_week: u32,
+    state: State,
+    /// The wave-3 subsystems, in run order (`weekly::registry`).
+    subsystems: Vec<Box<dyn Subsystem>>,
 }
 
 impl Sim {
-    /// A sim with an empty all-land map, seeded for map generation and everything random.
+    /// A sim with an empty all-land map and no park, seeded for map generation and
+    /// everything random.
     pub fn new(tables: Tables, seed: u32) -> Self {
-        Self { tables, view: ParkView::new(), seed, tick_in_week: 0 }
+        Self { tables, state: State::new(seed), subsystems: weekly::registry() }
     }
 
     pub fn tables(&self) -> &Tables {
@@ -62,130 +89,200 @@ impl Sim {
     }
 
     pub fn view(&self) -> &ParkView {
-        &self.view
+        &self.state.view
     }
 
-    /// Applies one command. Stub: only `NewPark`, `SetPaused` and `SetLayers` do anything yet.
+    /// Mutable access to the park for tools and tests (synthetic parks, scenario setup).
+    /// Edits bypass the rules: masks, joins and indexes are the caller's to keep consistent.
+    pub fn view_mut(&mut self) -> &mut ParkView {
+        &mut self.state.view
+    }
+
+    /// The seed given to [`Sim::new`].
+    pub fn seed(&self) -> u32 {
+        self.state.seed
+    }
+
+    /// The random generator's current state.
+    pub fn rng_state(&self) -> u32 {
+        self.state.rng.state()
+    }
+
+    /// Ticks into the current week, 0 … [`TICKS_PER_WEEK`] − 1.
+    pub fn tick_in_week(&self) -> u32 {
+        self.state.tick_in_week
+    }
+
+    /// Whether a park is running (started or loaded). Before that only setup commands work.
+    pub fn park_open(&self) -> bool {
+        self.state.park_open
+    }
+
+    /// Health and age of a plant or animal.
+    pub fn individual(&self, id: ObjectId) -> Option<Individual> {
+        self.state.individuals.get(&id).copied()
+    }
+
+    /// Types waiting to arrive, oldest first.
+    pub fn arrival_queue(&self) -> &[ObjectType] {
+        &self.state.arrivals
+    }
+
+    /// Whether the MERRYMERRY cheat has been typed in this park.
+    pub fn merry_cheat(&self) -> bool {
+        self.state.merry
+    }
+
+    /// Whether `object_type`'s card is available (card picture, ranger class, cheat).
+    pub fn is_available(&self, object_type: ObjectType) -> bool {
+        cards::available(&self.tables, &self.state, object_type)
+    }
+
+    /// The list price of `object_type`, ignoring free units.
+    pub fn price(&self, object_type: ObjectType) -> Money {
+        cards::price(&self.tables, &self.state, object_type)
+    }
+
+    /// The climate suitability of `object_type` in this park's climate.
+    pub fn rating(&self, object_type: ObjectType) -> Option<Rating> {
+        Some(cards::rating(self.tables.record(object_type)?, self.state.view.climate))
+    }
+
+    /// The entrance tile of fixed object `id`, if its type has one on the map.
+    pub fn entrance(&self, id: ObjectId) -> Option<Tile> {
+        paths::entrance_of(&self.tables, self.state.view.object(id)?)
+    }
+
+    /// Occupied land: a land tile inside a structure's footprint (not a path).
+    pub fn is_occupied(&self, tile: Tile) -> bool {
+        let tables = &self.tables;
+        self.state.view.is_occupied(tile, |t| state::is_structure(tables, t))
+    }
+
+    /// Developed land: a land tile under a path or a structure's footprint.
+    pub fn is_developed(&self, tile: Tile) -> bool {
+        let view = &self.state.view;
+        view.level(tile) == Level::Land
+            && view.object_at(tile).and_then(|id| view.object(id)).is_some_and(|o| {
+                let record = self.tables.record(o.object_type);
+                record.is_some_and(|r| r.category == Category::PeopleStuff)
+            })
+    }
+
+    /// Applies one command and returns what happened.
     pub fn apply(&mut self, command: Command) -> Vec<Event> {
+        let mut world = World::new(&self.tables, &mut self.state);
         match command {
-            Command::NewPark { name, difficulty, climate } => {
-                let money = difficulty.starting_money();
+            Command::NewMap => {
+                let terrain = mapgen::generate(&mut world.state.rng);
                 let mut view = ParkView::new();
-                (view.name, view.difficulty, view.climate, view.money) =
-                    (name, difficulty, climate, money);
-                view.budget = Budget { park_revenue: money, ..Budget::default() };
-                self.view = view;
-                self.tick_in_week = 0;
-                vec![Event::ParkStarted]
+                for (t, terrain) in Tile::all().zip(terrain) {
+                    view.set_terrain(t, terrain);
+                }
+                reset_park(world.state, view);
+                world.state.park_open = false;
+                world.emit(Event::MapGenerated);
+            }
+            Command::NewPark { name, difficulty, climate } => {
+                new_park(world.state, name, difficulty, climate);
+                world.emit(Event::ParkStarted);
+            }
+            Command::Place { object_type, tile } => world.place(object_type, tile),
+            Command::Bulldoze { tile, target } => world.bulldoze(tile, target),
+            Command::Net { target } => world.net(target),
+            // The microphone report (Rizzo, visitor remarks) is wave 3; it changes nothing.
+            Command::Microphone { .. } => {}
+            Command::CardsShown(types) => {
+                for t in types {
+                    cards::use_free_unit(world.state, t);
+                }
             }
             Command::SetPaused(paused) => {
-                self.view.paused = paused;
-                vec![Event::Paused(paused)]
+                world.state.view.paused = paused;
+                world.emit(Event::Paused(paused));
             }
-            Command::SetLayers(layers) => {
-                self.view.layers = layers;
-                Vec::new()
+            Command::SetLayers(layers) => world.state.view.layers = layers,
+            Command::Cheat(word) => {
+                if world.state.park_open {
+                    world.cheat(&word);
+                }
             }
-            _ => Vec::new(),
         }
+        world.events
     }
 
-    /// Advances one 125 ms tick. Nothing happens while paused. On a week's last tick the
-    /// week's work runs and the step advances. Stub: only the step advances.
+    /// Advances one 125 ms tick. Nothing happens while paused or before a park is open. On
+    /// a week's last tick the week's work runs and the step advances.
     pub fn tick(&mut self) -> Vec<Event> {
-        if self.view.paused {
+        if !self.state.park_open || self.state.view.paused {
             return Vec::new();
         }
-        self.tick_in_week += 1;
-        if self.tick_in_week < TICKS_PER_WEEK {
+        self.state.tick_in_week += 1;
+        if self.state.tick_in_week < TICKS_PER_WEEK {
             return Vec::new();
         }
-        self.tick_in_week = 0;
-        self.view.calendar.step += 1;
-        vec![Event::DateChanged(self.view.calendar)]
+        self.state.tick_in_week = 0;
+        let mut world = World::new(&self.tables, &mut self.state);
+        weekly::run_week(&mut world, &mut self.subsystems);
+        world.events
     }
 
-    /// The cards a category tool shows, in strip order. Stub: none.
+    /// The cards a category tool shows, in strip order.
     pub fn cards(&self, category: Category) -> Vec<Card> {
-        let _ = category;
-        Vec::new()
+        cards::cards(&self.tables, &self.state, category)
     }
 
     /// A hash of the whole sim state (FNV-1a over [`Self::save`]): equal on every platform
     /// for the same seed and commands.
     pub fn state_hash(&self) -> u64 {
-        self.save().iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-        })
+        fnv1a(&self.save())
     }
 
-    /// Serializes the park in our own format (decision D5). Stub: step, money and seed only.
+    /// Serializes the park in our own format (decision D5; `docs/design/sim.md`).
     pub fn save(&self) -> Vec<u8> {
-        let mut out = b"SPRK".to_vec();
-        out.extend_from_slice(&self.view.calendar.step.to_le_bytes());
-        out.extend_from_slice(&self.view.money.0.to_le_bytes());
-        out.extend_from_slice(&self.seed.to_le_bytes());
-        out.extend_from_slice(&self.tick_in_week.to_le_bytes());
-        out
+        save::save(&self.state, &self.subsystems)
     }
 
-    /// Restores a park written by [`Self::save`]. Stub: step, money and seed only.
+    /// Restores a park written by [`Self::save`].
     pub fn load(tables: Tables, bytes: &[u8]) -> Result<Self, LoadError> {
-        let rest = bytes.strip_prefix(b"SPRK").ok_or(LoadError::BadMagic)?;
-        let word = |i: usize| -> Result<[u8; 4], LoadError> {
-            rest.get(i * 4..i * 4 + 4)
-                .and_then(|w| w.try_into().ok())
-                .ok_or_else(|| LoadError::Corrupt("truncated".into()))
-        };
-        let mut sim = Self::new(tables, u32::from_le_bytes(word(2)?));
-        sim.view.calendar.step = u32::from_le_bytes(word(0)?);
-        sim.view.money = Money(i32::from_le_bytes(word(1)?));
-        sim.tick_in_week = u32::from_le_bytes(word(3)?);
-        Ok(sim)
+        let mut subsystems = weekly::registry();
+        let state = save::load(bytes, &mut subsystems)?;
+        Ok(Self { tables, state, subsystems })
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::collections::BTreeMap;
+/// FNV-1a, 64-bit.
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
 
-    use park_formats::object_table::ObjectTable;
+/// Replaces the park with `view`, clearing everything that belongs to a park.
+fn reset_park(state: &mut State, view: ParkView) {
+    state.view = view;
+    state.tick_in_week = 0;
+    state.individuals.clear();
+    state.arrivals.clear();
+    state.hint = HintCounter::default();
+    state.merry = false;
+}
 
-    use super::*;
-
-    fn sim() -> Sim {
-        let objects = ObjectTable::parse(std::iter::empty::<&[u8]>()).unwrap();
-        Sim::new(Tables::new(objects, BTreeMap::default(), BTreeMap::default()), 1)
+/// Starts a park on the current terrain: R1's starting money and budget, the start step, the
+/// temperature for that step (the vegetation stays green and the cold level 0 until the
+/// first weekly update), and R2's start origin.
+fn new_park(state: &mut State, name: String, difficulty: Difficulty, climate: Climate) {
+    let mut view = ParkView::new();
+    for t in Tile::all() {
+        view.set_terrain(t, state.view.terrain(t));
     }
-
-    #[test]
-    fn a_week_is_forty_ticks_and_pause_stops_them() {
-        let mut sim = sim();
-        sim.apply(Command::NewPark {
-            name: "Test".into(),
-            difficulty: Difficulty::Hard,
-            climate: Climate::Arid,
-        });
-        assert_eq!(sim.view().money, Money(5_000));
-        assert_eq!(sim.view().calendar.step, START_STEP);
-        for _ in 0..TICKS_PER_WEEK - 1 {
-            assert_eq!(sim.tick(), Vec::<Event>::new());
-        }
-        assert_eq!(sim.tick(), [Event::DateChanged(Calendar { step: START_STEP + 1 })]);
-        sim.apply(Command::SetPaused(true));
-        for _ in 0..100 {
-            sim.tick();
-        }
-        assert_eq!(sim.view().calendar.step, START_STEP + 1);
-    }
-
-    #[test]
-    fn state_hash_tracks_state() {
-        let (a, mut b) = (sim(), sim());
-        assert_eq!(a.state_hash(), b.state_hash());
-        b.tick();
-        assert_ne!(a.state_hash(), b.state_hash());
-        let c = Sim::load(b.tables().clone(), &b.save()).unwrap();
-        assert_eq!(c.state_hash(), b.state_hash());
-    }
+    view.name = name;
+    view.difficulty = difficulty;
+    view.climate = climate;
+    view.money = difficulty.starting_money();
+    view.budget = Budget::new_game(difficulty);
+    view.temperature = climate.temperature(view.calendar.t());
+    view.start_origin = mapgen::start_origin(&mut state.rng, |t| view.level(t));
+    reset_park(state, view);
+    state.park_open = true;
 }

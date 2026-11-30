@@ -17,18 +17,33 @@ pub enum Command {
     NewMap,
     /// Start a park on the current terrain: money, budget, calendar, objects and the start
     /// origin are reset (the start origin consumes the generator, §11).
-    NewPark { name: String, difficulty: Difficulty, climate: Climate },
+    NewPark {
+        name: String,
+        difficulty: Difficulty,
+        climate: Climate,
+    },
     /// A card-strip placement (or the Water tool) at the cursor tile. For structures the tile
     /// is the footprint's south corner (largest x and y).
-    Place { object_type: ObjectType, tile: Tile },
+    Place {
+        object_type: ObjectType,
+        tile: Tile,
+    },
     /// The bulldozer at `tile`. `target` is the topmost visible plant or structure under the
     /// pointer, from the renderer's pixel pick; with none, the fixed object on the tile is
     /// used, and with none of those the tile is dried by one level.
-    Bulldoze { tile: Tile, target: Option<ObjectId> },
+    Bulldoze {
+        tile: Tile,
+        target: Option<ObjectId>,
+    },
     /// The net on the topmost visible animal under the pointer.
-    Net { target: ObjectId },
+    Net {
+        target: ObjectId,
+    },
     /// The microphone on whatever is under the pointer (wave 3: the report).
-    Microphone { tile: Tile, target: Option<ObjectId> },
+    Microphone {
+        tile: Tile,
+        target: Option<ObjectId>,
+    },
     /// A card page was built showing these types; each uses one free unit (`objects.md`,
     /// "Which objects can be bought").
     CardsShown(Vec<ObjectType>),
@@ -72,14 +87,30 @@ pub enum Removal {
 pub enum Event {
     MapGenerated,
     ParkStarted,
-    Placed { id: ObjectId, object_type: ObjectType },
-    Removed { id: ObjectId, object_type: ObjectType, cause: Removal },
+    Placed {
+        id: ObjectId,
+        object_type: ObjectType,
+    },
+    Removed {
+        id: ObjectId,
+        object_type: ObjectType,
+        cause: Removal,
+    },
     /// A tile's level changed (bulldozer, Water tool, the deep/land rule on a neighbour).
-    TerrainChanged { tile: Tile, level: Level, cause: Removal },
-    Refused { object_type: Option<ObjectType>, reason: Refusal },
+    TerrainChanged {
+        tile: Tile,
+        level: Level,
+        cause: Removal,
+    },
+    Refused {
+        object_type: Option<ObjectType>,
+        reason: Refusal,
+    },
     /// The third invalid-terrain attempt in a row on the same tile state: Rizzo's hint about
     /// the species last tried.
-    TerrainHint { species: ObjectType },
+    TerrainHint {
+        species: ObjectType,
+    },
     /// The step changed (end of a week).
     DateChanged(Calendar),
     VegetationChanged(Vegetation),
