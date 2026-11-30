@@ -84,8 +84,20 @@ So the coldest point is the first week of January (*T* = *L*), the warmest is th
 July (*T* = *H*), and the curve is a symmetric triangle. Displayed °F = *T* − 50.
 (confidence: high)
 
-**Vegetation state** (three values; a new park starts as "green" until the first climate
-update):
+**Vegetation state** has three values, computed at each climate update by the rules below.
+
+**Before a park's first climate update** (0–5 s after the park view opens), the vegetation
+state, the temperature *T* and the cold level are whatever the session's single park record
+holds. Neither Park > New nor starting a park resets them:
+- The first park after launch holds green, *T* = 0 (as stored, i.e. −50 °F) and cold level 0.
+- Any later new park shows the previous park's values, for example winter vegetation, bare
+  trees and snow in May after a December park.
+- A loaded park gets its saved vegetation state and *T*, but keeps the previous cold level.
+
+(corrected 2026-11-30, cross-check with R12: was "a new park starts as green until the first
+climate update")
+
+The rules:
 
 - January to June (*t* < 24): **green** if *T* > 90 (above 40 °F), otherwise **winter**.
 - July to December (*t* ≥ 24): **winter** if *T* < 80 (below 30 °F); **autumn** if
@@ -93,8 +105,12 @@ update):
 
 So in the first half of the year a park goes straight from winter to green, with no autumn
 colours. Warm climates whose temperature never drops below the thresholds stay green all year.
-When the state changes, the whole park view is redrawn and the background ambience switches
-(one track for winter, another otherwise, a third while certain disasters are active).
+When the state changes, the whole park view is redrawn and the background ambience is
+re-evaluated. There is only one music track, the file `BACKGND.DWD`, looping whatever the
+season. Winter is a separate mode internally with no audible difference. Only fire adds
+anything: sound 2005 loops on top of the music while any fire exists. See `interface.md`,
+Questions 26. (corrected 2026-11-30, cross-check with R12: was "one track for winter, another
+otherwise, a third while certain disasters are active")
 (confidence: high for the thresholds; medium for the meaning "green / autumn / winter", inferred
 from the thresholds and from how it is used by the drawing code)
 
@@ -191,8 +207,20 @@ redrawn when the balance or *t* changes. (confidence: high)
   park view opens (new game) or after a successful load. (confidence: medium-high)
 - Opening the PDA (or the About box) does not pause the clock: the weekly work is driven by the
   program's timer whatever screen is up (answered 2026-11-30, R11; `pda.md` §2; O2 measured it
-  running with the PDA open). Whether a modal dialog or losing window focus pauses it was not
-  established here. See the open questions.
+  running with the PDA open). Modal dialogs and losing window focus do stop it: see the next
+  bullet (corrected 2026-11-30, cross-check with R12: was "not established here").
+- **Background and modal dialogs** (answered 2026-11-30, R12): the game only runs its frames
+  while its window is the active application. Losing activation (another program in front,
+  or the window minimised) suspends everything the frames drive: weekly work, the date,
+  creature and facility animation, the disaster rolls, the email check, ambient calls, Rizzo's
+  timers and the compass. Only window messages are still handled. Regaining activation resumes
+  on the next frame. As with Rizzo's stalls (Q9), the time spent in the background is **not**
+  caught up, but it counts toward the current week's 5 s floor. A modal dialog (file dialogs,
+  message boxes such as the Exit question) blocks the same loop, with the same effect. A port
+  should pause the clock and all game-time effects while it is in the background, and while
+  its own modal dialogs are open. (confidence: high for the mechanism; matches the observation
+  of task 2G (`docs/research/observations/verify-wave1.md`, R1 item 13): May '00 held for 33 s
+  after `ref-driver focus-out`. Also matches O2's on dialogs.)
 
 #### Starting and resuming the clock
 
@@ -285,6 +313,11 @@ Some "?" emails offer free plants or animals. Accepting one **sets** that item's
 to a fixed number (it doesn't add). While the count is above zero, placing that item costs $0
 and decreases the count (see the quirks for exactly when it decreases). Gifts don't touch any
 budget line.
+
+Free-unit counts are **not saved** with the park (corrected 2026-11-30, cross-check with R12;
+confirms task 2D). They live in the session's object table: Park > New and Open leave them as
+they are, so a pending gift carries over into any later park of the same session. They are 0
+again only after the program restarts.
 
 | Email (entry) | Subject | Object-table ID | Free units |
 |---|---|---|---|
@@ -494,7 +527,10 @@ Checks for O1/O3 in the patched original:
     closed, not on arrival.
 13. Does the date advance with the PDA open, with a file dialog open, and with the window in
     the background? (open question; the PDA case is answered: it advances, answered
-    2026-11-30, R11)
+    2026-11-30, R11) (answered 2026-11-30, R12: with a file dialog or message box open, and
+    with the window in the background, the date holds; see "Background and modal dialogs".
+    Observed by O2 (Save dialog, Exit box) and task 2G (background;
+    `docs/research/observations/verify-wave1.md`, R1 item 13).)
 
 ## Confidence and open questions
 
@@ -516,6 +552,15 @@ Open questions:
   disasters advance with the PDA open (O1 saw the date move there); the PDA only watches the
   week change to refresh its Population Graphs page. Pause from the menu bar works as
   elsewhere. Confidence: high. The dialog and focus cases remain open.
+  *Dialogs and focus answered (answered 2026-11-30, R12):* the frame step, which does all the
+  timed work, runs only while the program is the active application and no modal dialog is
+  being shown. In the background, minimised, or behind a file dialog or message box, nothing
+  advances: no weekly work, date change, animation, disaster roll, email check or ambient
+  call. Window messages are still handled (the screen repaints). On return, work continues on
+  the next frame and the missed time is not caught up. Task 2G
+  (`docs/research/observations/verify-wave1.md`, R1 item 13) saw May '00 held for 33 s after
+  `ref-driver focus-out`, then resume after focus came back. Body updated ("Background and modal
+  dialogs"). Confidence: high.
 - Which menu item maps to the pause toggle? The top menu text includes "Pause"; assumed to be
   the one.
 - Exact meaning of the cold level (ice, snow?). Hand it to R2.
@@ -682,3 +727,28 @@ From the wave 2 observation run O2 (2026-11-30, details in
    clock: they play through the sound service while the game runs. Only Rizzo's own videos
    (peeks, entry, snack scene, speech, exit) block. (confidence: high for what blocks and
    that it is not caught up; medium for the per-week slack)
+
+From implementation wave 2 (tasks 2A, sim core, and 2D, saved parks), answered by R12 on
+2026-11-30:
+
+10. **(from 2A) A new park's temperature and vegetation before its first weekly update.** Task
+    2D found from real saves that Park > New does **not** reset the vegetation or temperature:
+    a new park started after a December park saved winter vegetation and bare trees in May. R1
+    says it starts green. What does the park hold before its first weekly update?
+
+    **Answer** (answered 2026-11-30, R12): whatever the previous park of the session left. The
+    game has one park record per session, created at the first park. It is not rebuilt
+    afterwards, and starting a park (Park > New, then the setup screens) sets the climate's low,
+    high and rainfall, the name, money and budget, but not *T*, the vegetation state or the
+    cold level. So:
+    - the first park after launch holds green, *T* = 0 as stored (−50 °F) and cold level 0;
+    - any later new park holds the previous park's *T*, vegetation state and cold level;
+    - a loaded park gets its saved vegetation state and *T*, and keeps the previous cold level.
+
+    In each case the values hold until the first climate update, 0–5 s after the park view
+    opens, which recomputes all three for the new park's climate and date and redraws if
+    anything changed. Nothing reads *T* before that. The only visible effects are the inherited
+    look (bare trees and snow in a May park, as 2D saw) for those few seconds and its being
+    saved if the player saves at once. The music is started from the inherited state, but it
+    sounds the same in every state. Body corrected ("Vegetation state"). A port may simply
+    start each park with that week's computed values. Confidence: high.

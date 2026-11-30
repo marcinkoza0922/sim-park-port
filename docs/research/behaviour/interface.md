@@ -70,7 +70,7 @@ follow it.
 | 87 | SIMPARK 70, 17 | 11×15 | category "hidden" indicator |
 | 2900–2906 | SIMPARK 2900, 0–6 | 45×46 | park map layer buttons, layer on |
 | 2910–2916 | SIMPARK 2900, 10–16 | 45×46 | park map layer buttons, layer off |
-| 3100–3102 | SIMPARK 3100, 0–2 | 53×67 | card frames: green, cyan, blue |
+| 3100–3102 | SIMPARK 3100, 0–2 | 53×67 | card frames: green, yellow, red (corrected 2026-11-30, cross-check with R12: were "green, cyan, blue", a palette byte-order misreading) |
 | 8000 + *object ID* | SIMPARK 8003 / 8201 | 54×68 | card picture of an object (object ID: see Object IDs below) |
 
 Other frames of COMPUTER group 300 (sizes 18×18 to 480×366) belong to the PDA's inner pages and
@@ -153,7 +153,7 @@ height": the cell height minus internal leading), not cell heights:
 | Font | Face, weight, height | Used by |
 |---|---|---|
 | A | Arial, semibold (600), 12 | date and money |
-| B | Arial, regular, 16 | tooltips |
+| B | Arial, regular, 12 (corrected 2026-11-30, cross-check with R12: was 16) | tooltips |
 | C | Arial, regular, 24 | name field, "New map" |
 | D | Arial, black (900), 24 | main menu labels |
 | E | Arial, bold, 16 | Easy/Medium/Hard, climate region name |
@@ -190,21 +190,67 @@ black and white. Confidence: medium (check on screen).
 ### Text labels
 
 A launch-screen label is a rectangle with a text, a font, a normal and a highlight colour and
-an alignment: vertically centred or top or bottom, horizontally centred or left or right, all
-with a 2-pixel inset. Text is drawn twice: once in index 0 one pixel up and left (shadow), then
-in its colour. A "|" in a label starts a new line; each line is aligned on its own. Labels that
-are "hot" switch to the highlight colour while the pointer is over them and back when it
-leaves. Clicking anywhere in a label's rectangle activates it. Confidence: high.
+an alignment: vertically centred or top or bottom, horizontally centred or left or right. Top,
+bottom, left and right alignment keep a 2-pixel inset from the edge; centring has no inset
+(corrected 2026-11-30, cross-check with R12: was "all with a 2-pixel inset"). Text is drawn
+twice: once in index 0 one pixel up and left (shadow), then in its colour. Labels that are "hot"
+switch to the highlight colour while the pointer is over them and back when it leaves.
+Clicking anywhere in a label's rectangle activates it. Confidence: high.
+
+**Single-line and multi-line labels** (corrected 2026-11-30, cross-check with R12). A label is
+either single-line or multi-line, fixed when the screen is built. In a multi-line label a "|"
+starts a new line, and the text is also word-wrapped to the rectangle's width. Each line is
+aligned horizontally on its own, and the lines follow one another downwards, one line height
+apart. The three main-menu labels "Start a|New Park", "Play a|Saved Park" and "Tutorial" are
+multi-line; "Tutorial" simply has one line. Every other launch label, Exit included, is
+single-line. (confidence: high for which labels; medium-high for the word wrap, which no
+shipped label needs)
+
+**Alignment rule** (added 2026-11-30, cross-check with R12). Write *w* for the text's measured
+width and *h* for its height. For a single-line label *h* is the font's cell height. For a
+multi-line label it is the number of lines times the line height, so the whole block is
+placed. Then:
+- top-aligned *y* = top + 2; bottom-aligned *y* = bottom − *h* − 2; vertically centred
+  *y* = top + ⌊(bottom − top − *h*)/2⌋;
+- left-aligned *x* = left + 2; right-aligned *x* = right − *w* − 2; centred
+  *x* = left + ⌊(right − left − *w*)/2⌋, with *w* taken per line in a multi-line label.
+
+The launch labels' alignments:
+
+| Label(s) | Horizontal | Vertical |
+|---|---|---|
+| Start a / New Park, Play a / Saved Park, Tutorial (multi-line), Exit (single-line) | centred | centred |
+| What is your name?, How hard do you want your game to be?, Easy, Medium, Hard | centred | centred |
+| Choose a Park Location | centred | centred |
+| Choose a Park Map | centred | **top** |
+| New map | **right** | **top** |
+
+The colour for every label on a screen is set when the screen is built: 151 with highlight 56
+on the main menu, name and map-choice screens, 173 on the location screen.
 
 ### Tooltips
 
 When the pointer enters a control that has a caption, a tooltip appears at once (no delay): the
-caption in font B, black on white, in a box 4 pixels larger than the text in each dimension,
-centred horizontally on the control and 5 pixels below its bottom edge (a few controls place
-it 19 pixels above their top edge instead). It is kept on screen: left edge at least 0, right
-edge at most screen width − 5, likewise vertically. It disappears when the pointer moves to
-another control and whenever a tool, card or PDA tab is chosen. Confidence: high (placement),
-medium (which controls put it above).
+caption in font B (Arial regular, 12 px em), black on white. It disappears when the pointer
+moves to another control and whenever a tool, card or PDA tab is chosen.
+
+Box and placement, with *w* × *h* the caption's extent:
+- The box is (*w* + 4) × (*h* + 4). Its left edge is *cx* − ⌊*w*/2⌋ − 2, where
+  *cx* = ⌊(control left + control right)/2⌋.
+- Its top is the control's bottom + 5. The **only** controls that put it above instead
+  (control top − 19) are the Identa-Species answer buttons (sprite 319, `pda.md`). Every other
+  control, cards included, uses below.
+- Clamping, in pixels with exclusive right and bottom edges:
+  - The left edge is at least 0. If the box would reach the screen width *W*
+    (left + *w* + 4 ≥ *W*), the left edge becomes *W* − *w* − 5. The box's last column is then
+    *W* − 2, leaving **one** free pixel column at the right edge.
+  - Vertically the same: the top is at least 0, and top = *H* − *h* − 5 when the box would
+    reach the bottom.
+  - So the card tooltips, whose controls end at y = 480, are pulled up to end one pixel above
+    the bottom edge.
+
+Confidence: high. (corrected 2026-11-30, cross-check with R12: was font 16, "right edge at most
+screen width − 5", and "a few controls" placing it above)
 
 ### Start-up sequence
 
@@ -274,7 +320,12 @@ Confidence for this section: high.
   name may become empty). Printable characters (letters, digits, space, punctuation) are
   appended while the name is shorter than 16 characters; others are ignored. Enter does nothing.
   The name starts as "Ranger " (or the previous name when coming back). Confidence: high.
-- Easy/Medium/Hard: click plays 20068 and makes that one dark blue (56), the others back to
+- (corrected 2026-11-30, cross-check with R12) **Every** character message reaching the name
+  field plays 20072 first, before it is looked at: Backspace, Enter, characters refused
+  because the name is full, and unprintable ones all play it. Backspace removes the last
+  character, and so does the character 255 (ÿ), which is treated as Backspace. Enter changes
+  nothing.
+- Easy/Medium/Hard: click plays 20068 and makes that one dark red (56; corrected 2026-11-30, cross-check with R12: was "dark blue"), the others back to
   151. Difficulty starts at the previous choice, Easy for a new game. Labels are not hover-hot.
 - Next: plays 20043, stores name and difficulty, goes to the location screen.
 - Back: plays 20044, returns to the main menu.
@@ -323,7 +374,7 @@ region, name and difficulty) and generates its terrain.
 |---|---|---|
 | "Choose a Park Map" | (85,74)–(565,100) | font F, colour 151, centred horizontally, top-aligned |
 | Map preview | (120,110)–(376,366) | 256×256 overview of the generated terrain on colour 245; not clickable |
-| New map | (415,230)–(560,270) | hot label, font C, colour 151, highlight 56, right-aligned; on the small rock |
+| New map | (415,230)–(560,270) | hot label, font C, colour 151, highlight 56, right-aligned and **top-aligned** (text at y 232, ending at x 558; added 2026-11-30, cross-check with R12); on the small rock |
 | Back | (84,366)–(148,389) | draws sprite 99 (back arrow), tooltip "Back" |
 | Start Game | (470,360)–(560,410) | the target in the background, tooltip "Start Game" |
 
@@ -362,7 +413,10 @@ Confidence: high (for a 640×480 window).
 
 Net, Bulldozer, Microphone and Park Map play 20010; Computer plays 20022. Each closes the card
 strip. Selecting a tool sets the cursor; there is no visual "selected" state on the button.
-Clicking the same tool again keeps it selected. Confidence: high.
+Clicking the same tool again keeps it selected. Confidence: high. (added 2026-11-30,
+cross-check with R12) **Park Map and Computer drop the active tool**: they set "no tool"
+(arrow cursor) as well as closing the strip, so after the map or the PDA closes no tool is
+active and no strip is open. Seen in the running game after closing the PDA.
 
 ### Category column (left)
 
@@ -394,11 +448,14 @@ Opens at the bottom when a category tool is chosen.
   that have a card picture (8000 + ID), later changed by the ranger class (Rizzo Award, Ranger
   Award, Merry-Go-Round) and the MERRYMERRY cheat (`objects.md`). Plant and animal lists are
   sorted by name (byte order); People Stuff keeps table order. (corrected 2026-11-29, cross-check with R4)
+  (corrected 2026-11-30, cross-check with R12) The sort leaves out the category's **last**
+  available type in table order, which stays at the end: Trees end with Sycamore, Grasses and
+  Flowers with Violet, Reptiles and Amphibians with Snapping Turtle (`objects.md` "Sort quirk").
 - Shows 10 cards per page (one less than the number of 54-pixel slots that fit across the
   window). Cards are 54×68, the first at x = 63, then every 54 px, from y = 412 to 480. The strip
   is only as wide as its cards.
 - Each card draws the object's picture (sprite 8000 + object ID) and a frame on top: 3100
-  (green), 3101 (cyan) or 3102 (blue), chosen by the object's climate suitability rating
+  (green), 3101 (yellow) or 3102 (red) (colour names corrected 2026-11-30, cross-check with R12), chosen by the object's climate suitability rating
   (8 good, 16 fair, anything else, i.e. 32, poor; `objects.md`). The rating is computed when
   the park's climate is set, not stored in the record; People Stuff is always rated 8, so its
   frames are green. (corrected 2026-11-29, cross-check with R4)
@@ -446,7 +503,10 @@ into range.
 | 292° to 338° | 15 | (+1, 0) |
 
 The sector boundaries are the lines *dy* = ±0.4·*dx* and *dy* = ±2.5·*dx* (screen
-coordinates). One step is taken every 100 ms while held. The origin stays within
+coordinates). One step is taken every 100 ms while held (corrected 2026-11-30, cross-check with
+R12: the 100 ms is a minimum checked once per 125 ms frame, and each step re-arms from the
+time it was taken, so the rate is one step per frame, **8 per second**. The first step comes
+on the first frame after the press, 0–125 ms later; see `park-rendering.md` §11). The origin stays within
 −12 ≤ *x* ≤ *W* − 9 and −2 ≤ *y* ≤ *H* + 1 for a *W*×*H*-tile park; a step that would leave that
 range is not taken. While scrolling, the game asks for cursor number 20, which does not exist,
 so the cursor stays as it was. Confidence: high.
@@ -469,10 +529,24 @@ Panel sprite 64 at (8,8). Inside:
 
 Confidence: high.
 
+Exact boxes (added 2026-11-30, cross-check with R12; confirms the above): the date label is
+(39,10)–(105,25) and the money label (39,25)–(105,41), right/bottom exclusive. Left = the season
+icon's right edge (11 + 28), right = panel right − 2, and the split is the panel's middle row,
+⌊(8 + 43)/2⌋ = 25. Both are font A, Arial **semibold (600) at 12 px** em, colour 110, drawn once
+(no shadow) on the panel. Each line is **right-aligned**: it starts at *x* = 105 − 2 − *w*, *w*
+being the string's measured advance width, so the advance box ends at x = 103. It is
+**vertically centred**: *y* = top + ⌊(box height − *h*)/2⌋, *h* the font's cell height. Where
+the ink ends depends on the last glyph's right side bearing in the font actually used, so the
+last lit column is a pixel or a few before 103. O1/2C measured 98 for "May '00" and 101 for
+"Jul '01". In this task's run under Wine, "Nov '00" ended at 99 and "$15,000" at 100, with
+the date ink in rows 11–20 and the money in rows 26–38. A port using its own font should
+right-align the advance width to x = 103, not the ink. (confidence: high for the boxes and
+the alignment rule)
+
 ### Ambient calls
 
 Every 10 seconds the park view tries up to 20 times to pick a species at random (uniformly among
-all species IDs). The first pick that is marked as having a call (a flag in its object record)
+all species IDs). The first pick that is marked as having a call (a flag in its object record; corrected 2026-11-30, cross-check with R12: a run-time flag set at load when sound 21000 + ID exists, not a record field)
 and has at least one individual in the park plays sound 21000 + its ID from `SOUNDZ.SPD`
 (group 21102, so only IDs 102–156 can sound, and only those whose slot is filled). If none of the
 20 picks qualifies, nothing plays. Confidence: high.
@@ -580,7 +654,11 @@ Opened from the Park Map button. Shows the park view behind a framed panel:
 - While animal layers are on, the map refreshes as animals move.
 
 Confidence: high (layout), medium (that the layer choice carries back to the view without
-updating the left column's images: a possible quirk).
+updating the left column's images: a possible quirk). (corrected 2026-11-30, cross-check with
+R12: there is no quirk. When the map closes it writes its origin and layer choice into the park
+view. When the park view is back on top it applies its layer mask to the left column, swapping
+the lights and button images of every changed category, and redraws. O2 and this task both saw
+the column follow the map. Confidence: high.)
 
 ### Menu bar
 
@@ -696,13 +774,13 @@ studied).
 | Default region | Semi-Arid | hard-coded | high |
 | Cards per page | slots across the window − 1 = 10 | hard-coded slot width 54 | high |
 | Maximum cards per category | 32 | hard-coded | high |
-| Compass scroll step interval | 100 ms | hard-coded | high |
+| Compass scroll step interval | 100 ms minimum, checked once per 125 ms frame: one step per frame, 8 per second (corrected 2026-11-30, cross-check with R12) | hard-coded | high |
 | Compass zones (distance from centre) | eye below 12; arrow ring 12 up to 84; 84 or more ignored (the press itself must be inside the 85×85 image) | hard-coded | high |
 | Email check interval | 5,000 ms | hard-coded | high |
 | Mail flag flash | 16 changes, 500 ms each | hard-coded | high |
 | Ambient creature call (see Park view, ambient calls) | every 10,000 ms, up to 20 tries | hard-coded | high |
 | Menu strip height | 10 px | hard-coded | high |
-| Tooltip offset | 5 px below (or 19 px above) | hard-coded | high |
+| Tooltip offset | 5 px below (or 19 px above, Identa-Species answer buttons only); box text + 4 px; clamped to leave 1 px at the right and bottom edges (corrected 2026-11-30, cross-check with R12) | hard-coded | high |
 | Tutorial wait | 10,000 ms | hard-coded | high |
 | Cheat money | $100,000 | hard-coded | high |
 
@@ -718,7 +796,8 @@ studied).
 - A card's tooltip shows "$0" while free placements remain; free placements are counted down
   each time a card is built for display as well as when placing (low confidence; observe).
 - The park map's layer buttons replace the park view's visibility filter on return, without
-  the left column's toggles showing it (medium; observe).
+  the left column's toggles showing it (medium; observe). (corrected 2026-11-30, cross-check
+  with R12: not a quirk; the left column is updated on return, see Park map.)
 - Cursor 57 (the "no" sign) exists but nothing uses it.
 
 ## How to verify
@@ -727,13 +806,15 @@ studied).
    to the SimPark title (no intro). Clicking the mouse does not skip.
 2. Main menu: label colours change on hover; clicks make no sound.
 3. Name screen: try typing 20 characters (stops at 16), Backspace to empty, Enter (no effect).
-   Easy/Medium/Hard: only the clicked one turns dark blue.
+   Easy/Medium/Hard: only the clicked one turns dark red (index 56, #7B0707). (corrected
+   2026-11-30, cross-check with R12: was "dark blue")
 4. Location screen: click each region; check label positions and gauges; click the ocean
    (nothing happens). Confirm Semi-Arid is preselected.
 5. Map choice: "New map" regenerates; Back returns to location with the previous region.
 6. Park view: measure the compass, tool column, category column and status panel positions;
    confirm "May '00" as the first date and the season icon by month.
-7. Hold the compass in each of the 8 sectors; measure scroll speed (should be 10 steps/s).
+7. Hold the compass in each of the 8 sectors; measure scroll speed (should be 8 steps/s, one
+   per frame). (corrected 2026-11-30, cross-check with R12: was 10)
 8. Click the compass centre: tool and category columns vanish; click again: they return.
    Note whether the lit-eye overlay is on in the normal or the hidden state.
 9. Open a category: count cards per page (10), check page arrows and the tooltip format.
@@ -935,21 +1016,136 @@ From the wave 2 observation run O2 (2026-11-30, details in
     (three times), 2000 ms gave 16, 500 ms gave 4 (four times, four sectors), read from the
     park map rectangle. That is one step per 125 ms frame. Is the 100 ms interval checked only
     once per frame? Same question as R2's Q (k).
+
+    *Answer (answered 2026-11-30, R12):* yes. The test "at least 100 ms since the last step"
+    runs once per frame, and a step resets the reference to the current time. So it steps on
+    every frame: 8 per second at 125 ms frames. A port should step once per frame. Compass
+    section, Constants and How to verify item 7 corrected. Confidence: high.
 16. **Card frame colours.** On screen the frames are green, **yellow** and **red**, not green,
     cyan and blue. Sprites 3101 and 3102 read with the palette as blue-green-red are yellow
     (255, 231, 0) and red (215, 0, 0); the names look like an RGB reading. The mapping of
     ratings to sprites (8 → 3100, 16 → 3101, 32 → 3102) wasn't contradicted. Please correct the
     colour names here and in `objects.md`.
+
+    *Answer (answered 2026-11-30, R12):* only the names were wrong. good → 3100 green, fair →
+    3101 yellow, poor → 3102 red. Corrected in the Sprite IDs table, the Card strip section and
+    `objects.md`. Confidence: high.
 17. **Card order.** In a Continental Cool park, tree page 2 reads Loblolly Pine, Magnolia, Palm,
     Ponderosa Pine, Quaking Aspen, Red Maple, White Fir, White Oak, White Pine, **Sycamore**.
     Sycamore (type 170, the last tree record) comes after White Pine, so the strip isn't sorted
     by name for every type. Birds and mammals seen were in name order. What is the sorting rule
     (a sort that stops early, a key other than the name, a separate list for late records)?
+
+    *Answer (answered 2026-11-30, R12):* a sort that stops one short. The available types are
+    collected in table order and sorted by name (byte order), but the sorted range leaves out
+    the last element. The category's last available type in table order stays at the end.
+    Affected in the data: Trees (Sycamore), Grasses and Flowers (Violet, after Water Lily) and
+    Reptiles and Amphibians (Snapping Turtle, after Tree Frog), all three seen in the running
+    game. Shrubs, Mammals and Birds look sorted because their last type (Winterberry, Wolf,
+    Woodpecker) sorts last anyway. Card strip section and `objects.md` corrected. Confidence:
+    high.
 18. **Selected difficulty colour.** The name-screen section and "How to verify" item 3 say the
     clicked difficulty turns "dark blue (56)". On screen it is dark red (123, 7, 7) = #7B0707,
     which is index 56 in the Colours table. Only the wording is wrong?
+
+    *Answer (answered 2026-11-30, R12):* yes, only the wording. The selected difficulty is drawn
+    in index 56, dark red, the same colour as the hover highlight. Name-screen section and How
+    to verify item 3 corrected. Confidence: high.
 19. **Park map layers and the left column.** The Park map section suspects a quirk: a layer
     turned off on the map carries to the view without updating the left column's images.
     Observed: after turning Trees off on the map and closing it, the left column's light was red
     and its button showed the hidden image. Is there a quirk at all, perhaps in some other order
     of actions?
+
+    *Answer (answered 2026-11-30, R12):* no quirk, in any order. The map works on its own copy
+    of the layer mask. When it closes it writes the mask (and the origin) into the park view.
+    Whenever the park view becomes the top screen again it applies its mask to the left column,
+    updating the light and button image of every category that changed, and redraws. Reproduced
+    in this task's run (Trees off on the map → red light, dark button). The column toggles and
+    the view always agree. Park map section and Edge cases corrected. Confidence: high.
+
+From implementation wave 2 (task 2C, game shell, which observed the original), answered by R12
+on 2026-11-30:
+
+20. **Tooltips (from 2C).** R3 says Arial 16, observed about 12; R3 says an edge margin of 5 px,
+    observed about 1. Card tooltips sit below, not above. Which controls, if any, put tooltips
+    above?
+
+    *Answer (answered 2026-11-30, R12):* 2C is right on both counts. The tooltip font is Arial
+    regular at 12 px em; the 16 in the Fonts table was wrong. The box is the text extent + 4 in
+    each direction. When it would reach the right or bottom edge it is moved to end one pixel
+    before it (left = *W* − *w* − 5, so its last column is *W* − 2). The "5" is that formula's
+    constant, not a 5 px margin. The left and top clamp is at 0. Below (control bottom + 5) is
+    the rule for every control except the **Identa-Species answer buttons** (sprite 319, PDA),
+    the only controls that place it 19 px above their top. Card tooltips are below and then
+    pulled up by the bottom clamp, since the cards end at y = 480. Tooltips section, Fonts and
+    Constants corrected. Confidence: high.
+21. **Do the Park Map and Computer buttons drop the active tool? (from 2C)**
+
+    *Answer (answered 2026-11-30, R12):* yes. Both set "no tool" (arrow cursor) and close the
+    card strip before opening the map or the PDA, so no tool is active afterwards. Seen in this
+    task's run: after the PDA closed, no strip and no tool. Net, Bulldozer and Microphone set
+    their own tool. Tool buttons section updated. Confidence: high.
+22. **The date and money panel (from 2C):** text alignment, weight and size. "May '00" ends at
+    x 98 and "Jul '01" at 101.
+
+    *Answer (answered 2026-11-30, R12):* Arial semibold (weight 600), 12 px em, colour 110,
+    drawn once without a shadow. Two boxes, date (39,10)–(105,25) and money (39,25)–(105,41),
+    each with its line **right-aligned** (advance box ending at x = 103, a 2 px inset) and
+    **vertically centred**. The ink ends a pixel or few before 103, depending on the last
+    glyph's right bearing and on the glyph rounding of the font in use. 2C's 98 and 101 and
+    this task's 99 ("Nov '00") and 100 ("$15,000") are all within that. Date and money
+    section updated. Confidence: high.
+23. **Vertical alignment of the launch-screen labels (from 2C)** ("New map" is top-aligned).
+
+    *Answer (answered 2026-11-30, R12):* every launch label is vertically centred except "Choose
+    a Park Map" (top-aligned, horizontally centred) and "New map" (top-aligned,
+    right-aligned). Top alignment puts the text at top + 2. The full table and the alignment
+    formulas are now under Text labels. Confidence: high.
+24. **Does every character typed in the name field play 20072, including Backspace and Enter?
+    (from 2C)**
+
+    *Answer (answered 2026-11-30, R12):* yes. The sound is played first for every character
+    message the field receives: letters, Backspace, Enter, characters refused because the name
+    is full, and unprintable characters. Only then is the character handled. Name screen
+    updated. Confidence: high.
+25. **Ambient calls (from 2C).** Which record field or test marks a type as having a call, and
+    which IDs are drawn from? (R11 says the draw is over every loaded type 1–207.)
+
+    *Answer (answered 2026-11-30, R12):* no field of the object record. At load the game
+    checks, for each type *N*, whether `SOUNDZ.SPD` has a sound resource 21000 + *N*, and
+    remembers it as a run-time flag (alongside the 4000/6000/7000/8000 image checks). The draw
+    is R11's: each of up to 20 tries picks a type uniformly from all loaded types (1–207), and
+    the first with the flag and at least one live individual plays. Confirms Q14. Confidence:
+    high.
+26. **When does the music start and stop? What are R1's winter and disaster ambience tracks
+    (sound IDs)? (from 2C)**
+
+    *Answer (answered 2026-11-30, R12):*
+    - **The music** is one track: the file `BACKGND.DWD`, a single DiamondWare sound
+      (`docs/formats/dwd.md`) next to the executable, not in an `.SPD`. It is played looping when the park view opens (new or
+      loaded park) and stopped when the park view closes (Park > New, Open, quitting). Opening
+      a park restarts it from the beginning. The park map and the PDA don't affect it. It is
+      also re-evaluated when the vegetation state changes, when a fire starts or ends, and when
+      "Background Sounds Off" is toggled. That menu item stops or restarts it and saves the
+      choice as `[Options] NoBackgroundMusic`. It doesn't play with sound off, nor on the
+      silent main menu.
+    - **Winter** has no track of its own: the mode changes internally but the same music keeps
+      playing, with nothing audible. R1's "one track for winter" is corrected in
+      `clock-and-money.md`.
+    - **Disasters:** only fire. While any Fire (190–192) exists, sound 2005 (`SOUNDZ.SPD`) loops
+      on top of the music. It stops when the last fire is gone (`hazards.md`). Kudzu, the dump
+      and aliens change nothing.
+
+    Confidence: high for the track, the file and the fire loop; medium-high for the exact list
+    of moments it is re-evaluated.
+27. **Is the compass's first step taken on the press, or after the first interval? (from 2C)**
+    Holding 300 ms gave 2 steps and 500 ms gave 5.
+
+    *Answer (answered 2026-11-30, R12):* on the first frame after the press, without waiting
+    for an interval. While no direction is active the step reference is kept 100 ms in the
+    past, so the frame that first sees the direction steps at once. Steps then come one per
+    125 ms frame. A hold of *T* ms therefore gives about 1 + ⌊(*T* − δ)/125⌋ steps, δ (0–125 ms)
+    being the wait for the next frame. That is 2–3 for 300 ms and 4–5 for 500 ms, which fits
+    both 2C's counts and O2's (4 for 500 ms). Moving the pointer back into the dead zone and
+    out again steps at once on the next frame. Confidence: high.

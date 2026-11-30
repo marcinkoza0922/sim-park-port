@@ -201,6 +201,9 @@ specs):
 So ponds are dug in two steps. When a tile changes kind:
 
 - its own mask is recomputed and its neighbours' masks are updated, with the meaning above;
+  at *x* = 0 and *x* = 127 the NW and SE sides use the same row-wrap neighbour as the
+  generator, but the deep/land knock-on change below does not cross the wrap (details in
+  `objects.md` "Terrain changes"; added 2026-11-30, cross-check with R12);
 - a land neighbour of new deep water becomes shallow, and so does a deep neighbour of new
   land, so the invariant still holds;
 - the tile and its four neighbours are redrawn;
@@ -378,7 +381,17 @@ Confidence: high.
 - **A facility in use** (showing a visitor on it) is drawn in two layers. First its idle
   sprite, seasonal per section 4. Then the animation frame on top, with the using visitor's
   [colours](#9-visitor-colours) substituted. Fires are the exception: they are drawn without
-  the colour substitution. Confidence: medium.
+  the colour substitution. Confidence: medium. (corrected 2026-11-30, cross-check with R12;
+  now high) The under-layer is the seasonal still unless the type's animation definition
+  has `AltBase v`, in which case it is sprite *v* (an absolute ID; 38850 for the Swingset and
+  39050 for the Merry-Go-Round, equal to their `BaseID`). The under-layer is drawn
+  without substitution. The in-use frame on top is drawn with the colour set of the visitor
+  using it (kept with the structure while it is in use), always substituted, set 0 included,
+  and so also affected by BEAUREGARD. An idle structure, `AltBase` or not, shows its seasonal
+  still 5000 + *N*. Structures animate **only** while in use, which needs a visitor, or after a
+  Gazebo rental (`visitors.md`). The Fountain (183) and the Campfire (201) have no animation
+  definition at all and never animate. Fires (190–192) and the jumping fish (206, 207) are
+  animated, but as animal-style animations, not as structures in use.
 
 ### 8. Animals and visitors
 
@@ -452,6 +465,14 @@ redrawn.)
 - The effect: whatever part of the creature lies over a tile further forward is painted after
   that tile's own background. A creature walking behind a tree is hidden by it, and one in
   front of it covers it.
+- **Off-map tiles paint no pieces** (added 2026-11-30, cross-check with R12). Off-map
+  positions are drawn as filler sprites only (§3 "Map edge"), and creatures are gathered only
+  when an on-map tile is painted. So a piece whose painting tile lies outside the map is never
+  drawn. For example, a side-0 creature on a tile with *x* = 0 loses its band *X* − 120 … *X* − 41,
+  and a side-1 creature at *y* = 0 loses *X* + 40 … *X* + 119. The creature appears cut off
+  where it overhangs the NW or NE map edge. On the SE and SW edges the forward pieces belong
+  to off-map tiles (*x* = 128, *y* = 128) and are lost the same way. Neighbour tiles are only
+  looked up within 0–127. Confidence: high.
 
 Confidence: high.
 
@@ -494,7 +515,10 @@ art's own colours: trousers 210, 244 and hair 57). A facility in use always subs
 with set 0. Drawing such a walker leaves the shared substitution table untouched, so it never
 becomes "the visitor drawn last" in the index-119 quirk below. Whether the BEAUREGARD cheat
 recolours a set-0 walker is not known (open question in `visitors.md`). (added 2026-11-30,
-cross-check with R7; confidence: high except for the cheat)
+cross-check with R7; confidence: high except for the cheat) (answered 2026-11-30, R12: it does
+not. The cheat only changes the colours used by the substituting draw, and a set-0 walker is
+drawn without substitution, so it keeps the art's colours with the cheat on. In-use frames,
+set 0 included, and walkers of sets 1–107 all turn blue-violet. Confidence: high.)
 
 **Cheat "BEAUREGARD"** (stored reversed among the executable's embedded strings, together
 with the other cheat words). Typing it toggles a mode in which every visitor gets the same
@@ -541,7 +565,10 @@ Confidence: high.
   position.
 - Where sprites overlap, the frontmost one wins, the one drawn last in painter order.
 - Only the layers relevant to the tool are tested.
-- Ground clicks fall back to the tile from the pixel-to-tile formula.
+- Ground clicks fall back to the tile from the pixel-to-tile formula. For the bulldozer this
+  fallback takes the tile's fixed object **whatever its layer**, so an object hidden behind
+  its layer marker can still be bulldozed by clicking its tile (added 2026-11-30, cross-check
+  with R12).
 
 Confidence: high.
 
@@ -578,8 +605,14 @@ screen moves the opposite way (pressing "up" makes the trees slide down by 42 px
 | down-left | (0, +1) | 40 px left, 21 px down | 13 |
 | left | (−1, +1) | 80 px left | 12 |
 
-- **Speed:** one step every 100 ms while held (10 steps per second). The first step happens
-  immediately on pressing. Confidence: high.
+- **Speed:** one step per 125 ms frame while held, **8 steps per second**. The step test runs
+  once per frame. It steps when at least 100 ms have passed since the previous step, and the
+  time of that step, not the previous time + 100 ms, becomes the new reference, so every frame
+  steps. The first step comes on the first frame after the press (0–125 ms later), with no
+  100 ms wait. While no direction is active, including while the pointer is in the dead zone,
+  the reference is kept 100 ms in the past, so a direction that starts or resumes steps on the
+  very next frame. Confidence: high. (corrected 2026-11-30, cross-check with R12: was "one step
+  every 100 ms, 10 per second"; O2 measured 8)
 - **Limits:** a step is taken only if the new origin satisfies −12 ≤ *ox* ≤ 119 and
   −2 ≤ *oy* ≤ 129 (in general −12 ≤ *ox* ≤ *W* − 9 and −2 ≤ *oy* ≤ *H* + 1).
   - A step that would break either limit is dropped entirely, even on a diagonal where one
@@ -608,13 +641,16 @@ screen moves the opposite way (pressing "up" makes the trees slide down by 42 px
 - The colour is chosen in this order, first match wins. Palette indices, considering only
   layers that are switched on:
 
-1. If animal or facility layers (16, 32, 64 or 8) are on and the tile holds a shown creature,
-   the first one in the tile's list decides: visitor 255 (white), mammal 39, bird 41,
-   reptile or amphibian 221.
+1. If animal or facility layers (16, 32, 64 or 8) are on, the tile's creature list is walked
+   in order, skipping creatures on hidden layers (a visitor counts as shown when layer 8 is
+   on). The first creature **on a shown layer** decides: visitor 255 (white), mammal 39, bird
+   41, reptile or amphibian 221. (corrected 2026-11-30, cross-check with R12: was "the first
+   one in the tile's list")
 2. Else, if the tile holds a fixed object on a shown layer: tree 163, shrub 167, flower or
-   grass 227 ("Charred Ground" keeps the land colour 116), path 0 (black), fire 143 (objects
-   190 "Fire (ground)", 191 "Fire (shrub)" and 192 "Fire (tree)": the facility objects whose
-   ID has 3 in its upper 16 bits), other facility 67.
+   grass 227 ("Charred Ground" keeps the land colour 116). A facility is coloured by the
+   **special kind** in its object record: kind 1 (Dirt Path) 0 (black), kind 3 (Fire 190,
+   191, 192) 143, any other kind 67. (corrected 2026-11-30, cross-check with R12: was "the
+   facility objects whose ID has 3 in its upper 16 bits")
 3. Else terrain: land 116, shallow 186, deep 212.
 
 Confidence: high.
@@ -624,7 +660,8 @@ Confidence: high.
 - The window shows the overview image scaled to *S* × *S* pixels, where *S* = ⌊⅔ · min(view
   width, view height)⌋ (320 for a 640 × 480 view).
 - Horizontally the map is centred. Vertically it's centred, then raised by half of (button
-  height + 5) = 25 px to make room for the button row.
+  height + 5) = 25 px to make room for the button row. (corrected 2026-11-30, cross-check with R12: the
+  offset is −(46 + 5) / 2 = −51 / 2, a whole-number division truncated toward zero, so −25.)
   - On 640 × 480 the map image is at (160, 55)–(480, 375).
   - The panel extends 5 px beyond the map on the left, top and right, and below the buttons
     to (155, 50)–(485, 431). This matches `interface.md` (R3).
@@ -743,7 +780,7 @@ order.
 | Map window position (640 × 480) | map image (160, 55); panel (155, 50)–(485, 431) | hard-coded | high (agrees with R3) |
 | Compass position (640 × 480) | (547, 8)–(632, 93): 8 px from top and right | hard-coded | medium-high (agrees with R3) |
 | Setup preview position | (120, 110)–(376, 366) | hard-coded | medium |
-| Scroll step | one tile along the chosen direction every 100 ms | hard-coded | high |
+| Scroll step | one tile along the chosen direction per 125 ms frame (100 ms minimum interval, checked once per frame; corrected 2026-11-30, cross-check with R12) | hard-coded | high |
 | Scroll limits | −12 ≤ *ox* ≤ *W* − 9, −2 ≤ *oy* ≤ *H* + 1 | hard-coded | high |
 | Compass geometry | 85 px; dead zone radius 12; active below 84 px (2 × 42); sector slopes 0.4 and 2.5 | data (sprite 8) + hard-coded | high |
 | Generator thresholds | deep < 60 ≤ shallow < 75 ≤ land; soil bit below 110; corner heights 98–158 | hard-coded | high |
@@ -780,7 +817,8 @@ Observation checks for task O1 / O2 in the running original:
    August and bare in late September. In winter, bare ground gets visibly snowier in three
    steps and water tiles stay unchanged. Evergreens never change.
 4. **Tile geometry:** compass "right" should move the view by exactly 80 px per step and "up"
-   by 42 px; time 10 steps per second while held.
+   by 42 px; time 8 steps per second while held (corrected 2026-11-30, cross-check with R12:
+   was 10).
 5. **Scroll limits:** hold "up" from a new park until it stops. The top-left screen tile should
    then be about 2 tiles outside the map's north corner. Hold "up-left" at the west limit and
    confirm it stops completely rather than sliding.
@@ -898,7 +936,9 @@ with a strictly higher land count. The search stops once a count of 4 has been f
 
 A: Objects 190 "Fire (ground)", 191 "Fire (shrub)" and 192 "Fire (tree)": the facility
 objects whose ID carries 3 in its upper 16 bits. The same group is excluded from visitor
-colour substitution in §7. §12 updated. Confidence: high.
+colour substitution in §7. §12 updated. Confidence: high. (superseded 2026-11-30, cross-check
+with R12: the "upper 16 bits" wording is wrong. The test is the object record's special kind
+3, which in the data is exactly 190–192; see the answer to "Fire IDs" below.)
 
 **Q (i): Scrolling table: does "screen motion of the view" mean the camera?**
 
@@ -923,7 +963,17 @@ From the re-review of the answers (2026-11-30), still open:
 - **Fire IDs (§12, answer h).** "The facility objects whose ID has 3 in its upper 16 bits" can't
   describe the plain IDs 190–192, whose upper 16 bits are 0. Name the field or encoding meant,
   or keep only the explicit list 190, 191, 192.
+
+  *Answer (answered 2026-11-30, R12):* the field is the object record's **special kind**
+  (`objects.md` "Special kinds"). A facility tile on the overview is 0 when the kind is 1 (Dirt
+  Path), 143 when it is 3 (Fire 190, 191, 192) and 67 otherwise. In the shipped data the kind-3
+  types are exactly 190–192, so the explicit list gives the same result. §12 corrected. The
+  in-use colour exception of §7 is the same kind-3 test. Confidence: high.
 - **Map raise.** Half of (button height + 5) is 25.5. Is it rounded down to 25?
+
+  *Answer (answered 2026-11-30, R12):* the raise is computed as (−5 − 46) / 2 = −51 / 2 with
+  whole-number division truncating toward zero, so −25 (rounding −25.5 toward zero, which is
+  "down to 25" in size). Map top = 80 − 25 = 55, as observed. §12 updated. Confidence: high.
 - **Starting-position confidence (§11).** The bullet group says "medium", answer g says "high".
   Which claim is medium?
 
@@ -945,3 +995,73 @@ before and after a held press: 1000 ms held gave 8 steps (three times), 2000 ms 
 step sizes and directions match the table, and the limits match §11. Is the 100 ms step timer
 only checked once per frame, so that the effective rate is 8 per second (a port should then use
 8), or is something else limiting it?
+
+*Answer (answered 2026-11-30, R12):* yes. The step test runs once per frame (125 ms). It steps
+when at least 100 ms have passed since the last step, and then takes the current time as the
+new reference instead of adding 100 ms. Every frame is at least 100 ms after the previous
+step, so there is exactly one step per frame: 8 per second. A port should step once per
+125 ms. The first step is on the first frame after the press, not after an interval (see
+`interface.md` Q27). §11 and the Constants corrected. Confidence: high.
+
+From implementation wave 2 (task 2B, renderer), answered by R12 on 2026-11-30:
+
+**Q (l) (from 2B). With `AltBase`, is the still under the in-use frames the definition's first
+frame (BaseID + 0)?**
+
+*Answer (answered 2026-11-30, R12):* it is the sprite whose ID is the `AltBase` value itself,
+taken as an absolute ID and not added to `BaseID`. In the shipped data that value equals the
+`BaseID` (Swingset 38850, Merry-Go-Round 39050), so it is BaseID + 0 in practice, not the first
+`Toward` frame. It is used only as the under-layer while the structure is in use. An idle
+structure shows its seasonal still 5000 + *N* whether or not it has `AltBase`. §7 and
+`objects.md` (animation keywords) corrected. Confidence: high.
+
+**Q (m) (from 2B). Are creature strip pieces painted together with off-map tiles?**
+
+*Answer (answered 2026-11-30, R12):* no. Off-map positions are painted with the filler and edge
+sprites only. Creatures are gathered (from the five neighbour tiles, within 0–127) only when an
+on-map tile is painted. A piece whose painting tile is off the map is never drawn, so creatures
+on edge tiles are cut where they overhang the map edge. §8 updated. Confidence: high.
+
+**Q (n) (from 2B). The overview's "first creature on the tile": first in the list, or first
+shown on the selected layers?**
+
+*Answer (answered 2026-11-30, R12):* the first **shown** one. The tile's list is walked in
+order, creatures whose layer is off are skipped, and the first shown creature sets the colour.
+(A visitor is shown when layer 8 is on.) §12 corrected. Confidence: high.
+
+**Q (o) (from 2B). Can the bulldozer pick an object hidden behind its layer marker?**
+
+*Answer (answered 2026-11-30, R12):* yes, through the tile fallback. The pixel-exact pick
+(§10) only tests plants and facilities on layers that are shown, so a hidden object's sprite
+can't be hit. But when nothing shown is under the pointer, the bulldozer takes the fixed object
+of the pointer's tile, whatever its layer. Clicking on a layer marker therefore removes the
+hidden plant or structure there (20027), unless it is a Fire or the Garbage Dump. A shown
+object whose sprite covers the pointer is picked first. The Net has no fallback and never takes
+hidden animals. Confidence: high.
+
+**Q (p) (from 2B). Are in-use overlays drawn in the BEAUREGARD colours? Is a set-0 walking
+visitor recoloured by BEAUREGARD?**
+
+*Answer (answered 2026-11-30, R12):* in-use overlays: yes. They always go through the colour
+substitution (set 0 included, Fires excepted), and the cheat replaces the substitution
+colours. A set-0 walker: no. It is drawn without any substitution, so the cheat doesn't reach
+it and it keeps the art's colours. The under-layer (still or `AltBase` sprite) is never
+substituted. §7 and §9 updated. Confidence: high.
+
+**Q (q) (from 2B). Does any structure animate with no visitor (fountain, campfire)?**
+
+*Answer (answered 2026-11-30, R12):* no. A structure shows animation frames only in its in-use
+states, which are entered by a visitor using it, or by a Gazebo rental (`visitors.md`). The
+Fountain (183) and the Campfire (201) have no animation definition and are always stills. The
+Drinking Fountain (184) animates only while a visitor drinks. The things that move without
+visitors are not structures in use: Fire (190–192) and the jumping fish (206, 207) have
+animal-style definitions and animate on their own. §7 updated. Confidence: high.
+
+From R11's notes, checked by R12 on 2026-11-30:
+
+**Q (r) (from R11). §12 facility colours and the map raise.** R11 noted that the overview's
+facility colours go by special kind (1 path → 0, 3 fire → 143, else 67), not by "ID has 3 in its
+upper 16 bits", and that the map window's raise is 25 because −51/2 truncates toward zero.
+
+*Answer (answered 2026-11-30, R12):* both confirmed; see the answers to the re-review points
+above. §12 corrected. Confidence: high.

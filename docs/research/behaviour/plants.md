@@ -70,6 +70,13 @@ Within one type, individuals are visited in the order they joined the type (plac
 birth, arrival, growth or revival), and individuals that join during a pass are reached by
 the same pass.
 
+(corrected 2026-11-30, cross-check with R12) The skip applies to passes A–D only. The **final
+pass** (step 5) visits **every** object type, empty ones included, one per work unit, in the
+same random order. Two further details of the skip: the first species drawn in each of passes
+A–D is visited without the check, so an empty first pick costs a unit and its visit does
+nothing; and pass B skips non-tree types the same way, apart from that first pick. This
+matches R1's work-unit count (one unit per record in the final pass).
+
 | R1 step | What happens to plants | Section |
 |---|---|---|
 | 2. Climate update | *T* and the vegetation state for this week | R1 |
@@ -481,4 +488,16 @@ Open questions:
 
 ## Questions from implementation
 
-None yet.
+1. **(from R11's notes) Which passes skip absent species?** §1 says every pass checks, when it
+   draws a species, whether it has a live individual. R11 noted that the final weekly pass
+   visits every type, empty ones included, and only passes A–D skip absent species. Reconcile
+   with R1's work-unit count, which already charges the final pass one unit per record.
+
+   *Answer (answered 2026-11-30, R12):* R11 is right, and R1's count already reflects it.
+   After each visit in passes A, C and D the next draw skips species with no live individual
+   (pass B also skips non-trees) within the same unit. The final pass has no such skip: every
+   type in the table (207 in the retail data) gets its own unit and visit, in random order,
+   which is where the population history for the PDA graphs is sampled. Its plant-facing work,
+   the decay of the cause tallies (§11), therefore also reaches species that are absent. One
+   exception in passes A–D: the first species of each pass is drawn when the pass starts and
+   visited without the check. §1 corrected. Confidence: high.

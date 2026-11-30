@@ -218,7 +218,7 @@ the data's `Turner` is read as `Turn` and `EntryTile` as its 8-letter prefix):
 | `Turn` | Turning frames (animals). `Turn` and `Loop` fill the same list; the last one given wins. (corrected 2026-11-30, cross-check with R6) |
 | `Speed v` | Movement step: an animal's progress changes by *v* per movement tick, and its frame index is the progress divided by *v*, so the frame advances once per tick while walking (`animals.md` §3, §6). Not used by structures. (corrected 2026-11-30, cross-check with R6) |
 | `Simple 1` | Simplified animal drawing (any nonzero value; corrected 2026-11-30, cross-check with R6). |
-| `AltBase` | Structure: when present, the still image is the first animation frame instead of 5000 + *N*. |
+| `AltBase v` | Structure: *v* is an absolute sprite ID (not added to `BaseID`). While a visitor uses the structure, sprite *v* is drawn underneath the in-use frame instead of the seasonal still; when idle the structure still shows 5000 + *N*. In the data *v* equals the `BaseID` (Swingset 38850, Merry-Go-Round 39050). (corrected 2026-11-30, cross-check with R12: an earlier version said the still is replaced by the first animation frame) |
 | `EntryTile dx,dy` / `ExitTile dx,dy` | Structure entrance and exit tile offsets. Exit defaults to the entrance. |
 | `LLinger k` | Structure: a visitor in the in-use loop leaves at the end of each pass through the loop with chance 1/*k*. Default 3. |
 
@@ -240,8 +240,9 @@ no effect. (confidence: high)
 When a park's climate is set, every natural type gets a suitability rating shown on its card.
 The rating is held by the game at run time (it is not a field of the record) as one of three
 values: **good** = 8, **fair** = 16, **poor** = 32. These are the values that choose the card
-frame in `interface.md`: 8 → frame 3100 (green), 16 → 3101 (cyan), anything else → 3102
-(blue). The microphone's extra "content" line (`interface.md`) is also given only to types
+frame in `interface.md`: 8 → frame 3100 (green), 16 → 3101 (yellow), anything else → 3102
+(red) (colour names corrected 2026-11-30, cross-check with R12: they were read with the
+palette in the wrong byte order). The microphone's extra "content" line (`interface.md`) is also given only to types
 rated good. (corrected 2026-11-29, cross-check with R4) With the climate's yearly low
 *L* and high *H* (°F + 50, table under [Constants](#constants)) and the type's cold limit *c*:
 
@@ -254,6 +255,13 @@ rated good. (corrected 2026-11-29, cross-check with R4) With the climate's yearl
   otherwise **fair**.
 - Plants that accept neither: **poor**.
 
+*p* is a whole-number division truncated toward zero. There is **no upper bound** and no heat
+limit anywhere in the game: a type whose cold limit is far below the climate's low gets a large
+*p* (Black Spruce in a Tropical park: *p* = 510) and is rated good if its rainfall fits. "Shifted
+one step drier" means the plant's rainfall classes together with the same classes moved down
+one bit (wet adds moderate, moderate adds dry, dry adds nothing). (added 2026-11-30, cross-check
+with R12)
+
 Structures are always rated **good** (green frame). (confidence: high)
 
 ### Which objects can be bought
@@ -265,6 +273,22 @@ and the MERRYMERRY cheat change it. The strip has room for 32 cards; the game do
 the limit, but no category in the data has more than 29 available types. Natural types are
 sorted by name (byte order); People Stuff stays in table order. Each card shows
 "name ($price)". (corrected 2026-11-29, cross-check with R4) (confidence: high)
+
+**Sort quirk** (corrected 2026-11-30, cross-check with R12): the sort leaves out the **last**
+available type of the category in table order. That type stays at the end of the strip, after
+the sorted rest. In the shipped data this shows in three categories: Trees end "… White Oak,
+White Pine, **Sycamore**", Grasses and Flowers end "… Water Hyacinth, Water Lily, **Violet**",
+Reptiles and Amphibians end "… Skink, Tree Frog, **Snapping Turtle**". In Shrubs (Winterberry),
+Mammals (Wolf) and Birds (Woodpecker) the left-out type sorts last anyway. The list is built and
+sorted when the category's strip is opened. (confidence: high; all three were seen in the
+running game)
+
+**MERRYMERRY** (added 2026-11-30, cross-check with R12) sets the Merry-Go-Round's availability
+(and its price to 200, which is already the record's price). The ranger-class rule below is
+applied again, and overrides the cheat, whenever a park is started or loaded. Park > New resets
+the class to Skink, and a load sets the saved class. So the cheat lasts until the next Park > New
+or Open in that session, unless the class in play is Wolf or higher anyway. It is not saved.
+(confidence: high)
 
 Three People Stuff cards depend on the player's **ranger class**, the same counter as the
 promotions in `clock-and-money.md`: 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk. It rises by one
@@ -282,6 +306,10 @@ Shooting Star 96; 0 on Sedge 95). Only natural types receive gifts. While a type
 card shows $0. Units are used up: (a) one each time a card page showing the type is built
 (switching category, paging), and (b) by placement attempts as described under
 [Placing objects](#placing-objects). (corrected 2026-11-29, cross-check with R4) (confidence: high for (b), medium for (a))
+Free units belong to the session's object table, not to the park. They are **not saved**, and
+neither Park > New nor Open resets them: within one session a pending gift survives both, and
+after a restart every count is 0. (corrected 2026-11-30, cross-check with R12; confirms task
+2D's finding)
 
 ### Tools and cursor
 
@@ -359,6 +387,13 @@ Let the card's type be *C* and the cursor tile *x*.
    at 1 and a successful placement resets it. At the third it raises a hint event about the
    species last tried (Rizzo's advice). An occupied tile on acceptable terrain fails silently
    and does not touch the count. (corrected 2026-11-29, cross-check with R4)
+   Precisions (corrected 2026-11-30, cross-check with R12): the count does not stop or reset at
+   3. Every further matching attempt counts on and raises the hint again, until Rizzo acts on
+   it (`rizzo.md`), which zeroes the count. Refused attempts on water tiles neither count nor
+   reset it, and do not change the remembered tile state. Only a successful **natural-species**
+   placement resets it. People Stuff, the Water tool, the bulldozer, the Net and refusals for
+   lack of money leave it alone. A land tile inside a structure's footprint counts as invalid
+   terrain (20065, and it counts).
 5. **Success:** a new individual at full health (*h*<sub>max</sub>) and age 0 appears on the tile;
    the price is charged; sound 20023 for a plant, 20024 for an animal.
 
@@ -375,6 +410,11 @@ Let the card's type be *C*, cursor tile (*x*, *y*), footprint *s* = max(1, footp
    play this path is never taken. (corrected 2026-11-29, cross-check with R4)
 2. **Water tool** (kind 7): if the tile is land it becomes shallow water; if shallow it
    becomes deep (see [Terrain changes](#terrain-changes)). Sound 20027. Deep water: nothing.
+   The price (the record's, $100) is charged on each use that changes the tile, and goes to
+   the People Stuff line. On deep water the tool falls through to the ordinary structure rule
+   below; Water's terrain mask is land only, so nothing happens there: no sound, no charge.
+   With too little money nothing happens and the tile is not changed. When dragging, each new
+   tile entered is one use. (added 2026-11-30, cross-check with R12)
 3. **Any other structure:** the footprint is the square of tiles
    *x* − *s* + 1 … *x* by *y* − *s* + 1 … *y* (the cursor tile is the footprint corner with the
    largest x and y). Every footprint tile must be inside the map, must accept *C*, and must
@@ -448,6 +488,14 @@ When a tile's level changes (water tool, bulldozer; no disaster changes levels, 
   Neighbours are the four edge neighbours (±1 in x or y); diagonal neighbours are not
   affected, so deep water and land may touch at a corner. Neighbours outside the map are
   ignored. (corrected 2026-11-29, cross-check with R4)
+- edge masks (`park-rendering.md` §3) are updated for the tile and its neighbours. For the
+  sides at *x* = 0 (NW) and *x* = 127 (SE) the update uses the same storage-order row-wrap
+  neighbour as the map generator: the last tile of the row above, or the first tile of the row
+  below. That wrapped tile's kind decides the edited tile's bit, and the wrapped tile's own
+  facing bit is set or cleared. The deep/land knock-on change, however, never crosses the
+  wrap: the edit addresses that neighbour as *x* − 1 = −1 or *x* + 1 = 128, which is off the
+  map and ignored. A deep tile can therefore end up storage-adjacent to new land across the
+  wrap. The *y* edges do not wrap. (added 2026-11-30, cross-check with R12)
 - a path that ends up on water becomes a bridge, and back.
 
 (confidence: high)
@@ -743,7 +791,9 @@ Observations for O1/O2 (patched original under Wine):
 10. Fast-forward: an Elm sapling becomes a pole no earlier than ~2 game years after planting,
     and mature no earlier than 5 years.
 11. Check card ratings in a Tropical park: Iguana (cold limit 60 °F) rated good, Black Spruce
-    poor.
+    poor. (corrected 2026-11-30, cross-check with R12: Black Spruce is rated **good** (green) in
+    a Tropical park, *p* = 510 with wet rainfall, and fair (yellow) in Semi-Arid. Both were seen
+    in the running game. There is no upper bound.)
 12. Accept a free-trees gift email, then page the card strip back and forth and watch the
     free count drop (card shows $0 until it runs out); click the gift tree on water and check
     that a unit is used.
@@ -818,8 +868,8 @@ A. Only the Water item (175). Paths are kind 1 and are placed like other structu
 `interface.md` is corrected.
 
 **Q6. What chooses the card frame?**
-A. The run-time suitability rating: 8 good (green 3100), 16 fair (cyan 3101), 32 poor (blue
-3102); structures are always 8.
+A. The run-time suitability rating: 8 good (green 3100), 16 fair (yellow 3101), 32 poor (red
+3102); structures are always 8. (colour names corrected 2026-11-30, cross-check with R12)
 
 **Q7. Habitat placement, availability, the 32-card limit, re-clicking tools.**
 A. There is no "animal on a matching plant" rule; `interface.md` misread the water-form
@@ -869,9 +919,21 @@ From the wave 2 observation run O2 (2026-11-30, details in
 read with the palette as blue-green-red are yellow (255, 231, 0) and red (215, 0, 0). Please
 correct the colour names (the mapping of ratings to sprites is unchanged as far as seen).
 
+*Answer (answered 2026-11-30, R12):* only the names were wrong: good → 3100 green, fair → 3101
+yellow, poor → 3102 red. Corrected in "Climate suitability" and in `interface.md`. Seen again
+in a Tropical park: Black Spruce green, Black Cherry and others red. Confidence: high.
+
 **Q17. Card order.** "Natural types are sorted by name (byte order)", but in a Continental Cool
 park the tree strip's page 2 ends White Fir, White Oak, White Pine, **Sycamore**. Sycamore
 (type 170, the last tree record) sits after White Pine. What is the actual ordering rule?
+
+*Answer (answered 2026-11-30, R12):* a sort that stops one short. The strip's list is collected
+in table order and sorted by name in byte order, but the sorted range leaves out the last
+element, so the category's last available type in table order stays at the end. Predicted from
+the data and then seen in the running game: Grasses and Flowers end "… Venus Flytrap, Water
+Hyacinth, Water Lily, **Violet**" and Reptiles and Amphibians "… Rattlesnake, Salamander, Skink,
+Tree Frog, **Snapping Turtle**". In Shrubs, Mammals and Birds the left-out type (Winterberry,
+Wolf, Woodpecker) sorts last anyway. Body corrected ("Sort quirk"). Confidence: high.
 
 **Q18. Census names.** "How to verify" items 1 and 3 expect the census to show the placed
 object's own name ("Am Elm (sap)", "Mallard (water)"). The PDA's Park Census only ever listed
@@ -886,3 +948,98 @@ population"), read as the sum of the tree's three stages (following the next-sta
 the land and water forms. So "American Elm (n)" counts saplings, poles and mature elms, and
 "Mallard Duck (3)" counts the ducks on land and on water. The sapling, pole and water-form types
 never get a line of their own. Items 1 and 3 of How to verify should expect the card name.
+
+From implementation wave 2 (tasks 2A, sim core, and 2D, saved parks), answered by R12 on
+2026-11-30:
+
+**Q19 (from 2A). Black Spruce rating.** Verify item 11 expects poor in a Tropical park, but the
+record (cold limit 0, wet) gives *p* = 510, which rates good. Is there an upper bound, or is the
+verify item wrong?
+
+*Answer (answered 2026-11-30, R12):* the verify item is wrong. There is no upper bound and no
+heat limit: *p* = ⌊100 (*H* − *c*) / (*H* − *L*)⌋ is only compared with 50 and 95. Black Spruce
+is good in Tropical (wet rainfall, *p* = 510). In the running game its frame was green in a
+Tropical park and yellow (fair, wet-only plant in a moderate climate) in Semi-Arid. Verify item
+11 corrected. Confidence: high.
+
+**Q20 (from 2A). The Water tool's price.** Is the $100 charged per use, to People Stuff, only
+when the tile changes? What happens on deep water?
+
+*Answer (answered 2026-11-30, R12):* yes to all three. Each use that turns land into shallow or
+shallow into deep charges the record's price ($100) to the People Stuff line, with sound 20027.
+With too little money nothing happens and the tile stays as it was, silently. On deep water the
+tool falls through to the ordinary structure placement, which fails because Water's terrain
+mask is land only: no change, no sound, no charge. Dragging repeats per new tile. Body updated
+(People Stuff step 2). Confidence: high.
+
+**Q21 (from 2A). The invalid-terrain hint counter.** After the third attempt, does it reset or
+keep counting? Do attempts on water reset it? Do structure placements or the Water tool reset
+it?
+
+*Answer (answered 2026-11-30, R12):*
+- It keeps counting. The hint is raised again at every further matching attempt (4th, 5th, …)
+  until Rizzo acts on the hint, which zeroes the count and clears the hint (`rizzo.md`, terrain
+  hint). With Rizzo off nothing zeroes it, and the hint stays pending.
+- Refused attempts on water neither count nor reset it, and leave the remembered tile state
+  as it was. So land, water, land with the same land state counts 1, 2.
+- Only a successful natural-species placement resets it to 0. Structure placements, the Water
+  tool, bulldozing, netting and "not enough money" refusals do not touch it.
+
+Body updated (Natural species step 4). Confidence: high.
+
+**Q22 (from 2A). Edge masks after terrain edits at *x* = 0 and *x* = 127.** Do edits use the
+generator's row-wrap neighbours?
+
+*Answer (answered 2026-11-30, R12):* for the masks, yes. The NW side of a tile at *x* = 0 and
+the SE side of a tile at *x* = 127 are judged against the storage-order neighbour (last tile of
+the row above, first tile of the row below), and that neighbour's facing bit is updated too,
+exactly as the generator would compute it. The *y* edges never wrap. The deep/land knock-on
+conversion does not wrap: it targets *x* − 1 = −1 or *x* + 1 = 128, which is ignored, so the
+wrapped neighbour keeps its kind. Only the edited tile and its four real neighbours are
+redrawn; a wrapped neighbour's new mask shows at its next redraw. Body updated (Terrain
+changes). Confidence: high.
+
+**Q23 (from 2A). MERRYMERRY.** Does it persist across new parks in a session? Is it saved?
+
+*Answer (answered 2026-11-30, R12):* neither. The cheat sets the Merry-Go-Round available, but
+every park start reapplies the ranger-class unlocks, which make it available only from Wolf
+Class up. Park > New first resets the class to Skink, and a loaded park gets its saved class, so
+the card disappears again after either, unless the class is Wolf or higher. No save field holds
+it. (The ranger class itself **is** saved with the park, in `STAT`, and restored on load; 2D
+couldn't see it because every test save was at Skink. Pointer for `docs/formats/prk.md`.) Body
+updated ("Which objects can be bought"). Confidence: high.
+
+**Q24 (from 2A). Rating on moist ground.** Is "shifted one step drier" the rainfall classes
+shifted down one bit?
+
+*Answer (answered 2026-11-30, R12):* yes, combined with the original classes: the tolerated set
+on moist ground is classes OR (classes shifted down one bit). Wet (4) gains moderate (2),
+moderate gains dry (1), dry gains nothing. The same test is used for the card rating and for
+weekly plant health (`plants.md` §7). Body updated. Confidence: high.
+
+**Q25 (from 2D). Free units and saves.** A loaded park shows full prices, while within a session
+the running count survives a load. Confirm.
+
+*Answer (answered 2026-11-30, R12):* confirmed. The counts belong to the session's object
+table, are cleared only when the program starts, and are neither saved nor touched by Park >
+New or Open. A pending gift therefore carries over into any park opened or started later in
+the same session, and is lost on restart. Body corrected here and in `clock-and-money.md`
+(Gifts). Confidence: high.
+
+**Q26 (from 2D). Moisture and loading.** Moisture survives a load; R4's earlier "since it was
+last generated or loaded" implied that loading clears it. Confirm.
+
+*Answer (answered 2026-11-30, R12):* confirmed. The terrain bytes are loaded exactly as saved,
+moist bit included, and nothing clears the bit at load or ever after. The body already says so
+since R5's correction ("Terrain and tile states": "Nothing ever clears it; it is saved with the
+park"). Confidence: high.
+
+**Q27 (from 2D). Colour set in saved visitor records.** Is the value seen up to 97 the colour set?
+That fits 108 sets.
+
+*Answer (answered 2026-11-30, R12):* yes. That field of a `PERS` record is the visitor's colour
+set *n* (0–107, `park-rendering.md` §9), written and restored as is, so a loaded visitor keeps
+its clothes. The 0–65 range in older text was R2's error, corrected by R7. The same field
+exists on `CRET` records: on a structure in use it holds the colour set of the visitor using
+it, which the in-use frames are drawn with. It is 0 on idle structures and on everything else.
+Confidence: high for visitors, medium-high for the structure case.

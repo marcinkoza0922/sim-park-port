@@ -77,7 +77,7 @@ Away   5..8
 | `EntryTile` | `x,y` | 9 | structure entrance tile offset |
 | `ExitTile` | `x,y` | 1 | structure exit tile offset; defaults to the entrance |
 | `LLinger` | number | 6 | a visitor leaves the loop with chance 1/*k* per pass; default 3 |
-| `AltBase` | number | 2 | the still image is the first animation frame |
+| `AltBase` | number | 2 | an absolute sprite ID (not added to `BaseID`), drawn under the in-use frames while a visitor uses the structure; idle, the structure shows its 5000 + *N* still. Both uses in the data give the `BaseID` value. (corrected 2026-11-30, cross-check with R12: was "the still image is the first animation frame"; see `research/behaviour/objects.md`) |
 
 **Frame list**: comma-separated items, each a number or an inclusive range `a..b` (`1..4,4,5..7`).
 Repeats are allowed and common; no descending range occurs (the parser rejects one). Numbers

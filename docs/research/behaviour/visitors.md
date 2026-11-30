@@ -497,7 +497,10 @@ built (section 1). The game's happiness calculations concern plants and animals.
   trouser and hair colour while on a swing. Drawing a set-0 walker also leaves R2's shared
   substitution table as it was (so it does not count as "the visitor drawn last" for R2's
   index-119 quirk). (confidence: high for both; whether the BEAUREGARD cheat recolours a
-  set-0 walker is an open question)
+  set-0 walker is an open question) (answered 2026-11-30, R12: it does not. The cheat only
+  changes the substitution colours, and a set-0 walker is drawn without substitution, so it
+  keeps the art's colours. In-use frames, set 0 included, are recoloured. See
+  `park-rendering.md` §9.)
 - **Kudzu certainty.** The kudzu pressure jumps from just over 750 to 800, which makes the next
   kudzu roll certain (chance 1/1).
 - **The visitor's age** increases weekly and is saved, but nothing reads it.
@@ -536,8 +539,9 @@ threshold (that system was not studied).
 Open questions:
 
 - Disasters can be switched off per park; which control or option does that is not known.
-- Whether the BEAUREGARD cheat (R2 §9) recolours a walking visitor with colour set 0, which is
-  otherwise drawn without substitution.
+- ~~Whether the BEAUREGARD cheat (R2 §9) recolours a walking visitor with colour set 0, which is
+  otherwise drawn without substitution.~~ Answered (answered 2026-11-30, R12): no; see
+  `park-rendering.md` §9.
 - Whether disasters (fire, Garbage Dump, aliens) remove visitors on the tiles they clear.
 - The full Rizzo hint conditions involving visitors, paths, trash cans and hydrants (a hint
   or email spec).
