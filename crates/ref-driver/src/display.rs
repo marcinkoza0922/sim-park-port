@@ -37,19 +37,18 @@ impl GameWindow {
         let mut stack = vec![(root, 0_u8)];
         while let Some((parent, depth)) = stack.pop() {
             for child in conn.query_tree(parent)?.reply()?.children {
-                let attrs = conn.get_window_attributes(child)?.reply()?;
-                if attrs.map_state != MapState::VIEWABLE {
-                    continue;
-                }
-                if title(&conn, child)?.as_deref() == Some(WINDOW_TITLE) {
-                    let geo = conn.get_geometry(child)?.reply()?;
-                    let area = u32::from(geo.width) * u32::from(geo.height);
-                    if best.is_none_or(|(a, _)| area > a) {
-                        best = Some((area, child));
+                // Menus and boxes can close during the walk; X then answers a request about
+                // them with a Window error. Such a window is skipped.
+                let Ok(Some(found)) = candidate(&conn, child) else { continue };
+                match found {
+                    Candidate::Game(area) => {
+                        if best.is_none_or(|(a, _)| area > a) {
+                            best = Some((area, child));
+                        }
                     }
-                } else if depth < 3 {
                     // Window managers on a real desktop wrap clients in frame windows.
-                    stack.push((child, depth + 1));
+                    Candidate::Other if depth < 3 => stack.push((child, depth + 1)),
+                    Candidate::Other => {}
                 }
             }
         }
@@ -78,6 +77,26 @@ impl GameWindow {
         let y = i16::try_from(y)?.saturating_add(self.origin.1);
         Ok((x, y))
     }
+}
+
+/// What a viewable child window is during the search.
+enum Candidate {
+    /// A window titled [`WINDOW_TITLE`], with its area.
+    Game(u32),
+    Other,
+}
+
+/// Classifies `window`; `None` when it isn't viewable.
+fn candidate(conn: &RustConnection, window: Window) -> Result<Option<Candidate>> {
+    let attrs = conn.get_window_attributes(window)?.reply()?;
+    if attrs.map_state != MapState::VIEWABLE {
+        return Ok(None);
+    }
+    if title(conn, window)?.as_deref() == Some(WINDOW_TITLE) {
+        let geo = conn.get_geometry(window)?.reply()?;
+        return Ok(Some(Candidate::Game(u32::from(geo.width) * u32::from(geo.height))));
+    }
+    Ok(Some(Candidate::Other))
 }
 
 fn title(conn: &RustConnection, window: Window) -> Result<Option<String>> {

@@ -110,7 +110,14 @@ pub fn run(
         let img = match session.window().and_then(|w| capture::game_area(&w)) {
             Ok(img) => img,
             Err(_) if !session.alive() => return Ok((taken, End::GameExited)),
-            Err(e) => return Err(e),
+            Err(e) => {
+                // A transient X error (a window closing mid-capture) must not end a run of
+                // hours: this sample is skipped and its number is missing from the log.
+                writeln!(echo, "# sample {taken} skipped: {e:#}")?;
+                echo.flush()?;
+                taken += 1;
+                continue;
+            }
         };
         let changes = watch.update(&img);
         let keep = match opts.shots {
