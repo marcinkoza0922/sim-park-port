@@ -1,0 +1,131 @@
+//! State shared by every screen: game data, fonts, sounds, the sim, the renderer, the setup
+//! choices and the shell clock.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use park_assets::GameData;
+use park_formats::ini::Ini;
+use park_platform::{Framebuffer, Size};
+use park_render::ParkRenderer;
+use park_sim::{Climate, Difficulty, Sim, Tables};
+
+use crate::sound::{Output, Sounds};
+use crate::text::Fonts;
+use crate::ui;
+
+/// The setup choices carried through the launch screens (`interface.md`, Main menu: the
+/// new-game defaults).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setup {
+    pub name: String,
+    pub difficulty: Difficulty,
+    pub climate: Climate,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            name: "Ranger ".to_owned(),
+            difficulty: Difficulty::Easy,
+            climate: Climate::SemiArid,
+        }
+    }
+}
+
+/// Start-up options (from the command line).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Seed for the sim's generator; `None` takes one from the clock, as the original does.
+    pub seed: Option<u32>,
+    /// Where Park > Save writes and Play a Saved Park reads.
+    pub save_dir: Option<PathBuf>,
+    /// A saved park to open straight away (the original's command-line file argument).
+    pub load: Option<PathBuf>,
+    /// The park view's size in pixels; `None` fills the framebuffer (640 × 480 this wave).
+    pub view_size: Option<Size>,
+}
+
+#[derive(Debug)]
+pub struct Common {
+    pub data: Arc<GameData>,
+    pub ini: Option<Ini>,
+    pub fonts: Fonts,
+    pub sounds: Sounds,
+    pub sim: Sim,
+    pub renderer: ParkRenderer,
+    pub setup: Setup,
+    pub options: Options,
+    /// Shell time in milliseconds, advanced by each update.
+    pub now: u64,
+    /// The last pointer position in framebuffer pixels.
+    pub pointer: (i32, i32),
+    /// The framebuffer size the screens lay themselves out for.
+    pub size: Size,
+    /// The game's palette (master palette with system colours).
+    pub palette: [[u8; 3]; 256],
+    pub quit: bool,
+}
+
+impl Common {
+    pub fn new(data: Arc<GameData>, output: Option<Output>, options: Options) -> Self {
+        let ini =
+            data.dir().and_then(|d| d.resolve("SIMPARK.INI")).and_then(|p| Ini::open(&p).ok());
+        let seed = options.seed.unwrap_or_else(clock_seed);
+        let sim = Sim::new(Tables::from_game_data(&data), seed);
+        let palette = *data.palette().colors();
+        Self {
+            fonts: Fonts::new(),
+            sounds: Sounds::new(Arc::clone(&data), output),
+            renderer: ParkRenderer::new(Arc::clone(&data)),
+            sim,
+            ini,
+            setup: Setup::default(),
+            options,
+            now: 0,
+            pointer: (-1, -1),
+            size: Size::DEFAULT,
+            palette,
+            quit: false,
+            data,
+        }
+    }
+
+    /// Draws interface sprite `id` at (`x`, `y`).
+    pub fn sprite(&self, fb: &mut Framebuffer, id: u32, x: i32, y: i32) {
+        ui::sprite(fb, &self.data, id, x, y);
+    }
+
+    /// Where the video files are: `[smacker] path` from the INI, else `DATA`.
+    pub fn video_path(&self, file: &str) -> Option<PathBuf> {
+        let dir = self.data.dir()?;
+        let base = self.ini.as_ref().and_then(Ini::video_dir).unwrap_or("DATA");
+        dir.resolve(&format!("{base}\\{file}")).or_else(|| dir.resolve(&format!("DATA\\{file}")))
+    }
+
+    /// The framebuffer rectangle.
+    pub fn screen(&self) -> ui::Rect {
+        ui::Rect::new(
+            0,
+            0,
+            i32::try_from(self.size.width).unwrap_or(640),
+            i32::try_from(self.size.height).unwrap_or(480),
+        )
+    }
+
+    /// The directory saves go to: `--save-dir`, else the current directory.
+    pub fn save_dir(&self) -> PathBuf {
+        self.options.save_dir.clone().unwrap_or_else(|| PathBuf::from("."))
+    }
+}
+
+/// A seed from the wall clock (the original seeds from the system's uptime counter).
+fn clock_seed() -> u32 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    // Only the low bits matter for a seed.
+    #[expect(clippy::cast_possible_truncation, reason = "keeping the low 32 bits is the point")]
+    let seed = nanos as u32;
+    seed
+}

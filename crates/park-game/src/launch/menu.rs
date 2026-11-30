@@ -1,0 +1,125 @@
+//! The main menu (`interface.md`, Main menu): four hot labels on sprite 92. The sound system
+//! is shut down here, so the menu is silent.
+
+use park_platform::Framebuffer;
+
+use crate::common::{Common, Setup};
+use crate::input::Input;
+use crate::screen::Next;
+use crate::sound::id;
+use crate::text::FontId;
+use crate::ui::dialog::{Buttons, Dialog};
+use crate::ui::{Label, Rect, colour, ltrb};
+
+const BACKGROUND: u32 = 92;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    NewPark,
+    SavedPark,
+    Tutorial,
+    Exit,
+}
+
+/// The labels: rectangle, text, choice.
+pub const LABELS: [(Rect, &str, Choice); 4] = [
+    (ltrb(100, 110, 320, 260), "Start a|New Park", Choice::NewPark),
+    (ltrb(365, 140, 535, 280), "Play a|Saved Park", Choice::SavedPark),
+    (ltrb(170, 300, 315, 380), "Tutorial", Choice::Tutorial),
+    (ltrb(365, 315, 500, 380), "Exit", Choice::Exit),
+];
+
+/// The label under (`x`, `y`).
+pub fn hit(x: i32, y: i32) -> Option<Choice> {
+    LABELS.iter().find(|(r, _, _)| r.contains(x, y)).map(|&(_, _, c)| c)
+}
+
+#[derive(Debug)]
+pub struct MainMenu {
+    dialog: Option<Dialog<()>>,
+}
+
+impl MainMenu {
+    pub fn new(c: &mut Common) -> Self {
+        c.sounds.set_system(false);
+        c.sounds.want_music(false);
+        Self { dialog: None }
+    }
+
+    pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
+        if let Some(d) = &self.dialog {
+            let answer = match input {
+                Input::Press(x, y) => d.press(x, y, c.screen(), &c.fonts),
+                Input::Char(ch) => d.typed(ch),
+                _ => None,
+            };
+            if answer.is_some() {
+                self.dialog = None;
+            }
+            return None;
+        }
+        let Input::Press(x, y) = input else { return None };
+        match hit(x, y)? {
+            Choice::NewPark => {
+                c.sounds.play(id::MENU_CHOICE);
+                c.setup = Setup::default();
+                c.sounds.set_system(true);
+                Some(Next::Name)
+            }
+            Choice::SavedPark => {
+                c.sounds.play(id::MENU_CHOICE);
+                Some(Next::LoadPark)
+            }
+            Choice::Tutorial => {
+                c.sounds.play(id::MENU_CHOICE);
+                let path = c.ini.as_ref().and_then(|i| i.get("TUTORIAL", "path")).unwrap_or("");
+                // The port doesn't launch the separate tutorial program.
+                let text = format!("Cannot launch the tutorial ({path}).  Check the ini file.");
+                self.dialog = Some(Dialog::new(text, Buttons::Ok, ()));
+                None
+            }
+            Choice::Exit => {
+                c.sounds.play(id::MENU_EXIT);
+                Some(Next::Quit)
+            }
+        }
+    }
+
+    /// Shows a message over the menu (e.g. a saved park that didn't load).
+    pub fn message(&mut self, text: impl Into<String>) {
+        self.dialog = Some(Dialog::new(text, Buttons::Ok, ()));
+    }
+
+    pub fn dialog_open(&self) -> bool {
+        self.dialog.is_some()
+    }
+
+    pub fn draw(&self, fb: &mut Framebuffer, c: &Common) {
+        fb.fill(0);
+        c.sprite(fb, BACKGROUND, 0, 0);
+        let hover = if self.dialog.is_none() { hit(c.pointer.0, c.pointer.1) } else { None };
+        for &(rect, text, choice) in &LABELS {
+            let col = if hover == Some(choice) { colour::LAUNCH_HOT } else { colour::LAUNCH_TEXT };
+            Label::centred(rect, text, FontId::D, col).draw(fb, &c.fonts);
+        }
+        if let Some(d) = &self.dialog {
+            d.draw(fb, &c.fonts);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_hit_areas_follow_the_spec() {
+        assert_eq!(hit(212, 185), Some(Choice::NewPark));
+        assert_eq!(hit(450, 200), Some(Choice::SavedPark));
+        assert_eq!(hit(242, 338), Some(Choice::Tutorial));
+        assert_eq!(hit(430, 347), Some(Choice::Exit));
+        assert_eq!(hit(99, 185), None);
+        assert_eq!(hit(320, 185), None, "right edge is exclusive");
+        assert_eq!(hit(500, 379), None);
+    }
+}

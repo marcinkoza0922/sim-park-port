@@ -1,0 +1,20 @@
+//! The SimPark game shell: the start-up sequence, the launch screens and the park view on
+//! `park-platform`, driving `park-sim` and drawing with `park-render`.
+//!
+//! Screens form a state machine ([`screen::Screen`]); the [`shell::Shell`] implements the
+//! platform's `Game` trait around it. [`headless`] runs the same shell from a script of inputs
+//! and writes frames to PNG, for tests and for comparing with the original. Design notes:
+//! `docs/design/game-shell.md`.
+
+pub mod common;
+pub mod headless;
+pub mod input;
+pub mod launch;
+pub mod park;
+pub mod save;
+pub mod screen;
+pub mod shell;
+pub mod sound;
+pub mod text;
+pub mod ui;
+pub mod video;

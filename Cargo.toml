@@ -41,6 +41,7 @@ pollster = "1.0.3"
 wgpu = "30.0.2"
 # No adwaita title font (ab_glyph). park-platform adds the Android activity feature on Android.
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
+swash = "0.2.10"
 x11rb = { version = "0.13.2", features = ["xfixes", "xtest"] }
 
 # Dev/test speed: optimized dependencies (decoders, image/audio crates). Debug info and debug

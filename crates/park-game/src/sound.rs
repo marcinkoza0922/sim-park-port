@@ -1,0 +1,240 @@
+//! Interface sounds and music through `park-audio` (`interface.md`, Sounds; `objects.md`,
+//! Sounds).
+//!
+//! Every request is logged by sound number whether or not an output device exists, so tests
+//! and headless runs can check which sound an action chose. Requests made while the sound
+//! system is shut down (the main menu) or while "Sound Off" is set are dropped, as in the
+//! original, and not logged.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::fs::File;
+use std::io::BufReader;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use park_assets::GameData;
+use park_audio::{Audio, DwdStream, Looping, PlayParams, Priority, Sound, VoiceId};
+
+/// Sound numbers (`SOUNDZ.SPD` type 5, group ID + entry index).
+pub mod id {
+    /// Loop while the compass or the park map viewport is dragged.
+    pub const SCROLL_LOOP: u32 = 20001;
+    pub const TOOL: u32 = 20010;
+    pub const MAP_LAYER: u32 = 20011;
+    pub const CARD_PAGE: u32 = 20013;
+    pub const CARD_SELECT: u32 = 20014;
+    pub const EYE: u32 = 20015;
+    pub const PDA: u32 = 20022;
+    pub const PLANT_PLACED: u32 = 20023;
+    pub const ANIMAL_PLACED: u32 = 20024;
+    pub const STRUCTURE_PLACED: u32 = 20025;
+    pub const NET_CATCH: u32 = 20026;
+    pub const BULLDOZE: u32 = 20027;
+    pub const PDA_TAB: u32 = 20029;
+    pub const NEXT: u32 = 20043;
+    pub const BACK: u32 = 20044;
+    /// An empty slot in the retail data (the MERRYMERRY cheat plays it).
+    pub const EMPTY: u32 = 20061;
+    pub const REFUSED: u32 = 20065;
+    pub const MENU_CHOICE: u32 = 20068;
+    pub const MENU_EXIT: u32 = 20069;
+    pub const NAME_KEY: u32 = 20072;
+    pub const REGION: u32 = 20073;
+    pub const NEW_MAP: u32 = 20074;
+    pub const NEW_MAIL: u32 = 20084;
+    /// Microphone on Kudzu (kind 4), and the CATSNDOGS cheat.
+    pub const KUDZU: u32 = 4003;
+}
+
+/// The output side: an audio handle plus whatever keeps the device open.
+pub struct Output {
+    pub audio: Audio,
+    /// Dropping this stops the device (the cpal stream).
+    pub keep_alive: Option<Box<dyn std::any::Any>>,
+}
+
+impl fmt::Debug for Output {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Output").field("audio", &self.audio).finish_non_exhaustive()
+    }
+}
+
+/// Interface sound state and playback.
+#[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches, as in the original's menu"
+)]
+pub struct Sounds {
+    data: Arc<GameData>,
+    cache: BTreeMap<u32, Option<Sound>>,
+    output: Option<Output>,
+    music_path: Option<PathBuf>,
+    /// False while the sound system is shut down (main menu).
+    system_on: bool,
+    /// Options > Sound Off clears it.
+    effects_on: bool,
+    /// Options > Background Sounds Off clears it.
+    music_on: bool,
+    /// The music should be playing (a park or setup screen is up).
+    music_wanted: bool,
+    music_playing: bool,
+    loop_voice: Option<(u32, VoiceId)>,
+    /// Every sound that was started, in order (sound numbers).
+    log: Vec<u32>,
+}
+
+impl Sounds {
+    pub fn new(data: Arc<GameData>, output: Option<Output>) -> Self {
+        let music_path = data.dir().and_then(|d| d.resolve("BACKGND.DWD"));
+        Self {
+            data,
+            cache: BTreeMap::new(),
+            output,
+            music_path,
+            system_on: true,
+            effects_on: true,
+            music_on: true,
+            music_wanted: false,
+            music_playing: false,
+            loop_voice: None,
+            log: Vec::new(),
+        }
+    }
+
+    /// Opens the default output device (feature `sound`); `None` if there is none.
+    pub fn open_output() -> Option<Output> {
+        #[cfg(feature = "sound")]
+        {
+            match park_audio::CpalOutput::open_default(park_audio::Config::new(48_000)) {
+                Ok((audio, out)) => {
+                    return Some(Output { audio, keep_alive: Some(Box::new(out)) });
+                }
+                Err(e) => log::warn!("no sound: {e}"),
+            }
+        }
+        None
+    }
+
+    /// Sounds started so far, oldest first.
+    pub fn log(&self) -> &[u32] {
+        &self.log
+    }
+
+    pub fn effects_on(&self) -> bool {
+        self.effects_on
+    }
+
+    pub fn music_on(&self) -> bool {
+        self.music_on
+    }
+
+    fn sound(&mut self, number: u32) -> Option<Sound> {
+        let data = &self.data;
+        self.cache
+            .entry(number)
+            .or_insert_with(|| data.sound(number).and_then(|b| Sound::parse_dwd(b).ok()))
+            .clone()
+    }
+
+    fn audible(&self) -> bool {
+        self.system_on && self.effects_on
+    }
+
+    /// Plays sound `number` once.
+    pub fn play(&mut self, number: u32) {
+        if !self.audible() {
+            return;
+        }
+        self.log.push(number);
+        let Some(sound) = self.sound(number) else { return };
+        if let Some(out) = &mut self.output {
+            out.audio.play(&sound, PlayParams::default());
+        }
+    }
+
+    /// Starts a held loop (the scroll sound), replacing any other.
+    pub fn start_loop(&mut self, number: u32) {
+        self.stop_loop();
+        if !self.audible() {
+            return;
+        }
+        self.log.push(number);
+        let Some(sound) = self.sound(number) else { return };
+        if let Some(out) = &mut self.output {
+            let params = PlayParams::default().looping(Looping::Forever).priority(Priority::HIGH);
+            let voice = out.audio.play(&sound, params);
+            self.loop_voice = Some((number, voice));
+        }
+    }
+
+    pub fn stop_loop(&mut self) {
+        if let (Some((_, voice)), Some(out)) = (self.loop_voice.take(), &mut self.output) {
+            out.audio.stop(voice, 0);
+        }
+    }
+
+    /// Shuts the sound system down (main menu) or starts it again.
+    pub fn set_system(&mut self, on: bool) {
+        self.system_on = on;
+        if !on {
+            self.stop_loop();
+            if let Some(out) = &mut self.output {
+                out.audio.stop_all(None, 0);
+            }
+        }
+        self.sync_music();
+    }
+
+    pub fn set_effects(&mut self, on: bool) {
+        self.effects_on = on;
+        if !on {
+            self.stop_loop();
+            if let Some(out) = &mut self.output {
+                out.audio.stop_all(Some(park_audio::Bus::Effects), 0);
+            }
+        }
+    }
+
+    pub fn set_music(&mut self, on: bool) {
+        self.music_on = on;
+        self.sync_music();
+    }
+
+    /// Whether the current screen wants the background music.
+    pub fn want_music(&mut self, wanted: bool) {
+        self.music_wanted = wanted;
+        self.sync_music();
+    }
+
+    fn sync_music(&mut self) {
+        let should = self.system_on && self.music_on && self.music_wanted;
+        if should == self.music_playing {
+            return;
+        }
+        self.music_playing = should;
+        let Some(out) = &mut self.output else { return };
+        if !should {
+            out.audio.stop_music(300);
+            return;
+        }
+        let Some(path) = &self.music_path else { return };
+        let stream = File::open(path).and_then(|f| DwdStream::new(BufReader::new(f)));
+        match stream {
+            Ok(s) => {
+                if let Err(e) = out.audio.play_music(Box::new(s.looping(true)), 300) {
+                    log::warn!("music: {e}");
+                }
+            }
+            Err(e) => log::warn!("music {}: {e}", path.display()),
+        }
+    }
+
+    /// Once per frame: lets the audio side top up the music and return finished sounds.
+    pub fn update(&mut self) {
+        if let Some(out) = &mut self.output {
+            out.audio.update();
+        }
+    }
+}
