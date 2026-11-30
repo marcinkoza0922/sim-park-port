@@ -160,7 +160,11 @@ exists briefly inside the random map generator (below). Confidence: high.
 | Deep water | 4 | sprite 3020 + *m* |
 | anything else | | nothing (never produced by the game) |
 
-- Bit 3 (value 8) is a soil attribute used by placement rules, not by drawing.
+- Bit 3 (value 8) is a soil attribute used by plant health and by the placement-hint tile
+  state, not by drawing. It is the
+  **moist** flag of `objects.md` and [`plants.md`](plants.md#7-moisture) section 7, which
+  decides rainfall tolerance for plants; the "soil bit" in section 13 is the same flag.
+  (corrected 2026-11-30, cross-check with R5)
 - The high four bits:
   - on shallow and deep water tiles, they are the **edge mask** *m*;
   - on land tiles, they're occupancy flags (ignored by drawing).
@@ -297,8 +301,9 @@ the next. For tile (*x*, *y*) with anchor (*X*, *Y*):
 3. **Animals and visitors** standing on this tile or on its four neighbours, cut into strips
    (see [Animals and visitors](#8-animals-and-visitors)). The neighbours are taken in a fixed
    order: (*x*−1, *y*), (*x*, *y*−1), (*x*, *y*), (*x*+1, *y*), (*x*, *y*+1). Within one tile's
-   list, creatures are drawn in list order (believed: order of arrival on the tile;
-   confidence low).
+   list, creatures are drawn in list order: order of arrival on the tile, since a creature
+   entering a tile (placed or walking in) is appended to the end of its list (corrected
+   2026-11-30, cross-check with R6; confidence high).
 
 After all tiles, the facility footprint outline (if any) is drawn on top.
 
@@ -413,7 +418,9 @@ Confidence: high for the drawing formula, medium-high for the movement descripti
 
 - Walking along *x* (±*x*, up-left or down-right): side 0.
 - Walking along *y* (±*y*, up-right or down-left): side 1.
-- Standing or turning: the facing value 1–8 is side 0 for 1–4 and side 1 for 5–8.
+- Standing or turning: the facing value 1–8 is side 0 for 1–4 and side 1 for 5–8. For
+  animals these are the eight turning states of `animals.md` §5; animals never stand
+  (corrected 2026-11-30, cross-check with R6).
 - Side-1 creatures are drawn **mirrored** (section 6). Art for down-right and up-left therefore
   serves down-left and up-right too.
 - This applies to visitors and to animals (categories 16, 32, 64, and flyers). Plants and
@@ -463,11 +470,11 @@ are painted in nine **substitutable palette indices**:
 | hair | 57 |
 | skin (3 shades) | 115, 117, 119 |
 
-Each visitor carries a **colour-set number** *n* from 0 to 65, assigned by the simulation
-(believed random, confidence low). When the sprite is drawn, each of the nine indices is
-replaced by the set's colour (the rest of the sprite is unchanged). Write
-*n* = 18 *a* + 3 *b* + *c* with *a* = 0–3, *b* = 0–5, *c* = 0–2 (and *n* ≤ 65, so *a* = 3
-only goes with *b* = 0–3). Then the set's colours are:
+Each visitor carries a **colour-set number** *n* from 0 to 107, drawn uniformly (rand(108))
+when the visitor is created and kept through facility visits (see
+[`visitors.md`](visitors.md#9-colour-sets-and-remarks)). When the sprite is drawn, each of the
+nine indices is replaced by the set's colour (the rest of the sprite is unchanged). Write
+*n* = 18 *a* + 3 *b* + *c* with *a* = 0–5, *b* = 0–5, *c* = 0–2. Then the set's colours are:
 
 | *a* | shirt → | *b* | trousers → | *c* | hair → | skin → |
 |---|---|---|---|---|---|---|
@@ -475,10 +482,19 @@ only goes with *b* = 0–3). Then the set's colours are:
 | 1 | 149, 147, 146 | 1 | 68, 66 | 1 | 102 | 118, 119, 101 |
 | 2 | 74, 71, 80 | 2 | 236, 238 | 2 | 35 | 130, 132, 133 |
 | 3 | 214, 211, 209 | 3 | 52, 55 | | | |
-| | | 4 | 61, 60 | | | |
-| | | 5 | 100, 101 | | | |
+| 4 | 155, 157, 159 | 4 | 61, 60 | | | |
+| 5 | 179, 177, 176 | 5 | 100, 101 | | | |
 
-All values are hard-coded. Confidence: high.
+All values are hard-coded. Confidence: high. (corrected 2026-11-30, cross-check with R7: the
+table has 108 sets, not 66, including shirts 4 and 5 above, and the assignment is uniform
+over all 108)
+
+Exception: a **walking** visitor whose set is 0 is drawn with no substitution at all (the
+art's own colours: trousers 210, 244 and hair 57). A facility in use always substitutes, even
+with set 0. Drawing such a walker leaves the shared substitution table untouched, so it never
+becomes "the visitor drawn last" in the index-119 quirk below. Whether the BEAUREGARD cheat
+recolours a set-0 walker is not known (open question in `visitors.md`). (added 2026-11-30,
+cross-check with R7; confidence: high except for the cheat)
 
 **Cheat "BEAUREGARD"** (stored reversed among the executable's embedded strings, together
 with the other cheat words). Typing it toggles a mode in which every visitor gets the same
@@ -719,7 +735,7 @@ order.
 | Seasonal object bases | 5000 / 6000 / 7000; dead 4000; card 8000 | hard-coded | high |
 | Creature track | *v* ∈ 0…48, centre 24; offset (trunc((5*v*−120)/3), −trunc(7\|*v*−24\|/8)) | hard-coded | high |
 | Strip bands | 40 px half tiles; neighbour bands as in the table | hard-coded | high |
-| Visitor colour sets | 66 sets, table above | hard-coded | high |
+| Visitor colour sets | 108 sets, table above (corrected 2026-11-30, cross-check with R7) | hard-coded | high |
 | Footprint outline colour | 251 | hard-coded | high |
 | Overview colours | land 116, shallow 186, deep 212, tree 163, shrub 167, flower 227, path 0, fire 143, facility 67, visitor 255, mammal 39, bird 41, reptile 221 | hard-coded | high |
 | Overview backgrounds | 245 (setup preview), 93 (map window); frame 98, 101; view rectangle 253 | hard-coded | high |
@@ -792,10 +808,14 @@ in-use facility layering. The compass and Park Map positions agree with `interfa
 
 Open questions:
 
-- How a creature's colour-set number is assigned (believed random per visitor; simulation spec).
-- Order of creatures within one tile's list (affects only same-tile overlaps).
-- Which frame an animated object or creature shows (animation spec, task 1A / R4); this spec
-  only fixes where and how the chosen frame is drawn.
+- ~~How a creature's colour-set number is assigned (believed random per visitor; simulation spec).~~
+  Answered by R7 (2026-11-30): uniform random 0–107 when a visitor is created, kept through
+  facility visits; see [`visitors.md`](visitors.md#9-colour-sets-and-remarks).
+- ~~Order of creatures within one tile's list (affects only same-tile overlaps).~~ Answered by
+  R6 (2026-11-30): order of arrival, see §5.
+- ~~Which frame an animated object or creature shows (animation spec, task 1A / R4); this spec
+  only fixes where and how the chosen frame is drawn.~~ Answered by R6 (2026-11-30) for
+  animals: `animals.md` §5–§7. Structure frames are R7's.
 - Whether the saved park stores the view origin (task 2D).
 - Exact full-screen video palette handling (task 1C).
 - `park-tool` and `sprite.md` should be updated by the implementation side: palette bytes are

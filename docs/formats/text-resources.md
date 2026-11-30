@@ -62,13 +62,14 @@ Away   5..8
   the keyword's first 8 letters, ignoring case. The data relies on this once: group 35750
   writes `Turner` for `Turn`. The parser follows the rule, lists such lines as *inexact*, and
   keeps lines matching no keyword as *unknown* (none in the retail data).
-- A keyword given twice is rejected (not observed; what the original does then is unknown).
+- A keyword given twice is rejected by the parser (not observed in the data). The original
+  keeps the last occurrence (open question 5; corrected 2026-11-30, cross-check with R6).
 
 | Key | Value | Count | Meaning (from `objects.md`) |
 |---|---|---|---|
 | `BaseID` | number | 90 | frame *f* is the sprite with flat ID `BaseID` + *f* |
-| `Speed` | number (1–8) | 79 | the frame advances every *v* ticks of the animation counter |
-| `Simple` | number (always 1) | 25 | simplified animal drawing |
+| `Speed` | number (1–8) | 79 | progress step per movement tick; the frame advances once per tick while walking (`animals.md` §3, §6; corrected 2026-11-30, cross-check with R6) |
+| `Simple` | number (always 1) | 25 | simplified animal drawing; any nonzero value (corrected 2026-11-30, cross-check with R6) |
 | `Toward` | frame list | 82 | animals: moving toward the viewer; structures: a visitor arriving |
 | `Away` | frame list | 67 | animals: moving away; structures: a visitor leaving |
 | `Loop` | frame list | 11 | structures: a visitor using it |
@@ -240,11 +241,22 @@ R0,R1,W1,R4,W1,R3,E
    Is the trailing `/` variant meaningful?
 3. **`Turn` lists.** 8 or 12 entries: one per direction pair? What does 0 mean, "no frame"?
    (`objects.md` gives medium confidence for `Turn`.)
+   *Answered (R6, 2026-11-30; `animals.md` §5–§7):* the list is four equal blocks of
+   ⌊*n*/4⌋ frames (2 or 3), one block per kind of quarter turn. In order the blocks pass
+   through facing east, sweep south, face west and sweep north. The eight turning states use
+   them as blocks 0, 1, 2, 3, 3, 0, 1, 2, mirrored for states 5–8. A turn shows one block
+   entry per tick. `Turn` and `Loop` fill the same list. Frame 0 is `BaseID` + 0 like any
+   other frame: it shows nothing when that sprite does not exist. It means "no frame" only
+   with `BaseID 0`.
 4. **`Loop 0`** in group 39300: no sprite exists at `BaseID` + 0. Is it "no loop" or does it
    show the still image?
+   *Answered (R6):* neither. It is a one-frame loop whose frame is empty, so nothing is
+   overlaid on the Tent's idle image while a visitor is inside.
 5. **Duplicate keys** in a definition: the original's behaviour is unknown; the parser rejects
    them (none in the data).
+   *Answered (R6):* the last occurrence wins; a later list replaces an earlier one.
 6. **`Simple`** is always 1. Is any other value meaningful?
+   *Answered (R6):* only zero versus nonzero matters (nonzero = drawn whole).
 7. **Encyclopedia section 4** carries different content for plants and animals; whether the
    field guide shows it differently isn't known (field guide not yet specified).
 8. **Email group 1** (the test message): does the game ever send it?

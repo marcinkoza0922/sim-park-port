@@ -124,7 +124,7 @@ both exist the animation definition's value wins (they agree in the shipped data
 | 4 | 0x10 | Mammals |
 | 5 | 0x20 | Birds |
 | 6 | 0x40 | Reptiles and Amphibians (also the jumping fish) |
-| 7 | 0x80 | Flies (added to a mammal or bird: Bat 0x90, flying birds 0xA0) |
+| 7 | 0x80 | Flies (added to a mammal or bird: Bat 0x90, flying birds 0xA0). Dirt Path, Packed Earth and Garbage, although recorded as plain People Stuff (0x08), behave as ground coverings; see [People Stuff](#people-stuff-and-other-structures) step 4 (corrected 2026-11-30, cross-check with R7) |
 
 Grouse, Roadrunner and the three water-bird forms are birds without the fly bit (0x20). The
 table's ranges: 1–57 trees (19 species × sapling, pole, mature), 58–76 shrubs, 77–100
@@ -215,16 +215,17 @@ the data's `Turner` is read as `Turn` and `EntryTile` as its 8-letter prefix):
 |---|---|
 | `BaseID b` | Frame numbers below are relative: sprite ID = *b* + frame. The path uses 0, i.e. absolute IDs. |
 | `Toward`, `Away`, `Loop` | Frame lists, comma-separated numbers and `a..b` ranges, repeats allowed. Animals: frames when moving toward or away from the viewer. Structures: the arriving, leaving and in-use sequences of a visitor using it. |
-| `Turn` | Turning frames (animals). |
-| `Speed v` | Animation divisor: the frame advances every *v* ticks of the individual's animation counter. |
-| `Simple 1` | Simplified animal drawing. |
+| `Turn` | Turning frames (animals). `Turn` and `Loop` fill the same list; the last one given wins. (corrected 2026-11-30, cross-check with R6) |
+| `Speed v` | Movement step: an animal's progress changes by *v* per movement tick, and its frame index is the progress divided by *v*, so the frame advances once per tick while walking (`animals.md` §3, §6). Not used by structures. (corrected 2026-11-30, cross-check with R6) |
+| `Simple 1` | Simplified animal drawing (any nonzero value; corrected 2026-11-30, cross-check with R6). |
 | `AltBase` | Structure: when present, the still image is the first animation frame instead of 5000 + *N*. |
 | `EntryTile dx,dy` / `ExitTile dx,dy` | Structure entrance and exit tile offsets. Exit defaults to the entrance. |
 | `LLinger k` | Structure: a visitor in the in-use loop leaves at the end of each pass through the loop with chance 1/*k*. Default 3. |
 
 The definition is parsed the first time the type is drawn or used. How the frames are drawn
-belongs to the rendering spec (R2). (confidence: high for keywords and the ID rule, medium for
-`Turn`, `Simple` and `Speed` semantics)
+belongs to the rendering spec (R2). (confidence: high for keywords and the ID rule; `Turn`,
+`Simple` and `Speed` semantics are now high, settled in `animals.md` §5–§7 (corrected
+2026-11-30, cross-check with R6))
 
 ## Behaviour
 
@@ -308,14 +309,18 @@ Bulldozer and Net repeat on every mouse move. Animal tools act once per click.
 Each tile has a terrain level: **land**, **shallow water** or **deep water**. Two derived
 states matter for placement and health:
 
-- **occupied land**: a land tile inside a structure's footprint (not a path);
+- **occupied land**: a land tile inside a structure's footprint (not a path, Packed Earth or
+  Garbage; see the next section, corrected 2026-11-30, cross-check with R7);
 - **developed land**: a land tile under a path or inside a structure's footprint;
-- **moist**: a tile that is water, or has ever been water since it was last generated or
-  loaded. Filling water in with the bulldozer leaves the tile moist.
+- **moist**: a tile that is water, low-lying land of a generated map (height below 110, the
+  "soil bit" of `park-rendering.md` section 13), or a tile that has been water at any time
+  since the map was generated. Nothing ever clears it; it is saved with the park. Filling water in with the
+  bulldozer leaves the tile moist. (corrected 2026-11-30, cross-check with R5: new maps do
+  start with moist land; see [`plants.md`](plants.md#7-moisture))
 
 A tile **accepts** a type when the type's terrain mask includes the tile's level and the tile
-is not occupied land. (confidence: high for the rules; medium for "moist" persisting, and its
-initial state on new maps is unknown)
+is not occupied land. (confidence: high for the rules, including how "moist" starts and
+persists)
 
 ### Placing objects
 
@@ -374,7 +379,14 @@ Let the card's type be *C*, cursor tile (*x*, *y*), footprint *s* = max(1, footp
    have no fixed object. If any tile fails, nothing happens (no sound).
 4. **Success:** the structure is placed; sound 20025; the price is charged (see the quirk on
    free credits). Every land tile of the footprint becomes occupied and developed land, and
-   any animals or visitors standing on those tiles are removed from the park.
+   any animals or visitors standing on those tiles are removed from the park. Exception:
+   Dirt Path (173), Packed Earth (174) and Garbage (188) are **ground coverings**: they only
+   make a land tile developed, the tile does not become occupied, and nothing standing on it
+   is removed. Animals and visitors walk on them, visitors even where they lie on water
+   (bridges), and visitors never "enter" them (`visitors.md`). The only other observable
+   difference: litter may replace Packed Earth (`visitors.md` section 8). Drawing, picking,
+   the layer buttons and the map treat them as ordinary People Stuff (confidence: medium for
+   this last point). (corrected 2026-11-30, cross-check with R7)
 5. The structure's **anchor** is the footprint corner (*x* − *s* + 1, *y*). The **entrance**
    is anchor + (entrance dx, entrance dy), a tile just outside the footprint in the shipped
    data. If a path is on the entrance tile, the path joins the structure (below).
@@ -422,7 +434,8 @@ ones. (confidence: high)
 
 ### Terrain changes
 
-When a tile's level changes (water tool, bulldozer, disasters):
+When a tile's level changes (water tool, bulldozer; no disaster changes levels, corrected
+2026-11-30, cross-check with R5):
 
 - every individual on the tile whose terrain mask does not include the new level is removed
   (plants, structures, paths and animals alike: the water tool on a building's footprint
@@ -441,16 +454,23 @@ When a tile's level changes (water tool, bulldozer, disasters):
 
 Whenever an individual is added to the park (placed, born or arriving):
 
-- if its type has an *attracts* type, and that type currently has no individuals in the
-  park, the attracted type is queued for arrival;
+- if its type has an *attracts* type, and that type's population as recorded at the end of
+  the previous week is 0, the attracted type is queued for arrival. For the four land forms
+  with a water form the recorded population includes the water form; types without a card
+  always count as 0 (corrected 2026-11-30, cross-check with R6: was "currently has no
+  individuals");
 - if it is a structure with a *visitor draw*, a visitor is queued.
 
-The queue holds each type at most once and at most 20 types. Adding to a full queue drops
-the most recently queued type (the last one) and puts the new type in its place, so the
-oldest entries are kept. (corrected 2026-11-29, cross-check with R4) Once a week one type is taken from the front:
+The queue holds each type at most once and at most 20 types. It works as a stack: a new
+type goes in at the front, and adding to a full queue first drops the **oldest** entry (the
+one at the back). (corrected 2026-11-30, cross-check with R7: earlier versions said the
+newest entry is replaced and the oldest are kept) Once a week one type is taken from the
+front, i.e. the most recently queued type arrives first:
 
 - a visitor appears within ±3 tiles (clamped to the map) of a random individual structure
-  whose type has a *visitor draw*; with none in the park, on a random tile as below;
+  whose type has a *visitor draw* (a random such type present in the park, then a random
+  individual of it; details in [`visitors.md`](visitors.md#1-where-visitors-come-from),
+  added 2026-11-30, cross-check with R7); with none in the park, on a random tile as below;
 - anything else appears on a random tile with 1 ≤ x ≤ 126 and 1 ≤ y ≤ 126;
 - the arrival happens only if the tile accepts the type (and, for a plant, has no fixed
   object). Otherwise the arrival is lost.
@@ -496,7 +516,9 @@ Animals: the first case that applies is used.
 - *Weak:* health below ⌊*h*<sub>max</sub> / 4⌋: loses ⌊*v* / 2⌋.
 - *Overpopulation:* with population *P* of the type and cap *Q* (below), when *P* > *Q*, with
   probability (*P* − *Q*) / *Q* the animal loses ⌊*v* / 2⌋. (When the chance fails, the next
-  cases are tried.)
+  cases are tried.) *P* is the population recorded at the end of the previous week, not the
+  live count. It includes the water form for the four land forms, and is 0 for types without
+  a card (`animals.md` §11). (corrected 2026-11-30, cross-check with R6)
 - *Cold:* *k* > 0.001: loses ⌊*v* · *k*⌋.
 - *Otherwise:* with disturbance 4 on developed land loses ⌊*v* / 2⌋; then it feeds (below).
 
@@ -507,19 +529,26 @@ The population cap *Q* is hard-coded from the animal's own *food groups*: 100 if
 bird (bit 1); otherwise 600 for reptiles (bit 9); otherwise 400 for medium mammals (bit 7);
 otherwise 100 for large mammals or deer (bits 2 or 5); otherwise 600.
 (confidence: medium for the order and amounts; high for the thresholds 0.01 and 0.001 and the
-divisor 16)
+divisor 16. The tree and shrub/grass/flower rules are confirmed exact by R5, confidence high,
+with precisions in [`plants.md`](plants.md) section 2; corrected 2026-11-30, cross-check with
+R5)
 
 #### Feeding (animals)
 
 Flying animals choose a random prey type, weighted by population, among types (other than
-their own) with individuals in the park whose food groups meet their diet; they eat
+their own) with individuals at the previous week's census whose food groups meet their diet
+(corrected 2026-11-30, cross-check with R6: not the live count); they eat
 *e* = min(appetite, prey individual's health) from one random individual of it, which loses
 that much health. With no prey, a diet including fish or insects eats up to *appetite* from
-the park's fish pool (the number of water tiles) or insect pool. The animal's health then
+the park's fish pool (the number of water tiles) or insect pool. Fish come first, and insects
+are tried only when the fish pool is empty. Both pools are rebuilt by the weekly census and
+used up by flyers during the week (`animals.md` §10; corrected 2026-11-30, cross-check with
+R6). The prey weights are the previous week's census populations. The animal's health then
 changes by trunc((2*e* / appetite − 1) · *v*): +*v* when fully fed, −*v* when starving.
 With appetite 0 the formula is undefined; the original then changes health by 0. No flying
 animal in the data has appetite 0, so this never happens with the shipped table. (corrected 2026-11-29, cross-check with R4)
-Non-flying animals forage locally (outside this spec). (confidence: medium)
+Non-flying animals forage locally: see `animals.md` §9 (corrected 2026-11-30, cross-check
+with R6). (confidence: medium)
 
 The **food census** (weekly) sums, per food group, supply = Σ *v* · population over types in
 that group and demand = Σ appetite · population over animals whose diet includes it. It is
@@ -543,10 +572,13 @@ one if *alternate breeding* is set):
 - a plant offspring needs an empty tile, or a tile holding Charred Ground, a dead shrub or
   flower, or a dead tree stage whose own offspring type is 0 (most saplings); that object is
   replaced;
-- offspring start at full health, animals then lose rand(⌊*h*<sub>max</sub> / 2⌋ + 1); types
-  with *h*<sub>max</sub> ≤ 1 never produce offspring.
+- offspring start at full health, animals then lose rand(⌊*h*<sub>max</sub> / 2⌋ + 1). If
+  the **offspring** type's *h*<sub>max</sub> ≤ 1 the new individual is not added (the parent's
+  *h*<sub>max</sub> doesn't matter). (corrected 2026-11-30, cross-check with R5: an earlier
+  version read as if it were the parent's)
 
-(confidence: medium for the odds and conditions, high for the radii)
+(confidence: medium for the odds and conditions, high for the radii; for plants the rules are
+confirmed exact by R5, confidence high, with precisions in [`plants.md`](plants.md) section 4)
 
 #### Growth (trees)
 
@@ -557,13 +589,15 @@ health is set to the new stage's *h*<sub>max</sub>. American Elm: sapling → po
 
 #### Aging and death
 
-Every week every natural individual's age increases by 1. Once age > lifespan, each week has
+Every week every live natural individual's age increases by 1; dead plants don't age
+(corrected 2026-11-30, cross-check with R5). Once age > lifespan, each week has
 a 1-in-6 chance of death by old age. Structures do not age.
 
 At health 0 an individual dies. A dead plant whose type has a 4000 + *N* or 7000 + *N* image
 stays on its tile as a dead plant; any other dead individual is removed. Each week a dead
-plant revives (health ⌊*h*<sub>max</sub> / 2⌋) with chance 2 / (6 · *h*<sub>max</sub> + 1); otherwise,
-unless it is a non-final tree stage, it is removed with chance 1/100. (confidence: medium)
+plant revives (health ⌊*h*<sub>max</sub> / 2⌋, age reset to 0) with chance 2 / (6 · *h*<sub>max</sub> + 1); otherwise,
+unless it is a non-final tree stage, it is removed with chance 1/100. (confidence: high; the
+age reset added 2026-11-30, cross-check with R5; full rules in [`plants.md`](plants.md))
 
 ### Image selection
 
@@ -592,7 +626,7 @@ Animated types (those with an animation definition) are drawn from their animati
 | 20065 | natural species: cannot afford, or terrain not accepted |
 | 21000 + *N* | species call, ambient only (corrected 2026-11-29, cross-check with R4) |
 | 4001 | Garbage Dump disaster |
-| 4003 | microphone on Kudzu |
+| 4003 | microphone on Kudzu; start of the Kudzu disaster (`plants.md` section 8) (corrected 2026-11-30, cross-check with R5) |
 
 (confidence: high)
 
@@ -615,8 +649,8 @@ Animated types (those with an animation definition) are drawn from their animati
 | Tree crowding square | 5 × 5 centred | hard-coded | high |
 | Growth chance | 1/6 per week | hard-coded | high |
 | Old-age death chance | 1/6 per week once age > lifespan | hard-coded | high |
-| Dead plant: revive / removal | 2 / (6 · *h*<sub>max</sub> + 1); 1/100 | hard-coded | medium |
-| Arrival queue | 20 types, one arrival per week; when full, the newest entry is replaced | hard-coded | medium |
+| Dead plant: revive / removal | 2 / (6 · *h*<sub>max</sub> + 1); 1/100 | hard-coded | high (corrected 2026-11-30, cross-check with R5) |
+| Arrival queue | 20 types, one arrival per week; a stack: newest arrives first, oldest dropped when full (corrected 2026-11-30, cross-check with R7) | hard-coded | high |
 | Visitor arrival spread | ±3 tiles | hard-coded | medium |
 | Arrival area | 1…126 in x and y | hard-coded | medium |
 | Ranger-class unlocks | Duck: Rizzo Award (204); Owl: Ranger Award (203); Wolf: Merry-Go-Round (181) | hard-coded | high (corrected 2026-11-29, cross-check with R4) |
@@ -645,8 +679,10 @@ order of the climate names in the executable's strings; shared with `clock-and-m
 - **Buying a tree plants a sapling.** The card is the mature tree at $50; the object placed is
   its sapling (offspring type). Saplings and poles have no card and price 0.
 - **Cherry, Palm, Ponderosa and Sycamore saplings** list themselves as offspring; all other
-  saplings list 0. So those four saplings can reproduce (if old and healthy enough), and when
-  dead they block seedlings instead of being overgrown.
+  saplings list 0. Every sapling has brood size 0, so no sapling ever reproduces; the
+  difference only shows when they are dead: those four block seedlings (and litter) instead
+  of being overgrown. Poles do reproduce (brood 2–4, offspring the sapling). (corrected
+  2026-11-30, cross-check with R5: an earlier version said the four saplings can reproduce)
 - **Water forms:** a Mallard Duck card placed on water creates "Mallard (water)"; the two forms
   point at each other as offspring, so ducks born on water are water forms and vice versa.
   Snapping Turtle's land form cannot stand on water but its water form can, so on water the
@@ -675,7 +711,8 @@ order of the climate names in the executable's strings; shared with `clock-and-m
 - **Food-shortage brood halving:** during reproduction an animal type compares its diet's
   census balance per individual; if it is negative, each individual's brood is halved
   (rounded up) with even odds. The balance is divided as an unsigned number, so it is only
-  ever negative when the type has exactly one individual. (confidence: low)
+  ever negative when the type has exactly one individual. (confidence: high, confirmed by R6;
+  corrected 2026-11-30, cross-check with R6, was low)
 - **Disturbance on plants:** plants with disturbance 4 can only be on developed land if a path
   or structure footprint was there before; in practice the rule affects animals walking on
   paths. (confidence: medium)
@@ -738,11 +775,16 @@ Per field:
 
 Open questions:
 
-- How non-flying animals forage, move and choose tiles (and how appetite works for them).
-- What the insect pool counts.
-- Whether new maps start with land near water marked moist.
+- ~~How non-flying animals forage, move and choose tiles (and how appetite works for them).~~
+  Answered by R6 (2026-11-30): see `animals.md` §4 and §9.
+- ~~What the insect pool counts.~~ Answered by R5 (2026-11-30): an eighth of the tiles
+  whose occupants carry food group 0, 2, 3, 4, 6, 8, 10 or 13 (mostly plants); see
+  `plants.md` section 10.
+- ~~Whether new maps start with land near water marked moist.~~ Answered by R5
+  (2026-11-30): yes, generated land below height 110 starts moist; see `plants.md`.
 - The criteria for ranger promotions are outside this spec.
-- How visitors choose and use structures (`Loop`, `LLinger`, entrance and exit), and the
+- ~~How visitors choose and use structures (`Loop`, `LLinger`, entrance and exit)~~
+  Answered by R7 (2026-11-30) in [`visitors.md`](visitors.md). Still open: the
   people-stuff spending line's label in the budget.
 - Fire, Kudzu, garbage, aliens and the Garbage Dump are only sketched.
 
@@ -807,7 +849,9 @@ A. Undefined in the formula; the original changes health by 0. No flying animal 
 
 **Q14. What happens when the arrival queue is full?**
 A. The most recently queued entry is dropped and the new type takes its place; the oldest
-19 are kept.
+19 are kept. (corrected 2026-11-30, cross-check with R7: this answer was wrong. New types go
+in at the front and the weekly arrival takes the front, so the queue is a stack; when it is
+full, the **oldest** entry is dropped and the 19 newest are kept, plus the new one.)
 
 **Q15. Type numbers for the special kinds and award unlocks.**
 A. Added to the special-kinds table and the constants: Dirt Path 173, Water 175, Garbage

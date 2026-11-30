@@ -116,7 +116,7 @@ what a sound *sounds like* was not checked).
 | 20073 | a climate region is picked |
 | 20074 | New map |
 | 20084 | the new-mail flag starts flashing |
-| 4003 | microphone on an object of kind 4, and the CATSNDOGS cheat |
+| 4003 | microphone on an object of kind 4, the CATSNDOGS cheat, and the start of the Kudzu disaster (menu or random; [`plants.md`](plants.md) section 8) (corrected 2026-11-30, cross-check with R5) |
 
 ### Text
 
@@ -493,25 +493,30 @@ down per tile step; exact conversion belongs to the renderer spec).
 | none (arrow) | nothing | nothing |
 | Net (30) | picks the animal under the pointer (only mammals, birds, reptiles count); if there is one, plays 20026 and removes it from the park. Free. | repeats on every move |
 | Bulldozer (31) | picks a plant or people-stuff object under the pointer, else whatever is on the tile; objects of kind 2 or 3 are refused silently; otherwise plays 20027 and removes it. With nothing on the tile, it dries the tile one level (deep water → shallow, shallow → land; `objects.md`) and plays 20027 if that worked; bare land: nothing. (corrected 2026-11-29, cross-check with R4) Free. | repeats on every move |
-| Microphone (32) | picks any object under the pointer and plays 20010, then: a person (an object whose seven category bits are all zero: visitors and other people walking the park) plays a random voice line from one of four `RIZZO.SPD` type 5 sound groups, 1000 (36 lines), 1100 (16), 1200 (13) or 1300 (9), the group chosen by a 2-bit value of that person; an object of kind 4 plays 4003; a plant or animal "speaks" (see Microphone on plants and animals) | no repeat |
+| Microphone (32) | picks any object under the pointer and plays 20010, then: a visitor (an object whose seven category bits are all zero; visitors are the only such objects, corrected 2026-11-30, cross-check with R7) plays a random voice line from one of four `RIZZO.SPD` type 5 sound groups, 1000 (36 lines), 1100 (16), 1200 (13) or 1300 (9), the group being the visitor's colour-set number mod 4 (`visitors.md` section 9); an object of kind 4 plays 4003; a plant or animal "speaks" (see Microphone on plants and animals) | no repeat |
 | Trees, Shrubs, Grasses (50–52) | places the selected card's object on the tile (rules below) | repeats on each new tile |
 | Mammals, Birds, Reptiles (53–55) | places the selected animal on the tile | no repeat |
 | People Stuff (56) | places the selected object (rules below); a footprint highlight follows the pointer | repeats on each new tile |
 
-Microphone on plants and animals: only for objects that are available to the player. The game
+Microphone on plants and animals: only for objects whose report type is available to the
+player; a water form (Mallard (water) etc.) reports as its land form, using the land form's
+name and records (corrected 2026-11-30, cross-check with R6). The game
 queues a short spoken report and plays it in order:
 1. the species name: Rizzo voice clip 28000 + object ID (`RIZZO.SPD` type 10, group 28003);
 2. if the individual's condition is at least 60% of its maximum, one or two "content" lines
-   (Rizzo voice groups 2900–3000 range), varying with how many of its kind are around and, for
-   types rated good for the climate (suitability 8, see the card strip), a random extra
-   line (corrected 2026-11-29, cross-check with R4);
-3. otherwise lines naming each problem (water, climate, predation, food, age, and so on) that
-   accounts for more than 20% of its total unhappiness, with a random choice among 2–4 variants
-   per problem.
-Each line exists in two voice variants (adjacent clip numbers); which variant an individual uses
-is fixed per individual but effectively arbitrary. Confidence: medium for the structure, low for
-the exact clip choice (the line selection is simulation-dependent; R10 and the happiness spec
-should own it).
+   (Rizzo voice group 2900). For animals the line depends on how many different food species
+   it has in the park (none below four), not on how many of its own kind are around. For types
+   rated good for the climate (suitability 8) with no climate unhappiness, and only with six
+   or more food species, a random extra line follows (corrected 2026-11-30, cross-check with
+   R6; exact rules in `animals.md` §15);
+3. otherwise lines naming each problem (water, climate, predation, food, disturbance; never
+   age) that accounts for more than 20% of its species' recent unhappiness. Climate is named
+   whenever it is nonzero. There is a random choice among 1–4 variants per problem (group
+   3000; corrected 2026-11-30, cross-check with R6).
+Most lines exist in two voice variants (adjacent clip numbers); which variant an individual uses
+is fixed per individual but effectively arbitrary. Clips 3015, 3018 and 3023 have a single
+voice. Confidence: high for the structure and line selection, which are now in `animals.md`
+§15; low for what the clips say (R10) (corrected 2026-11-30, cross-check with R6).
 
 Placement of plants and animals:
 1. Cost = the object's price, or 0 while it has free placements left (then one is used).

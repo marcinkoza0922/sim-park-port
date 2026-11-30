@@ -124,10 +124,10 @@ confirm. (confidence: high for the formula, low for the meaning)
 
   That is roughly *U* = 213 + 2*P* + *P*<sub>B</sub> units per week, plus *P* + 1 in the first
   week of each month, where *P* is the number of species present and *P*<sub>B</sub> the number
-  of those in pass B's category.
+  of those in pass B's category (trees; corrected 2026-11-30, cross-check with R5).
   - **Units per frame.** Each 125 ms frame runs min(*r* · *k*, *W* + 208) units, where
-    *r* = ⌊(*W* + 247) / 40⌋ and *W* = Σ over species present of 4 (pass B's category, probably
-    trees) or 3 (all others). *k* is the catch-up factor: *k* = ⌈*d* / 125⌉, where *d* is
+    *r* = ⌊(*W* + 247) / 40⌋ and *W* = Σ over species present of 4 (trees, pass B's category;
+    corrected 2026-11-30, cross-check with R5) or 3 (all others). *k* is the catch-up factor: *k* = ⌈*d* / 125⌉, where *d* is
     the whole number of milliseconds past the frame's 125 ms deadline at the moment the work
     runs. Work only runs once the deadline has passed, so *d* ≥ 1 and *k* ≥ 1. *k* is 1
     normally (*d* ≤ 125) and larger after a slow frame or a stall.
@@ -147,7 +147,8 @@ confirm. (confidence: high for the formula, low for the meaning)
 1. Wait until at least 5000 ms after the previous week started.
 2. Climate update: recompute *T*, the vegetation state and the cold level for the current *t*.
 3. Per-species passes, each visiting every species present in the park in a random order:
-   pass A for all; pass B for one plant category only; pass C **only in the first week of each
+   pass A for all; pass B for the tree species only (tree growth, see
+   [`plants.md`](plants.md); corrected 2026-11-30, cross-check with R5); pass C **only in the first week of each
    month** (*w* = 0), the monthly update; pass D for all.
 4. Two park-wide updates.
 5. A final per-species pass over all species.
@@ -160,7 +161,8 @@ step 2 of the same week, close to the end of the 5 s window, not at its start.
 The contents of the passes belong to other subsystems (growth, animals, visitors). For this
 spec, what matters is that monthly logic runs on week 0 of each month, and that the year-end
 runs after the last week of December and before the first January climate update.
-(confidence: high for the order and the monthly gating, medium for "one plant category")
+(confidence: high for the order and the monthly gating, and for pass B covering trees only;
+corrected 2026-11-30, cross-check with R5)
 
 **Display refresh:** the money and date shown in the park view are polled every frame and
 redrawn when the balance or *t* changes. (confidence: high)
@@ -173,7 +175,11 @@ redrawn when the balance or *t* changes. (confidence: high)
   measuring wall-clock time from the week's start, so the pause counts toward the 5 s floor.
   On resume, work may wait up to 5 s before restarting; see
   [Starting and resuming the clock](#starting-and-resuming-the-clock). The random disaster rolls, made every 5 s of real time, are also suspended.
-  Animation updates tied to the simulation stop. The park view stays interactive. (confidence:
+  Animation updates tied to the simulation stop: creature movement (animals, visitors) and
+  facility animations stop from the very next frame, and restart together with simulation work
+  after resuming (at once, or 0–5 s later; see below). They do not wait for a week's 5 s
+  floor: they keep running after a week's work is done. (corrected 2026-11-30, cross-check
+  with R7; confidence: high) The park view stays interactive. (confidence:
   medium-high for the toggle; medium for which menu item issues it, assumed to be "Pause" on the
   top menu)
 - The clock is stopped while a park is being created or loaded, and starts running when the
@@ -231,14 +237,15 @@ In this order:
 
 1. Balance from last year ← *M*.
 2. Tax Revenue ← *G*, the yearly grant for the difficulty (table above).
-3. Park Revenue ← 10 · *V* mod 65,536, where *V* is the number of visitors (people) in the park
-   at that moment. The product is kept to 16 bits, which only matters above 6,553 visitors.
+3. Park Revenue ← 10 · *V* mod 65,536, where *V* is the number of visitors walking the park
+   at that moment; visitors inside facilities aren't counted (corrected 2026-11-30,
+   cross-check with R7). The product is kept to 16 bits, which only matters above 6,553 visitors.
 4. Eco Awards, Plants, Animals, People Stuff ← 0.
 5. *M* ← min(*M* + *G* + Park Revenue, 999,999).
 
 The 999,999 cap is applied only here. Other income can push *M* above it until the next
-year-end clamps it. (confidence: high for the formula; medium-high that *V* is the current
-visitor head-count)
+year-end clamps it. (confidence: high for the formula and for *V* being the walking
+visitors, those inside facilities not counted; corrected 2026-11-30, cross-check with R7)
 
 #### Spending: buying from the card strip
 
@@ -302,7 +309,7 @@ hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000.
 | 1 | gazebo rental, wedding | accept | $500; 16 visitors |
 | 2 | gazebo rental, pond-scum club | accept | $300; 13 visitors |
 | 3 | gazebo rental, Bridge Club | accept | $300; 4 visitors |
-| 4 | gazebo rental, Deer Hunter's club | accept | $400; 40 visitors of a second visitor type (probably hunters) |
+| 4 | gazebo rental, Deer Hunter's club | accept | $400; 40 **Deer** (type 111), not visitors (corrected 2026-11-30, cross-check with R7) |
 | 5 | gazebo rental, graduation party | accept | $800; 40 visitors |
 | 6 | gazebo rental, Maxis picnic | accept | $500; 32 visitors |
 | 7 | gazebo rental, Maxis office space | accept | $2,000; 100 visitors |
@@ -322,9 +329,13 @@ sent. It is the same counter that makes the Rizzo Award (Duck), Ranger Award (Ow
 Merry-Go-Round (Wolf) cards available in `objects.md`. (corrected 2026-11-29, cross-check with
 R4)
 
-On accepting a gazebo rental, the stated number of visitors is spawned at random valid tiles
+On accepting a gazebo rental, the stated number of visitors (Deer for entry 4) is spawned at random valid tiles
 within about ±5 tiles of the gazebo (it fails if no valid tile is found), then the money is
-added. Gazebo requests only arrive while the park has at least one gazebo. (confidence: high for
+added. (corrected 2026-11-30, cross-check with R7: the gazebo is a random one; each tile is
+anchor + 5 − rand(10) per axis, i.e. −4 … +5, clamped to 1 … 126 and redrawn until it is
+land and not occupied; after 500 failed draws for one individual the rental stops with an
+error and no money is paid. The gazebo then plays its in-use animation. Details in
+[`visitors.md`](visitors.md#1-where-visitors-come-from).) Gazebo requests only arrive while the park has at least one gazebo. (confidence: high for
 amounts and the budget line; medium for "on accept" and "on closing a read message")
 
 **Emails that mention money but move none:** entries 85 ("$2,500 donation"), 86 ("$500"),
@@ -364,7 +375,7 @@ lines)
 | Season indicator boundaries (*t*) | 10, 22, 34, 46 | hard-coded | high |
 | Vegetation thresholds (°F) | rising half: green above 40; falling half: winter below 30, autumn 30–49, green at 50 and above | hard-coded (as °F + 50: 90, 80, 100) | high |
 | Cold-level formula | clamp(trunc((82 − *T*)/12), 0, 3) | hard-coded | high |
-| Gazebo visitor scatter | ±5 tiles around the gazebo | hard-coded | medium |
+| Gazebo visitor scatter | −4 … +5 tiles from the gazebo's anchor per axis, clamped 1 … 126 (corrected 2026-11-30, cross-check with R7) | hard-coded | high |
 
 Climate table (hard-coded). Temperatures in °F, as stored values minus 50. The setup screen
 shows these as "Lo", "Hi" and "Rain in/yr":
@@ -469,8 +480,10 @@ and cold states, the exact work-batching constants, and when exactly email money
 
 Open questions:
 
-- Is *V* (year-end visitor count) the number of visitors physically in the park at that moment?
-  The evidence points to the live visitor head-count, but this needs observation.
+- ~~Is *V* (year-end visitor count) the number of visitors physically in the park at that moment?~~
+  Answered by R7 (2026-11-30): yes, the visitors walking the park at that moment; visitors
+  inside a facility (on a swing, at a table) are not counted. See
+  [`visitors.md`](visitors.md#10-what-the-number-of-visitors-affects).
 - Does the clock keep running while the PDA is open, during modal dialogs, or when the window
   loses focus? Modal Windows dialogs almost certainly freeze it, since they block the game's
   idle loop; the PDA case is unknown.
