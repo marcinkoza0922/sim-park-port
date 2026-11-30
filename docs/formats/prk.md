@@ -44,7 +44,7 @@ appear exactly once (high, every save):
 |---|---|---|
 | `INFO` | 116 | platform tag and version; the rest uninitialised |
 | `MAP ` | 68 + *w*·*h* | map size, climate, vegetation state, ranger name, terrain |
-| `STAT` | 52 | budget, money, random generator, calendar step, temperature, difficulty |
+| `STAT` | 52 | budget, money, random generator, calendar step, temperature, ranger class, difficulty |
 | `CRET`* | 20 | one per individual: plant, animal, structure, path tile, dead plant |
 | `PERS`* | 20 | one per visitor |
 | `NSPC`* | 516 | one per species with a population history |
@@ -100,7 +100,8 @@ thresholds over a four-year run in Continental Warm: 1 when *T* > 90 (first half
 ≥ 100 (second half), 2 at 80 ≤ *T* < 100 in the second half, 3 otherwise. A new park
 inherits the value from the park played before it in the same session (and so does the
 temperature in `STAT`) until its first weekly update; see [Findings](#findings-for-the-behaviour-specs).
-(high)
+(high; confirmed by R12, `clock-and-money.md` "Vegetation state": the session has one park
+record, and starting a park doesn't reset the vegetation state, *T* or the cold level)
 
 ### Terrain byte
 
@@ -143,7 +144,8 @@ temperature in `STAT`) until its first weekly update; see [Findings](#findings-f
 | 0x20 | u32 | random generator state | high |
 | 0x24 | u32 | calendar step *s* (R1) | high |
 | 0x28 | u16 | week phase: 7 between weeks; 0 and 4 seen in saves made while a week's work was in progress | medium |
-| 0x2a | u16 | temperature *T* of the last climate update, °F + 50 | high |
+| 0x2a | u8 | temperature *T* of the last climate update, °F + 50 | high |
+| 0x2b | u8 | ranger class: 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk | medium (see below) |
 | 0x2c | u8 | difficulty: 0 Easy, 1 Medium, 2 Hard | high |
 | 0x2d | 3 | uninitialised | high |
 | 0x30 | u32 | 0 | medium |
@@ -164,6 +166,13 @@ How each was established:
   with the date on screen (step 47 = December week 3, 52 = January week 0 of year 1).
 - **Temperature**: matches R1's formula at every save (Continental Warm *L* = 40,
   *H* = 130: step 18 → 107, 19 → 111, 213 → 118, 47 → 43).
+- **Ranger class**: R12 (`objects.md` Q23, `events.md` §4.6) says the class is saved in
+  `STAT`, as the byte after the temperature, and its card unlocks are reapplied on load.
+  No save above Skink class exists to check it against: every save seen has 0 at +0x2b,
+  which is what Skink gives. The temperature was read as a u16 before; it always fits a
+  byte (the climates' *T* stays within 0–255), so reading +0x2a as a byte and +0x2b as the
+  class changes no value read from a real save. (medium: the offset comes from R12, the
+  data only agrees)
 - **Week phase**: 7 in almost every save. Saves made right after the date changed (when
   R1 says the next week's work is under way) held 0 and 4, and in those saves some species'
   histories already had the current week's sample and others didn't (see `NSPC`). That
@@ -181,7 +190,7 @@ use the same 20-byte record.
 | 1 | u8 | progress *v* across the tile (0–48, R2 §8); 24 when just placed; 0 on plants and structures | medium |
 | 2 | u8 | 0 | medium |
 | 3 | u8 | flags: 0x10 on everything except paths; 0x80 (with 0x10) on dead plants | high |
-| 4 | u32 | on visitors a number from 6 to 97 in the saves (16 visitors), believed to be the colour-set number of R2 §9, though R2 gives 0–65; 0 on everything else | medium for "visitor-only", low for the meaning |
+| 4 | u32 | colour set (0–107, R2 §9 as corrected by R7): on a visitor its own set (6 to 97 seen in the saves, 16 visitors); on a structure in use the set of the visitor using it, which its in-use frames are drawn with; 0 on idle structures and everything else | high for visitors, medium-high for structures (R12, `objects.md` Q27) |
 | 8 | u16 | object type number (R4); 0 on visitors | high |
 | 10 | u16 | *x* | high |
 | 12 | u16 | *y* | high |
@@ -204,9 +213,9 @@ use the same 20-byte record.
 - **Visitors** (`PERS`) have type 0, health 85, flags 0x10, motion and progress like
   animals. Accepting the pond-scum gazebo rental added 13 `PERS` records around the gazebo
   at once (R1: 13 visitors) and set the gazebo's state byte to 2. (high)
-- **What is not here**: the free-unit counts of gift emails, the ranger class, the arrival
-  queue, the hint counter, the layer visibility mask and the view origin (see
-  [Not stored](#not-stored)).
+- **What is not here**: the free-unit counts of gift emails, the arrival queue, the hint
+  counter, the layer visibility mask and the view origin (see [Not stored](#not-stored)).
+  The ranger class is in `STAT`.
 
 ## `NSPC`: species records
 
@@ -307,21 +316,23 @@ state:
   game's count wasn't reset.) (high)
 
 Not found in any field, and not testable with these saves (each would need its event to
-happen): the ranger class, the arrival queue, the hint
-counter, the MERRYMERRY cheat state, the cold level, insect and fish pools, active
+happen): the arrival queue, the hint counter, the cold level, insect and fish pools, active
 disasters. A park that holds any of these may add chunks or use fields marked unknown.
+The MERRYMERRY cheat is not saved (R12, `objects.md` Q23): every park start or load
+reapplies the ranger-class unlocks. The ranger class is in `STAT` (+0x2b).
 
 ## Importing a park (M8)
 
 What a loader needs, in order:
 1. `MAP `: the size, climate, vegetation state and name; terrain bytes as stored (kind,
    moist, edge masks, land flags). Recomputing the masks gives the same values.
-2. `STAT`: money, the seven budget lines, step, temperature, difficulty; the generator
+2. `STAT`: money, the seven budget lines, step, temperature, ranger class, difficulty; the generator
    state if the port wants it (the port's own generator is a different sequence, R1 Q4).
 3. `CRET`: for each record, the object type, tile, age and health; the path join mask;
    dead plants by flag 0x80. Recompute footprints from the object table and the anchor.
    Animal motion and progress can be reset to standing at the tile centre.
-4. `PERS`: visitors (type 0) with their colour set.
+4. `PERS`: visitors (type 0) with their colour set; a structure in use keeps its user's
+   colour set in its `CRET` record.
 5. `NSPC`: population histories for the graphs (optional).
 6. `EML `, `GRAF`: the email list and graph slots.
 
@@ -354,8 +365,9 @@ describes for loading.
   them, and a load within the same session doesn't reset the running count (see
   [Not stored](#not-stored)).
 - **R1 year-end and purchases: confirmed** to the dollar (see `STAT`).
-- **R2 §9 colour sets: question.** If `PERS` +4 is the colour-set number, the game
-  assigns values above 65 (up to 97 seen).
+- **R2 §9 colour sets: answered.** `PERS` +4 is the visitor's colour set (0–107; R2's
+  0–65 was corrected by R7), confirmed by R12 (`objects.md` Q27), which adds the same field
+  on a structure in use.
 
 ## Open questions
 
@@ -364,5 +376,6 @@ describes for loading.
 - The animal motion codes and facings, against R2 §8 and the animation definitions.
 - The week phase numbering.
 - Exactly where the view is placed when a park is loaded right after launch.
-- The ranger class, free units, arrival queue, hint counter and cheat state: not seen in
-  any field (their events didn't happen in these saves).
+- The arrival queue and hint counter: not seen in any field (their events didn't happen in
+  these saves). Free units and MERRYMERRY are not saved (R12); the ranger class is at
+  `STAT` +0x2b (R12), unverified against a save above Skink.

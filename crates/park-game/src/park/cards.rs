@@ -13,7 +13,7 @@ pub const ARROW_DOWN: u32 = 26;
 /// Card picture = 8000 + object type.
 pub const CARD_PICTURE_BASE: u32 = 8000;
 
-/// The frame drawn over a card: 3100 green (good), 3101 cyan (fair), 3102 blue (poor).
+/// The frame drawn over a card: 3100 green (good), 3101 yellow (fair), 3102 red (poor).
 pub fn frame_sprite(rating: Rating) -> u32 {
     match rating {
         Rating::Good => 3100,

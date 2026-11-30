@@ -1,5 +1,5 @@
 //! The `STAT` chunk: the budget, money, random generator, calendar step, week progress,
-//! temperature and difficulty.
+//! temperature, ranger class and difficulty.
 
 use crate::Result;
 use crate::reader::Reader;
@@ -60,7 +60,10 @@ pub struct Stat {
     /// +0x28: which part of the week's work is in progress (7 between weeks).
     pub week_phase: u16,
     /// +0x2a: the temperature of the last climate update, °F + 50.
-    pub temperature: u16,
+    pub temperature: u8,
+    /// +0x2b: the ranger class, 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk (`objects.md`: saved in
+    /// `STAT` and restored on load). Not checked: no save above Skink has been seen.
+    pub ranger_class: u8,
     /// +0x2c: the difficulty (0 easy, 1 medium, 2 hard).
     pub difficulty: u8,
     /// The body as stored, including padding bytes the game leaves uninitialised.
@@ -86,18 +89,34 @@ impl Stat {
         let rng_state = r.u32()?;
         let step = r.u32()?;
         let week_phase = r.u16()?;
-        let temperature = r.u16()?;
+        let temperature = r.u8()?;
+        let ranger_class = r.u8()?;
         let difficulty = r.u8()?;
         if Difficulty::from_raw(difficulty).is_none() {
             return Err(r.error(format!("difficulty {difficulty} outside 0..=2")));
         }
         let mut raw = [0; LEN];
         raw.copy_from_slice(body);
-        Ok(Self { budget, money, rng_state, step, week_phase, temperature, difficulty, raw })
+        Ok(Self {
+            budget,
+            money,
+            rng_state,
+            step,
+            week_phase,
+            temperature,
+            ranger_class,
+            difficulty,
+            raw,
+        })
     }
 
     pub fn difficulty(&self) -> Option<Difficulty> {
         Difficulty::from_raw(self.difficulty)
+    }
+
+    /// The ranger class's name, if the byte is in range.
+    pub fn ranger_class_name(&self) -> Option<&'static str> {
+        ["Skink", "Duck", "Owl", "Wolf", "Elk"].get(usize::from(self.ranger_class)).copied()
     }
 
     /// Year number (year 0 is the first), month (0 = January) and week in the month (0–3).

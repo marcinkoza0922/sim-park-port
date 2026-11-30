@@ -192,7 +192,8 @@ Points where the two differ in detail:
 
 - ~~**Card frame colour.**~~ Answered by the R4 cross-check (2026-11-29): no stored field.
   The frame shows the climate suitability rating, computed at run time: 8 good → 3100
-  green, 16 fair → 3101 cyan, anything else (32 poor) → 3102 blue. People Stuff is always 8.
+  green, 16 fair → 3101 yellow, anything else (32 poor) → 3102 red (colour names corrected
+  by R12: cyan and blue were a palette byte-order misreading). People Stuff is always 8.
   `interface.md` and `objects.md` now agree.
 - ~~**Kind 7.**~~ Answered: only Water (175) is kind 7, and paths are kind 1, as the data shows.
   `interface.md` has been corrected.
