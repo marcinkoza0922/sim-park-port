@@ -735,4 +735,13 @@ Open questions:
 
 ## Questions from implementation
 
-None yet.
+1. **Food-shortage brood halving** (3B, 2026-11-30; `objects.md` "Edge cases and quirks",
+   confirmed by R6 but not specified here). What exactly is "its diet's census balance per
+   individual"? The port takes Σ (supply − demand) over the diet's groups 0–15 from the last
+   census, divided by the type's live count at the breeding pass, so it is negative only for
+   a lone individual with a negative balance; the halving coin is drawn per individual
+   (after its season roll and the age and health checks, before rand(*b* + 1)). Open:
+   whether the balance is summed over the diet's groups (or taken per group, or for one
+   group); whether groups 15 (insects, demand only) and 14 count; which population divides
+   (live count, census population, graph population); and where the coin falls in the draw
+   order.
