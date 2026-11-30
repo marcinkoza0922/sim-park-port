@@ -1,0 +1,16 @@
+[package]
+name = "park-render"
+description = "SimPark's isometric park renderer into the 8-bit framebuffer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+park-assets.workspace = true
+park-formats.workspace = true
+park-platform.workspace = true
+park-sim.workspace = true

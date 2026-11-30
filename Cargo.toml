@@ -24,6 +24,9 @@ publish = false
 
 [workspace.dependencies]
 park-formats = { path = "crates/park-formats" }
+park-assets = { path = "crates/park-assets" }
+park-sim = { path = "crates/park-sim" }
+park-render = { path = "crates/park-render" }
 park-smacker = { path = "crates/park-smacker" }
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }

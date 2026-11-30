@@ -1,13 +1,17 @@
 # Architecture overview
 
-Current state: M1 (asset access) in progress. There is no game yet; the root `sim-park-port`
-binary is a placeholder.
+Current state: M1–M2 crates done; wave 2 (M4, the first playable slice) has its contract in
+place (`park-assets`, `park-sim`, `park-render`). There is no game binary yet; the root
+`sim-park-port` binary is a placeholder.
 
 ## Crates
 
 | Crate | Kind | Purpose |
 |---|---|---|
 | `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), structured text resources (`anim_def`, `call_text`, `encyclopedia`, `email`, `rizzo_script`), 8-bit Windows bitmaps (`bmp`), the object table (`object_table`), `SIMPARK.INI` with Windows paths mapped onto the game directory (`ini`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
+| `crates/park-assets` | library | The game data loaded once (`GameData`): the four archives, the screen palette (master palette with the Windows system colours in 0–9 and 246–255), the object table, all animation definitions, and sprites (decoded on first use), sounds and other resources by **flat ID** across archives (`FlatIndex`). Shared by the game, the renderer and the tools. |
+| `crates/park-sim` | library | The simulation, headless and deterministic: `Sim` (commands in, events out, 125 ms ticks, 40-tick weeks), `ParkView` (terrain, fixed objects with footprints, creatures per tile, calendar, money), `Tables` (what the sim takes from the game data). Wave 2 step 0: contract and stubs; 2A fills in the rules. Design: [`../design/sim.md`](../design/sim.md). |
+| `crates/park-render` | library | The park renderer into the 8-bit framebuffer: `blit` (hotspot, mirroring, clipping, colour remap, pixel hit test) and `Camera` (tile ↔ pixel) are complete; `ParkRenderer` (draw, outline, pick, overview) is a stub that 2B fills in. |
 | `crates/park-smacker` | library, **LGPL-2.1-or-later** | Smacker video: a Rust port of FFmpeg 8.1.3's demuxer and video decoder, frame-exact with it. Frames come out as 8-bit indices plus the 256-colour palette. Provenance in its `PROVENANCE.md`; design in `docs/design/video-decoding.md`. |
 | `crates/park-audio` | library | Audio runtime: a deterministic fixed-point mixer (voices with volume, loops, fades and a voice limit with stealing; effects and music buses), streamed looping music (`BACKGND.DWD`), `SoundBank` (sounds by game sound number), an offline renderer with WAV export, and cpal output behind the `cpal` feature. The game thread talks to the mixer through lock-free queues only. Design in `docs/design/audio.md`; `examples/play.rs` plays or renders any sound. |
 | `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`, `smk` (video frames to PNG), `text` (parsed text resources; `--check` parses them all), `objects` (the object table as a table or CSV), `ini` (the parsed INI and where its paths resolve). |
@@ -20,6 +24,12 @@ binary is a placeholder.
 
 ```
 SIMPARK/ (player's files, git-ignored)
+  └─ park_assets::GameData ── everything below, loaded once, flat IDs across archives
+       ├─ park_sim::Tables ──> park_sim::Sim ── commands, ticks ──> ParkView
+       └─ park_render::ParkRenderer ── ParkView + Camera ──> Framebuffer (park-platform)
+
+Inside park-formats:
+SIMPARK/
   └─ game_dir::GameDir ── resolves paths ignoring case
        └─ spd::Archive (whole file in memory, index validated up front)
             ├─ sprite::Sprite ──(palette::Palette)──> RGBA

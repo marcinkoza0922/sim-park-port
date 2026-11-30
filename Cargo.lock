@@ -1462,6 +1462,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "park-assets"
+version = "0.1.0"
+dependencies = [
+ "park-formats",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "park-audio"
 version = "0.1.0"
 dependencies = [
@@ -1490,6 +1498,25 @@ dependencies = [
  "thiserror 2.0.21",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "park-render"
+version = "0.1.0"
+dependencies = [
+ "park-assets",
+ "park-formats",
+ "park-platform",
+ "park-sim",
+]
+
+[[package]]
+name = "park-sim"
+version = "0.1.0"
+dependencies = [
+ "park-assets",
+ "park-formats",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

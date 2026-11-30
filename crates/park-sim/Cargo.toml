@@ -1,0 +1,15 @@
+[package]
+name = "park-sim"
+description = "The SimPark simulation: deterministic, headless, driven by commands and fixed ticks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+park-assets.workspace = true
+park-formats.workspace = true
+thiserror.workspace = true

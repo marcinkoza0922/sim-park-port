@@ -139,6 +139,21 @@ disasters, the PDA and Rizzo are wave 3.
 
 ### Step 0: the contract (coordinator, before anything launches)
 
+**Status: done 2026-11-30.** As built, it differs from the sketch below in these ways
+(`docs/design/sim.md` has the decisions):
+- `Command::NewMap` regenerates the terrain; `NewPark { name, difficulty, climate }` starts a
+  park on the current terrain, since the setup preview needs the map before the park exists.
+- Commands that act on "the topmost thing under the pointer" carry the renderer's pick:
+  `Bulldoze { tile, target }`, `Net { target }`, `Microphone { tile, target }`.
+- Added `CardsShown` (free units are used when a card page is built), `SetLayers` (the layer
+  mask is saved park state, so it lives in the sim) and `Sim::cards(category)`.
+- The seed is a `u32`. `ParkView` is a working store with index-keeping methods, so 2B can
+  build synthetic parks without waiting for 2A.
+- `park-render`: `draw(fb, view, camera, RenderTime)`, the outline as a separate
+  `draw_outline` call after it, `pick(view, camera, x, y, layers)`, and
+  `overview(view, layers, background)`. `blit` (R2 §6) and `Camera` (R2 §2) are complete,
+  so 2C can draw interface sprites from day one.
+
 The coordinator commits three skeleton crates. They hold the public types 2A–2C share, plus
 trivial implementations: no `todo!()`, so lints pass and every task builds from day one.
 Ownership passes to 2A (`park-sim`) and 2B (`park-render`) at launch; `park-assets` stays
