@@ -18,7 +18,8 @@ the tick order, the session clock and the evaluation clock, the shared state (po
 histories, cause tallies, food marks, the mailbox, identified species, the census and the
 event sources), spawning and killing, live presence in the passes, the weekly arrival, the
 new commands and events, and save version 4 ([Wave 3 contract](#wave-3-contract)). The
-rules themselves (plants, animals, visitors, hazards, mail, Rizzo) are 3A–3G's.
+rules themselves (plants, animals, visitors, hazards, mail, Rizzo) are 3A–3G's; plants
+(3A), animals (3B) and visitors (3C) are in.
 
 ## Decisions fixed by the contract
 
@@ -419,7 +420,7 @@ leaving, vanishing and replacement).
   hint until an appearance starts. Harmless with no subsystem; once 3D is in and before 3G,
   it would make a mail step every tick after such refusals. 3G clears the hint; until then
   3D may want to guard against it, or the coordinator merges 3D and 3G together.
-- With no visitors subsystem, visitor arrivals are lost (no visitor is placed).
+- ~~With no visitors subsystem, visitor arrivals are lost.~~ 3C places them.
 
 ### Plants (3A)
 
@@ -484,7 +485,9 @@ Kudzu spread over the player's data waits for 3E's kudzu start.
 elms draw squirrels and the flowers cottontails, both in the hundreds by year six, and their
 grazing keeps poles from growing or kills them. `tests/plants.rs` now accepts a pole or a
 mature tree, alive or dead, for the isolated trees, an Ice Plant gone or standing dead, and
-counts elm saplings live or dead.)
+counts elm saplings live or dead. 3C re-recorded it as `0xdd63_90a3_5676_4bf6`: the
+scenario has no structures, so no visitor ever arrives and the play is unchanged; only the
+new `visitors` save section is in the hash.)
 
 ### Animals (3B)
 
@@ -580,6 +583,128 @@ the deer died out, and a dozen attracted species have come and mostly gone.
 
 Open questions (in `animals.md`, "Questions from implementation"): the food-shortage
 halving's balance and population.
+
+(3C re-recorded the animals scenario as `0x5b5c_4d45_6bb6_ae65`: the bench's visitor now
+arrives and walks the meadow, drawing from the generator every tick, and on the new
+trajectory the cottontails breed but don't boom (at most 4; the deer still die out).
+Across other map seeds and bench rows the boom happens in about one run in eight with or
+without visitors, so it was a lucky trajectory: `tests/animals.rs` now asks only that the
+cottontails breed (more than the 3 placed). A plausibility check that doesn't depend on one
+trajectory would be better; see the 3C hand-off.)
+
+### Visitors (3C)
+
+`park-sim/src/visitors.rs` and `visitors/` (`visitors.md` R7; `objects.md` R4 for
+footprints, entrances and the queue): the `Visitors` subsystem, **first** in the registry
+(so park-wide 1 runs the litter before the plants' dead-plant pass). `pub mod visitors` in
+`lib.rs`, since 3D and 3G call into it.
+
+| Hook | Rule | Module |
+|---|---|---|
+| `place_arrival(VISITOR)` | §1a: a random structure type with a visitor draw and individuals (R1's pass order, a discarded draw first, the next position drawn right after each pick), a random individual of it, anchor + rand(7) − 3 per axis clamped to the map; (0, 0) or no such structure: 1 + rand(126) per axis; placed only on land that isn't occupied land, else lost. Other types: not taken | `arrive.rs` |
+| `tick_species` (structure types of ordinary or award kind) | §5: arriving → in use (or leaving without a `Loop`) → passes of the loop, leaving with chance 1/`LLinger` at the end of each pass if there is an `Away` list → leaving → free, a visitor out on the exit tile. One entry per tick; `Reserved` waits | `facility.rs` |
+| `tick_visitors` | §3–§4, every visitor in handle order: mid-step progress, turns of one tick then a still tick, the centre decision (on a joined path 94/100 follow it, else wander: 1/3 turn, else step), stepping rules and reservation, going in on a tile change | `walk.rs` |
+| `park_wide(ParkWide1)` | §8: every visitor a week older, then 20/1000 a litter attempt on its tile (trash-can protection, one rand(1000)) | `litter.rs` |
+| `species(A, GARBAGE)` | §8: Garbage regains its vigor (2) up to *h*<sub>max</sub> (15) | `litter.rs` |
+
+**Park state** (the `visitors` save section): each visitor's age in weeks (count; handle
+u32, age u32, ascending handles), the only per-visitor state the spec keeps that the core
+doesn't (health 85 never changes). Rebuilt each week from the visitors present, so visitors
+that went into a facility, were built over or drowned drop out; one with no entry is 0 weeks
+old. Session state: none. A facility's state is the core's `InUse` on the object.
+
+**For other subsystems** (`park_sim::visitors`):
+- `rent_gazebo(world, individual, count) -> Rental` (3D's gazebo rentals, §1b): one draw
+  for a random Gazebo (178) among its individuals, then per individual (*g<sub>x</sub>* + 5 −
+  rand(10), *g<sub>y</sub>* + 5 − rand(10)) clamped to 1 … 126 until free land, at most 500
+  draws (`RENTAL_TRIES`); the creation draws; then the Gazebo goes to arriving with colour
+  set 0 (restarting if it was animating). `Rental::Placed` (pay the fee),
+  `NoGazebo` (no draw, nothing happened) or `Failed { placed }` (stopped quietly, those
+  placed stay, the Gazebo unchanged, no fee). The caller emits the rental's
+  `FacilitySound` before calling and pays the fee; `individual` is `ObjectType::VISITOR`
+  or the Deer (111) for the Deer Hunter's club. Rented animals get the attraction rules.
+- `remark(world, id) -> Option<u32>` (3G's microphone, §9): 1000 + 100 *g* +
+  rand(*c<sub>g</sub>*), *g* = colour set mod 4, *c* = (36, 16, 13, 9); `None` and no draw for
+  anything but a walking visitor. 3G emits `Event::Remark`.
+- `count(view) -> u32`: *V*, the visitors walking the park (§10), for the census and the
+  disaster pressures. Visitors inside a facility aren't creatures and aren't counted; the
+  year-end in `weekly.rs` counts the same way.
+- Also `is_facility`, `protection` (trash cans), and the constants `GAZEBO`,
+  `MERRY_GO_ROUND`, `MERRY_GO_ROUND_SOUND`, `TRASH_CAN`, `RENTAL_TRIES`.
+
+Decisions:
+- **Speed** comes from definition 30000 (`Speed 3`), 3 without one; the original's speed 2
+  before a visitor is first drawn isn't reproduced (§6 allows it). Turns last
+  max(⌊`Turn`/4⌋, 1) ticks, so one tick for the shipped visitor. The mid-step rule is the
+  animals' literal one (+*x*/−*y* add, −*y* crosses at 48; +*y*/−*x* subtract, −*x* crosses at
+  0).
+- **Draw order** where the spec leaves it: on a joined path rand(100) < 94 first; wander
+  draws rand(3) (0 turns); a turn's side is a coin (0: the −*x*/−*y* side); at a junction
+  the coin for straight on is drawn only when there are side joins, the coin between two
+  sides only when there are two. A leaving roll rand(`LLinger`) only when the type has an
+  `Away` list.
+- **A facility** is a structure (People Stuff, not a path or ground covering) with an
+  entrance (`EntryTile`, else the record's). Stepping into its footprint is allowed only
+  from the entrance tile and only while it is free; the step sets it `Reserved` in the
+  walker's colours. On a **tile change** onto any structure's footprint the visitor leaves
+  the park (`Removed`, cause `Sim`): a reserved one starts arriving in its colours (the
+  Merry-Go-Round, 181, also emits `FacilitySound { 20085, 181 }`); anything else keeps its
+  state and the visitor is lost (§5: only possible if a structure is built in its way while
+  it walks). A reserved facility bulldozed or burnt meanwhile leaves free land and the
+  visitor walks on; a reservation whose walker vanished stays for good (the quirk).
+- **Which structures animate**: those of ordinary or award kind (so the facilities and the
+  rented Gazebo); fires, the dump, kudzu and the aliens keep their `InUse` for 3E.
+- **The exit**: `ExitTile`, else the entrance; the first matching row of §5 gives direction
+  and progress; none matching or off the map: nobody comes out (the Gazebo). The new
+  visitor is a new creature (`Spawned`) with both creation draws, then the facility's
+  colours; it moves in the same tick (visitors move after structures).
+- **Arrivals are placed with the attraction rules** (`OnAdded::Apply`; the visitor type has
+  no record, so nothing happens). Loading a park doesn't re-queue a visitor for its
+  structures (§1 "probably"): our saves keep the queue.
+- **Litter**: refused on a tree stage whose offspring field is non-zero (dead or alive),
+  Garbage, a path or any other structure; a plant otherwise (dead or alive) or Packed Earth
+  is removed with `Removal::Sim` (no death, nothing tallied) before the Garbage is placed.
+  Trash cans are summed in handle order. The Garbage spawn applies the attraction rules (it
+  has none).
+- **Garbage's regain** runs in pass A (the health pass), only for Garbage; the Dump's is 3E's.
+
+**Reference comparison** (`ref-driver`, own root, 16 fps burst; screenshots deleted): a
+Swingset with a three-tile path from its entrance, inside a moat of shallow water so the
+visitor stays. Walking: 985–1 043 ms per tile (8 ticks); at the path's dead end a U-turn
+took 5 frames from arriving at the centre to setting off (turn, still, turn, still), with
+the fallback turn frames and mirroring of `animals.md` §6; along the path it went straight
+in at the entrance. The swing: arriving 4 frames, then loop passes of 1 220–1 310 ms (10
+frames; 3 and 6 passes in two visits), leaving 9 frames (the `Away` list shares its first
+seven entries with the loop), and the visitor back on the entrance tile walking +*y* away,
+in its colours, reaching the centre 6 frames later. The visitor arrived on the path within
+three tiles of the swing in the week after it was built. All as the spec says and as the
+port does (pinned by the unit tests).
+
+Tests: `visitors/tests/` on the core's synthetic table plus the visitor's and the
+facilities' definitions: eight ticks per tile in every direction with no draws between
+centres, one-tick turns and the still tick, every stepping rule (water, bridges, coverings,
+occupied land, the map edge, entrances, busy facilities, structures without an entrance),
+quarter turns only when boxed in, a bridge walked end to end without falling off, the share
+of time on a land path, the 1/3 wander turn, junctions; the visit's phases one entry per tick
+and the visitor out with its colours and the exit row, the mean `LLinger`, no `Loop`, no
+`Away`, reserved waiting, going in from −*y* (after the walk) and +*y* (at once), the
+Merry-Go-Round's sound, a bulldozed reservation, a reservation kept for good, stepping onto
+an unreserved structure, a rented Gazebo, visitors using a swing at the end of a path
+through full ticks; arrivals within three tiles, uniform over types then individuals, the
+fallback, lost arrivals, the corner tile; rentals (bounds, Deer, 500 draws and the draw
+count); litter's ground rules, replacing a flower without a death, the draw rules, trash-can
+arithmetic, the 2 % rate, a can keeping the area clean, litter on water, Garbage's regain;
+remarks, ages and their save section, *V*. `sim-harness` runs `scripts/visitors.sim`
+(`tests/visitors.rs`, hash `0xecb8_63a9_951a_bddc`): an all-land park with a cross of
+paths, every shipped facility with its entrance on a path (MERRYMERRY for the
+Merry-Go-Round), a bridge over a dug pond, a trash can, a gazebo and a bench a week for half
+a year, to step 150. About 100 visits (11 of them to the Merry-Go-Round), 24–25 visitors
+walking at the year-ends paying exactly 10 each ($240, $250, $250), 38 litter objects, none
+within 8 tiles of the can, and every visitor on free land or a covering.
+
+Open questions: none opened in `visitors.md`. The pending-sound slot is the shell's
+(`park-game`, `reactions::FacilitySound`: played when a facility of the type is in use with
+its anchor near the view, while the park view is up).
 
 ## Decisions made without a spec
 
@@ -844,7 +969,12 @@ re-recorded it (`0xcc51_711e_8f2c_7e55`): the animals subsystem is registered (a
 save section with targets and the census), and the arrived animals walk, forage, breed and
 age, drawing from the generator; by step 50 an Eagle and a Tree Squirrel are in the park
 (the Nuthatch is gone), the daisies have seeded, and money, the placed objects and
-dates are unchanged.
+dates are unchanged. 3C re-recorded it (`0x33a5_b274_4ecc_ae8a`): the visitors subsystem is
+registered (a `visitors` save section with the ages), and the bench's queued visitor now
+arrives (it was lost) and walks, drawing every tick; so the first year-end pays $10 park
+revenue (`expect money 19380`, was 19370, as the reference game paid in O3a's M4
+comparison), and by step 50 the visitor, an Eagle and a Vulture are in the park. The placed
+objects and dates are unchanged.
 
 ## Testing
 
@@ -907,6 +1037,7 @@ Questions from 3S (the wave 3 contract):
 13. **Visitor individuals.** Visitors have no `Individual`, though `visitors.md` §1 gives
     new visitors health 85 and age 0 and §8 ages them weekly. 3C keeps its own per-visitor
     state (keyed by handle) unless the coordinator wants them in `State::individuals`.
+    *3C:* the ages are the `visitors` save section; health 85 is constant and not stored.
 14. **Join order.** Individuals of a type are visited in handle order, not in the order
     they joined the type (growth and revival rejoin at the end in the original). Draw
     sequences aren't reproduced, so this only matters for which individual acts first.
