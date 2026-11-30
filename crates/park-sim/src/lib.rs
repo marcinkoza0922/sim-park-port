@@ -22,6 +22,7 @@ mod command;
 mod evaluation;
 pub mod events;
 mod food;
+mod hazards;
 mod history;
 mod mailbox;
 mod mapgen;
