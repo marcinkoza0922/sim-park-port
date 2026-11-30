@@ -78,7 +78,7 @@ Remaining:
 Research-role subagents, one subsystem each, producing reviewed behaviour specs in
 `docs/research/behaviour/`. The subsystems, their order and what each feeds are in
 [`parallel-work.md`](parallel-work.md): R1–R4 (clock and money, park rendering, interface,
-objects) gate M4; R5–R10 (plants, animals, visitors, events, hazards, Rizzo) gate M5–M7.
+objects) gate M4; R5–R11 (plants, animals, visitors, events, hazards, Rizzo, PDA screens) gate M5–M7.
 
 Meanwhile, observation tasks record the running original in `docs/research/observations/`.
 
@@ -114,4 +114,6 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
    the rest of M1 is listed above.
 4. ~~Run wave 1 of [`parallel-work.md`](parallel-work.md).~~ Done 2026-11-30: all of
    1A–1F and O1 merged; R1–R4 specs reviewed, reconciled with each other and committed.
-5. Wave 2 (M4), starting with the contract skeletons for `park-sim` and `park-render`.
+5. Wave 2 (M4): [`parallel-work.md`](parallel-work.md#wave-2-the-first-playable-slice-m4). First the
+   contract (`park-assets`, `park-sim`, `park-render` skeletons), then 2A–2E, O2 and research
+   R5–R11.

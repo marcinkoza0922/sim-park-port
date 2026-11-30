@@ -30,9 +30,12 @@ stepping on each other. Each task has an ID; the coordinator launches, reviews a
 - **Parsers carry their fuzz updates**: a task that adds or changes a parser adds or updates its
   target in `fuzz/` and checks it with `cargo +nightly check --manifest-path fuzz/Cargo.toml`.
 - **One build directory per worktree**: never share `CARGO_TARGET_DIR` between worktrees.
-- **Desktop-bound tasks run one at a time**: anything that runs the original game under Wine
-  (observation tasks, saved-park captures) opens windows on the player's desktop. Never run two
-  at once, and never alongside a task that takes screenshots.
+- **The reference game runs headless**:
+  - Since O1, the original runs through `ref-driver` inside a headless gamescope, not on the
+    player's desktop (`docs/research/observations/README.md`).
+  - Each task that runs it uses its own install root (`SIMPARK_REF`).
+  - The instance limit is set per wave.
+  - Tasks never open visible windows; they check their output through headless modes.
 - **Scratch hygiene**: extracted files go in the task's scratch directory and are deleted once
   inspected.
 - **Hand-off**: what's done, what's unknown, which shared files were touched, follow-ups.
@@ -42,7 +45,7 @@ stepping on each other. Each task has an ID; the coordinator launches, reviews a
 | Kind | Role | Runs where | Output |
 |---|---|---|---|
 | Implementation | implementation | own worktree | code, format specs, design notes |
-| Observation (O) | either | main checkout, uses the desktop | `docs/research/observations/`, format specs for files the original writes |
+| Observation (O) | either | own worktree if it writes code, else main checkout; own `SIMPARK_REF` | `docs/research/observations/`, format specs for files the original writes |
 | Research (R) | research | `~/simpark-research/<subsystem>/`, own Ghidra project | `docs/research/behaviour/<subsystem>.md` + log row |
 | Spec review | implementation | fresh session that reads only the spec | approve, or return for rewriting |
 
@@ -118,36 +121,156 @@ Each spec gets a **spec review** (fresh implementation-role session) before it's
 
 ## Wave 2: the first playable slice (M4)
 
-Starts once wave 1 is merged and R1–R4 are approved. Before launching, the coordinator commits
-a **contract**: skeleton crates `park-sim` and `park-render` with the public types the three
-tasks share (park grid, objects, commands from the interface to the sim, the view of the sim
-the renderer reads), so 2A–2C can proceed in parallel against it.
+**Goal (M4 exit):** in `park-game`, start a new park (name, difficulty, climate, generated
+map), scroll around it, plant trees, place a bench and a path, bulldoze something, and watch
+the months and seasons pass with the date, money and seasonal sprites correct. The same
+scenario runs headless in `sim-harness`, and a side-by-side check against the reference game
+(`ref-driver`) shows no unexplained differences. Plant growth, animals, visitors, email,
+disasters, the PDA and Rizzo are wave 3.
+
+**Inputs:**
+- reviewed specs: [`clock-and-money.md`](../research/behaviour/clock-and-money.md) (R1),
+  [`park-rendering.md`](../research/behaviour/park-rendering.md) (R2),
+  [`interface.md`](../research/behaviour/interface.md) (R3),
+  [`objects.md`](../research/behaviour/objects.md) (R4);
+- wave 1 crates: `park-formats` (1A, 1B), `park-smacker` (1C), `park-platform` (1D),
+  `park-audio` (1E);
+- `ref-driver` and the screen tour (O1).
+
+### Step 0: the contract (coordinator, before anything launches)
+
+The coordinator commits three skeleton crates. They hold the public types 2A–2C share, plus
+trivial implementations: no `todo!()`, so lints pass and every task builds from day one.
+Ownership passes to 2A (`park-sim`) and 2B (`park-render`) at launch; `park-assets` stays
+with the coordinator.
+
+**`park-assets`** (coordinator-owned, a real implementation, small):
+- `GameData`: the four archives opened once from a `GameDir`; the master palette as RGB, with
+  the Windows system colours substituted for entries 0–9 and 246–255 per R2 §1; the object
+  table; the animation definitions (by type number); sounds by sound number.
+- Sprites by **flat ID**: group ID + entry index, per R3's numbering. This is the lookup 1B
+  asked for.
+- Used by 2B, 2C and later the tools. `park-tool` and `park-viewer` move to it in 2E.
+
+**`park-sim`** (types):
+- **Map:** `MAP_SIZE = 128`, `Tile { x, y }`, terrain per tile (`Level`: land, shallow,
+  deep; `moist`), and the developed/occupied derivations of R4.
+- **Objects:**
+  - `ObjectType(u16)`: the object-table type number.
+  - `ObjectId(u32)`: an instance handle, assigned in increasing order and never reused, so
+    ordered collections iterate deterministically.
+  - Placed objects: type, anchor tile, `Look` (summer, autumn, winter, dead, per R2 §4).
+  - Creatures: type, tile, progress *v* 0–48, facing 1–8, side, visitor colour set. Empty in
+    wave 2, but the renderer is built and tested against them.
+- **Clock:** `Calendar` (step *s*; year, month, week and *t* per R1), `Climate` (the 9
+  regions), the vegetation state, the cold level (0–3).
+- **Money and setup:** `Money` and the seven budget lines, `Difficulty`, `RangerClass`, the
+  free-credit counts, the layer visibility mask (7 category bits).
+- **`Command`:** `NewPark { name, difficulty, climate, map }`, `Place { kind, tile }`,
+  `Bulldoze { tile }`, `Net { tile }`, `Microphone { tile }`, `SetPaused(bool)`,
+  `Cheat(word)`.
+- **`Event`:** what the shell reacts to, e.g. `Placed`, `Refused(reason)` (the shell plays
+  the refusal sound), `DateChanged`, `MoneyChanged`, `YearEnd`; wave 3 extends it.
+- **`Sim`:**
+  - `Sim::new(&GameData-derived tables, seed)`, `apply(Command) -> Vec<Event>`, `tick()`,
+    `view() -> &ParkView` (the read-only state the renderer draws from), `state_hash()`.
+  - Save and load in our own format (D5).
+
+**`park-render`** (types): `Camera` (view origin in tiles, view size in pixels), `Layers`,
+`ParkRenderer::new(&GameData)`, `draw(&mut Framebuffer, &ParkView, &Camera, render_time)`,
+`pick(px, py) -> Pick` (tile, object, creature), `overview(&ParkView) -> 128×128 indices`
+(for the map window and the setup preview), and the placement outline.
+
+**Decisions fixed by the contract** (recorded in `docs/design/sim.md`, which 2A then fills
+in):
+- **Tick and week.** One sim tick = one 125 ms frame (8 Hz), as in R1. A week is 40 ticks. Its
+  work runs at once on its last tick, and the date changes then, so the start-up jitter and
+  work batching aren't reproduced (R1's recommendation). Pause stops ticks. There is no speed
+  control, as in the original, but `sim-harness` may run ticks as fast as it likes.
+- **Randomness.** Our own small seeded generator inside `park-sim` (no dependency). It is
+  seeded at new park and saved with the park. The original's sequences (R1 Q4) are not
+  reproduced.
+- **Determinism.** Ordered collections only. No floats in sim state, since R2's
+  floating-point formulas are rendering-only. The same seed and commands give the same
+  `state_hash` on every platform.
+- **Who owns what:**
+  - The sim owns creature tile, progress, facing and "in use" states.
+  - The renderer owns idle and looping animation frames, driven by `render_time`, so the
+    sim has no frame counters for decoration.
+  - Map generation (R2 §13) is a sim function, because it consumes the sim's generator.
+- **Changing the contract.** 2A and 2B may **add** to their crate's public API during the
+  wave. Renaming or removing anything needs the coordinator. 2C only consumes; anything
+  missing goes in its hand-off, with a local adapter in the meantime.
 
 ### Implementation
 
 | ID | Task | Specs and inputs | Owns | Size |
 |---|---|---|---|---|
-| **2A** | **Simulation core.** `park-sim`: deterministic fixed-tick simulation (seeded RNG, ordered collections), park grid and terrain, placing and removing objects with costs, clock, calendar, seasons and money; our own save format. **`sim-harness`** binary: run headless with scripted commands, dump state per tick, record and replay. | R1, R4, 1B | `crates/park-sim/`, `crates/sim-harness/`, `docs/design/sim.md` | L |
-| **2B** | **Park renderer.** `park-render` on `park-platform`: isometric terrain and objects with correct draw order, animation from 1A's definitions, scrolling, the map view, runtime palette changes. | R2, 1A, 1D | `crates/park-render/`, `docs/design/renderer.md` | L |
-| **2C** | **Game shell.** `park-game` binary: intro video and logo, main menu, new-park setup, park view with tool buttons, card strip and date/money display, wired to 2A and 2B; sound effects and music through 1E. | R3, 1C, 1D, 1E | `crates/park-game/`, `docs/design/game-shell.md` | L |
-| **2D** | **Saved parks.** The `.PRK` format, learned from saves made in the reference install with controlled differences (one tree added, a month passed, …); parser, spec, `park-tool prk`. Desktop-bound. | O1 | `park-formats/src/prk*`, `docs/formats/prk.md` | M |
+| **2A** | **Simulation core.** Covers: <br>• calendar, climate temperature, vegetation state and cold level (R1); <br>• money, budget lines, year-end grant and visitor income (visitor count 0 until 3C), purchases, free credits and gifts, the WARBUCKS cheat (R1); <br>• terrain and tile states, placement and removal rules for every category, footprints and entrances, paths and bridges with connection masks, terrain changes by bulldozer and water tool, card availability, suitability rating and ranger class gating (R4); <br>• random map generation (R2 §13); <br>• save and load; <br>• a **`sim-harness`** binary: scripted commands from a text file, run N ticks headless, dump state per tick as text, record and replay, state-hash checks. <br>Not in scope: R4's weekly ecology (health, feeding, reproduction, growth, arrivals). That is 3A/3B against R5/R6. Leave a subsystem hook that runs once per week. | R1, R2 §13, R4, 1B | `crates/park-sim/`, `crates/sim-harness/`, `docs/design/sim.md` | L |
+| **2B** | **Park renderer.** On `park-assets` and `park-platform`'s framebuffer, R2 §2–§12: <br>• terrain with water edge masks and the map edge; <br>• seasonal and dead looks, snow levels; <br>• objects with footprints and facility offsets; <br>• creatures with sub-tile positions, mirroring and strip depth sorting (tested with synthetic creatures); <br>• visitor colour substitution, including the BEAUREGARD quirk; <br>• hidden-layer markers, the placement outline, pixel-exact picking; <br>• the overview image for the map views; <br>• idle animation from 1A's definitions. <br>Plus headless golden tests against the CPU path, and a `park-viewer` mode or example that renders a generated park. | R2, R4 (images), 1A, 1D | `crates/park-render/`, `docs/design/renderer.md` | L |
+| **2C** | **Game shell.** A `park-game` binary on `park-platform`, R3 up to and including the park view: <br>• start-up sequence (logo, `INTRO.SMK` via `park-smacker`, title, `BOSS.SMK`), main menu, name/difficulty, location and map-choice screens; <br>• park view with tool and category columns, card strip with paging, frames and tooltips, compass scrolling and the eye, date and money panel, new-mail flag (inactive), park map window, our own drawn menu bar (top 10 px) with Pause; <br>• cursor modes, drag-repeat rules, exit and save confirmations; <br>• fonts and text labels, sounds and music through `park-audio`; <br>• config for the game data location (no hard-coded paths, per `AGENTS.md`). <br>Each screen is compared with a `ref-driver` screenshot of the same screen; the comparison method goes in the design doc. The PDA opens an empty frame (3F); Rizzo is 3G. | R3, R1 (display), 1C, 1D, 1E, O1 | `crates/park-game/`, `docs/design/game-shell.md` | L |
+| **2D** | **Saved parks (`.PRK`).** The format learned from saves made with `ref-driver` under controlled differences (empty park, one tree added, a path, a month passed, each difficulty and climate, money changed with WARBUCKS). Parser, `docs/formats/prk.md`, `park-tool prk`, fuzz target and seeds. It also confirms R2's terrain byte and R1's "what a save stores" against real files. Import into the game is M8. | O1, R1, R2, R4 | `park-formats/src/prk*`, `docs/formats/prk.md` | M |
+| **2E** | **Cleanups from wave 1.** <br>• `park-tool` and `park-viewer` move to `park-assets` (system colours; the three 768-byte sprites stop being palettes); <br>• fuzz seeds for `bmp` and `smacker`; <br>• 1B's game-data test uses 1A's `encyclopedia` and `anim_def` parsers; <br>• `ref-driver`: per-root PulseAudio sink name and session state, so two reference instances can run at once; <br>• `ref-driver sample`: screenshot plus date and money every N s, for long runs. | 1B, 1F, O1 | `crates/park-tool/`, `crates/park-viewer/`, `crates/ref-driver/`, `fuzz/` | S–M |
 
 ### Observation
 
+Each observation task uses its own reference install (`SIMPARK_REF=~/simpark-reference-<task>`,
+built by `ref-driver setup`). Until 2E makes the sound sink per-root, only one reference
+instance runs at a time.
+
 | ID | Task | Output | Size |
 |---|---|---|---|
-| **O2** | **Colour check**: screen colours of known sprites across seasons and screens, compared with `park-tool` output; confirms or corrects R2's palette rules. | observations + `docs/formats/sprite.md` update | S–M |
+| **O2** | **Verify the wave 1 specs.** Run every "How to verify" item of R1–R4 that the reference game can reach, with `ref-driver`. Include the month length (O1 measured about 15–40 s against R1's 20 s), the system colours and seasonal sprite swaps (the old colour check), and the first date, starting money and year-end. Each item gets confirmed, contradicted (with evidence) or unreachable. Contradictions go back to research as "Questions from implementation" in the spec concerned. | `docs/research/observations/verify-wave1.md` | M |
 
 ### Research (for wave 3; at most four at once)
 
-| ID | Subsystem | Spec | Size |
-|---|---|---|---|
-| **R5** | **Plants**: growth stages, aging and death, health and what affects it, seasonal looks, spreading | `plants.md` | M–L |
-| **R6** | **Animals**: arrival and leaving, attraction to plants and habitats, populations, movement, interactions | `animals.md` | L |
-| **R7** | **Visitors, buildings and income**: arrival, fees, rides and concessions, happiness, paths, litter | `visitors.md` | L |
-| **R8** | **Email, events and promotions**: what triggers each message, choices and consequences, ranger levels and the certificate | `events.md` | M |
-| **R9** | **Hazards and specials**: fire, aliens, other special events | `hazards.md` | M |
-| **R10** | **Rizzo**: when he appears, how scripts drive head and body videos, voice lines, hints | `rizzo.md` | M |
+Every brief names the reviewed specs the new one must agree with. A research agent that finds
+an existing spec wrong corrects it in place, marked "(corrected <date>, cross-check with
+R<n>)", and the reviewer reviews that diff too. Each review also checks consistency with all
+reviewed specs, not just the policy.
+
+| ID | Subsystem | Starts from (already covered) | Must settle | Spec | Size |
+|---|---|---|---|---|---|
+| **R5** | **Plants** | R4's weekly sketch: health, cold, rainfall, crowding, growth chain, aging, death, revival | <br>• exact weekly and monthly rules for every plant category; <br>• seeding and spreading; <br>• kudzu growth; <br>• whether new maps start moist (R4 open question); <br>• dead-plant lifetime; <br>• which plant category pass B covers (R1) | `plants.md` | M–L |
+| **R6** | **Animals** | R4: feeding for flyers, food groups, reproduction, arrival queue | <br>• foraging and movement of non-flyers, appetite; <br>• the insect food pool; <br>• leaving and death; <br>• overpopulation; <br>• Net and Microphone on animals; <br>• what `Toward`, `Away`, `Loop`, `Turn`, `Loop 0` and the 8/12-value `Turn` lists mean (1A open questions 3, 4, 6) | `animals.md` | L |
+| **R7** | **Visitors and structures** | R1: $10 per visitor per year; R2: visitor drawing and colour sets; R4: footprints, entrances, visitor draw | <br>• arrival and leaving; <br>• colour-set assignment (R2 open question); <br>• path following; <br>• structure use (the in-use loop, `EntryTile` and `LLinger`, how long visitors stay); <br>• litter and garbage, garbage dump; <br>• happiness, if any; <br>• Microphone on visitors | `visitors.md` | L |
+| **R8** | **Email, events, promotions** | R1: email money, gift credits, promotion bonuses, gazebo rentals; R4: ranger class unlocks | <br>• what triggers each of the 104 emails, and accept/decline consequences; <br>• eco awards and promotions (R4 open question); <br>• the test email in group 1 (1A open question 8); <br>• the ranger certificate (`SIMPARK.SMK`) and "Print Certificate" | `events.md` | M |
+| **R9** | **Hazards and specials** | R1: the 5 s disaster rolls; R4: fire, kudzu, garbage, alien tile and rats as object types | <br>• trigger odds and conditions; <br>• spread, damage and end; <br>• the player's counters (bulldozer, water); <br>• UberGarbage; <br>• the alien event; <br>• the remaining cheats (BEAUREGARD aside) | `hazards.md` | M |
+| **R10** | **Rizzo** | 1A: script token streams; 1C: `RIZHEAD`/`RIZBOD` decoding; R1: the low-money hint; R3: microphone report chaining | <br>• when he appears and what triggers each line; <br>• how mouth and gesture scripts pick video frames (tokens `R`, `W`, `S` and `W`'s time unit, 1A open question 1); <br>• position on screen; <br>• hints; <br>• gaps between chained clips | `rizzo.md` | M |
+| **R11** | **PDA screens** (new; fills R3's gap) | R3: PDA frame, tabs, page backgrounds; O1's screen tour of all seven screens | <br>• each page's layout, controls and behaviour: Identa-Species with the decision trees (1A), Species Checklist, Field Guide (including encyclopedia section 4, 1A open question 7), Email list, Budget (R1's lines), Park Information and its sub-pages, Name That Song; <br>• the credits layout (1A open question 9); <br>• plus the open questions left in `interface.md` (12–14) and `park-rendering.md` (3) | `pda.md` (+ answers in place) | M |
+
+### Batches and limits
+
+- **Machine budget:** 15 GB RAM shared with other projects, and `/tmp` is a 7.7 GB tmpfs.
+  - At most **three** implementation worktrees building at once, with `CARGO_BUILD_JOBS=6`.
+  - At most **four** research tasks running Ghidra, each with `MAXMEM=1536M`.
+  - At most **one** reference-game instance until 2E lands, then two.
+- **Batch 1** (after step 0): 2A, 2B, 2C; R5, R6, R7, R11; O2 (reference instance).
+- **Batch 2**, as slots free:
+  - 2E first, since it unblocks a second reference instance;
+  - then 2D (reference instance);
+  - R8, R9, R10;
+  - spec reviews as specs arrive.
+
+### Merge order
+
+1. Step 0 contract.
+2. 2E: small, and touches tools only.
+3. 2A, then 2B: each rebases on the contract as it was merged.
+4. 2C last: wires the real sim and renderer in, adapting to anything 2A and 2B added.
+5. 2D any time.
+
+Specs merge after review. O2's findings merge as they come, and any contradiction opens a
+question in the spec it concerns.
+
+### Wave 2 is done when
+
+- The M4 scenario runs in `park-game`, and as a `sim-harness` script with a stable state
+  hash.
+- A side-by-side `ref-driver` comparison of the same scenario is recorded in
+  `docs/research/observations/` with no unexplained differences.
+- R5–R11 are reviewed and committed, and O2 is written up.
+- `cargo qlint` and `cargo qtest` pass, and `fuzz/` builds.
 
 ## Wave 3: simulation and interface (M5–M7)
 
@@ -161,9 +284,9 @@ one line in the sim's subsystem list; they run in parallel against 2A's core.
 | **3C** | Visitors, buildings, income | R7 | `park-sim/src/visitors*` | L |
 | **3D** | Email, events, promotions | R8, 1A | `park-sim/src/events*` | M |
 | **3E** | Hazards and specials | R9 | `park-sim/src/hazards*` | M |
-| **3F** | PDA screens: encyclopedia, email, checklist, species identifier, money | R3, 1A | `park-game/src/pda*` | L |
+| **3F** | PDA screens: encyclopedia, email, checklist, species identifier, money | R3, R11, 1A | `park-game/src/pda*` | L |
 | **3G** | Rizzo: videos, lip-sync scripts, voice | R10, 1A, 1C | `park-game/src/rizzo*` | M |
-| **O3** | Behaviour comparison: scripted scenarios in the reference install vs `sim-harness` dumps, for each subsystem as it lands (desktop-bound) | all | `docs/research/observations/` | M, ongoing |
+| **O3** | Behaviour comparison: scripted scenarios in the reference install (`ref-driver`) vs `sim-harness` dumps, for each subsystem as it lands | all | `docs/research/observations/` | M, ongoing |
 
 ## Wave 4: completeness and other platforms (M8–M9)
 
