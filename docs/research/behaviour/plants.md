@@ -501,3 +501,16 @@ Open questions:
    the decay of the cause tallies (§11), therefore also reaches species that are absent. One
    exception in passes A–D: the first species of each pass is drawn when the pass starts and
    visited without the check. §1 corrected. Confidence: high.
+
+2. **(from O4) Elm poles wait longer than 1 in 6 predicts.** In a Mediterranean park (never
+   below the elm's 0 °F cold limit, elm card green), eight American Elm saplings planted three
+   tiles apart became poles at ages 96, 97, 100, 106, 111, 111, 111 and 115 weeks
+   (`docs/research/observations/long-runs.md` §5). The minimum age of 96 holds, but the waits
+   past the first eligible week total 79 weeks; at full health with a 1-in-6 weekly chance the
+   expected total is 40 (standard deviation 15.5), so this is about 1 % likely. The same trees
+   turned mature 0–4 weeks after age 240, as expected. Tree Squirrels arrived the week after
+   the first planting and multiplied; in the object table the squirrel's diet shares a food
+   group with the elm. Is grazing (eating a sapling down to 30 health or less, when growth
+   needs more than *h*<sub>max</sub> − ⌊*h*<sub>max</sub>/4⌋ = 30) the expected cause, or
+   does anything else in §2–§3 hold back saplings at full health (for example the season, the
+   weekly visiting order, or a condition on the pole type's presence)?

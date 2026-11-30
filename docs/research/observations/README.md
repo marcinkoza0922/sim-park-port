@@ -8,6 +8,9 @@ Notes from running the original SimPark, and how to run it. Anyone may write her
   run against the reference game (task O2).
 - [`m4-comparison.md`](m4-comparison.md): the M4 scenario run side by side in `park-game` and
   the reference game, with every difference classified (task O3a).
+- [`long-runs.md`](long-runs.md): long runs for what short sessions can't reach: mail odds,
+  gifts and the free-unit quirk, a promotion, arrivals after planting, elm growth, Rizzo's
+  peek cycles over an hour (task O4).
 
 ## The reference install
 
@@ -379,6 +382,12 @@ new-mail flag (`mail=0,436,40,40`, sprite 312 at (10, 450)), Rizzo's left-edge p
 (`left=0,146,80,200`), his bottom peek (`bottom=288,396,64,84`), and a box around each
 planted tree (a stage change shows up as a large change in one box, a season change in all of
 them at once). Animals walking through a region also count, so expect some noise.
+
+A capture that fails while the game is still running (for example a drop-down menu closing
+mid-capture) doesn't end the run: that sample is skipped, a `# sample N skipped: …` line goes
+to stdout, and its number is missing from `samples.csv`. The new-mail flag toggles every
+500 ms, so an interval that is a multiple of 0.5 s can miss its flashing; use an odd interval
+such as 0.3 s to watch it.
 
 ### Example session
 
