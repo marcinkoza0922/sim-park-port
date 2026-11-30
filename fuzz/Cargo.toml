@@ -64,3 +64,38 @@ path = "fuzz_targets/bmp.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "anim_def"
+path = "fuzz_targets/anim_def.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "call_text"
+path = "fuzz_targets/call_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "email"
+path = "fuzz_targets/email.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "encyclopedia"
+path = "fuzz_targets/encyclopedia.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rizzo_script"
+path = "fuzz_targets/rizzo_script.rs"
+test = false
+doc = false
+bench = false

@@ -6,6 +6,7 @@ mod list;
 mod sheet;
 mod smk;
 mod source;
+mod text;
 
 use std::io::{self, BufWriter, Write as _};
 use std::path::PathBuf;
@@ -63,6 +64,18 @@ enum Command {
         #[arg(long)]
         palette: Option<PathBuf>,
     },
+    /// Pretty-print parsed text resources, or check that they all parse.
+    Text {
+        /// `main`, `pda`, `rizzo`, `all`, or a path to an .SPD file
+        archive: String,
+        /// Only this resource type (1, 2, 6, 7, 8 or 9)
+        kind: Option<u32>,
+        /// Only the group with this ID
+        id: Option<u32>,
+        /// Parse everything, printing only failures, unknown keys and a summary
+        #[arg(long)]
+        check: bool,
+    },
     /// Convert a .DWD sound file to WAV.
     Wav {
         /// Input .DWD file (e.g. BACKGND.DWD)
@@ -115,6 +128,10 @@ fn run(cli: Cli, out: &mut impl io::Write) -> anyhow::Result<()> {
             let frames = sheet::run(&source::open(game_dir, &archive)?, group, &palette, &path)?;
             writeln!(out, "{frames} frames -> {}", path.display())?;
             Ok(())
+        }
+        Command::Text { archive, kind, id, check } => {
+            let filter = text::Filter { kind, group: id };
+            text::run(out, &source::open_many(game_dir, &archive)?, filter, check)
         }
         Command::Wav { input, out: path } => {
             let file = std::fs::read(&input)?;

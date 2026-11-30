@@ -3,12 +3,17 @@
 //! Every parser works on untrusted bytes: malformed input yields an [`Error`], never a panic.
 //! The byte-level specs are in `docs/formats/`.
 
+pub mod anim_def;
 pub mod bmp;
+pub mod call_text;
 pub mod dwd;
+pub mod email;
+pub mod encyclopedia;
 mod error;
 pub mod game_dir;
 pub mod palette;
 mod reader;
+pub mod rizzo_script;
 pub mod spd;
 pub mod sprite;
 pub mod text;

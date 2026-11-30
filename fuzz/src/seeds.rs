@@ -7,7 +7,12 @@
 //! Adding a target: write `seeds/<target>.rs` with `seeds()` and `accepts()`, then add one
 //! line to [`TARGETS`].
 
+pub mod anim_def;
+pub mod call_text;
 pub mod dwd;
+pub mod email;
+pub mod encyclopedia;
+pub mod rizzo_script;
 pub mod spd;
 pub mod sprite;
 
@@ -52,7 +57,12 @@ pub struct Target {
 
 /// Every target with a seed generator. One line per target, sorted by name.
 pub const TARGETS: &[Target] = &[
+    Target { name: "anim_def", seeds: anim_def::seeds, accepts: anim_def::accepts },
+    Target { name: "call_text", seeds: call_text::seeds, accepts: call_text::accepts },
     Target { name: "dwd", seeds: dwd::seeds, accepts: dwd::accepts },
+    Target { name: "email", seeds: email::seeds, accepts: email::accepts },
+    Target { name: "encyclopedia", seeds: encyclopedia::seeds, accepts: encyclopedia::accepts },
+    Target { name: "rizzo_script", seeds: rizzo_script::seeds, accepts: rizzo_script::accepts },
     Target { name: "spd", seeds: spd::seeds, accepts: spd::accepts },
     Target { name: "sprite", seeds: sprite::seeds, accepts: sprite::accepts },
 ];

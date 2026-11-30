@@ -59,6 +59,11 @@ makes:
   rates 0–65,535, odd versions and fields; plus a wrong signature, truncation, compression,
   bad channel and sample sizes, length/frame mismatches, offsets inside the header or past the
   end.
+- **anim_def**, **call_text**, **email**, **encyclopedia**, **rizzo_script**: hand-written
+  synthetic text in each format's shapes (`docs/formats/text-resources.md`: comments, inexact
+  and unknown keys, CRLF and LF, markup, `|` breaks, whitespace around tokens) plus each
+  rejection. `call_text` and `rizzo_script` try every group or track, so only blank input is
+  rejected by the first and either track may accept for the second.
 
 Every seed is marked valid or invalid. `gen_seeds` (and the unit tests,
 `cargo +nightly test --manifest-path fuzz/Cargo.toml --lib`) fail if a seed no longer parses the

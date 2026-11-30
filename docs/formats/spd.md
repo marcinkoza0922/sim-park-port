@@ -43,15 +43,15 @@ the index, non-zero third entry fields, and duplicate (type, ID) pairs.
 | Type | Contents | Spec |
 |---|---|---|
 | 0 | sprites (one group per animated object or image set; entry index = frame); a few groups also hold a 768-byte palette entry | [sprite.md](sprite.md) |
-| 1 | animation definitions (text), group ID = the sprite group they describe | todo |
-| 2 | text: bird-call spellings ("weak-weak") and the credits | todo |
+| 1 | animation definitions (text), group ID = 30000 + 50 × object type; the sprites are found through the `BaseID` line | [text-resources.md](text-resources.md#animation-definitions-type-1) |
+| 2 | text: the credits, the species identifier trees and bird-call spellings ("weak-weak") | [text-resources.md](text-resources.md#type-2-call-text-credits-and-identifier-trees) |
 | 3 | object table: one binary record per object (name, parameters) | todo |
 | 4 | master palette (768 bytes) | [sprite.md](sprite.md#palettes) |
 | 5 | sound effects and music (DWD) | [dwd.md](dwd.md) |
-| 6 | encyclopedia pages (text) | todo |
-| 7 | email messages (text) | todo |
-| 8 | Rizzo scripts with mouth tokens (`R0`–`R4`, `W1`–`W3`, `E`); inferred to drive the head | todo |
-| 9 | Rizzo scripts with gesture tokens (`R`, `W`, `S0`–`S4`, `E`); inferred to drive the body | todo |
+| 6 | encyclopedia pages (text) | [text-resources.md](text-resources.md#encyclopedia-pages-type-6) |
+| 7 | email messages (text) | [text-resources.md](text-resources.md#email-type-7) |
+| 8 | Rizzo scripts with mouth tokens (`R0`–`R14`, `W1`–`W12`, `E`); inferred to drive the head | [text-resources.md](text-resources.md#rizzo-scripts-types-8-and-9) |
+| 9 | Rizzo scripts with gesture tokens (`R1`, `W`, `S0`–`S5`, `E`); inferred to drive the body | [text-resources.md](text-resources.md#rizzo-scripts-types-8-and-9) |
 | 10 | Rizzo voice lines (DWD) | [dwd.md](dwd.md) |
 
 Text entries are Windows-1252 with CRLF line endings.

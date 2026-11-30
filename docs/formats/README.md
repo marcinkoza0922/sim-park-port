@@ -12,7 +12,11 @@ otherwise.
 | sprites in `.SPD` (type 0) | run-length-encoded 8-bit images | [sprite.md](sprite.md) | `park_formats::sprite` |
 | palettes in `.SPD` (type 4, some in type 0) | 256 × RGB | [sprite.md](sprite.md#palettes) | `park_formats::palette` |
 | `BACKGND.DWD`, sounds in `.SPD` (types 5, 10) | DiamondWare digitized audio | [dwd.md](dwd.md) | `park_formats::dwd` |
-| text in `.SPD` (types 1, 2, 6, 7, 8, 9) | animation definitions, encyclopedia, email, lip-sync scripts | todo | — |
+| animation definitions in `.SPD` (type 1) | `Key value` lines: base sprite ID, frame lists, speed, entrance | [text-resources.md](text-resources.md#animation-definitions-type-1) | `park_formats::anim_def` |
+| credits, call text, identifier trees in `.SPD` (type 2) | three text formats told apart by group | [text-resources.md](text-resources.md#type-2-call-text-credits-and-identifier-trees) | `park_formats::call_text` |
+| encyclopedia pages in `.SPD` (type 6) | five `*`-terminated sections | [text-resources.md](text-resources.md#encyclopedia-pages-type-6) | `park_formats::encyclopedia` |
+| email in `.SPD` (type 7) | marker, sender, subject, one-line body | [text-resources.md](text-resources.md#email-type-7) | `park_formats::email` |
+| Rizzo scripts in `.SPD` (types 8, 9) | comma-separated token streams | [text-resources.md](text-resources.md#rizzo-scripts-types-8-and-9) | `park_formats::rizzo_script` |
 | object table in `.SPD` (type 3) | one record per plantable/placeable object | todo | — |
 | `DATA/*.SMK` | Smacker 2 video (public format; 19 files, no audio) | [smk.md](smk.md) | `park_smacker` (port of FFmpeg's) |
 | `DATA/SIMPARK.SMK` | the ranger certificate: a plain 8-bit Windows BMP despite its name | [bmp.md](bmp.md) | `park_formats::bmp` |

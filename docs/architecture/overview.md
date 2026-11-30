@@ -7,13 +7,13 @@ binary is a placeholder.
 
 | Crate | Kind | Purpose |
 |---|---|---|
-| `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), 8-bit Windows bitmaps (`bmp`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
+| `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), structured text resources (`anim_def`, `call_text`, `encyclopedia`, `email`, `rizzo_script`), 8-bit Windows bitmaps (`bmp`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
 | `crates/park-smacker` | library, **LGPL-2.1-or-later** | Smacker video: a Rust port of FFmpeg 8.1.3's demuxer and video decoder, frame-exact with it. Frames come out as 8-bit indices plus the 256-colour palette. Provenance in its `PROVENANCE.md`; design in `docs/design/video-decoding.md`. |
-| `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`, `smk` (video frames to PNG). |
+| `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`, `smk` (video frames to PNG), `text` (parsed text resources; `--check` parses them all). |
 | `crates/park-platform` | library | Platform layer on winit + wgpu: the `Game` trait and `Config`, an 8-bit indexed `Framebuffer` and per-frame `Palette` presented by a shader (R8 index texture + palette texture), integer scaling with letterboxing (`scaling`), input mapped to framebuffer pixels (`Event`, `Key`), frame pacing (`pacing`), the window lifecycle with surface recreation on suspend/resume (`window`), and a headless path (`headless`: offscreen GPU render to PNG, CPU reference in `convert`). Design: [`../design/platform.md`](../design/platform.md). |
 | `crates/park-viewer` | binary | Asset browser on `park-platform`: archives, sprite groups and frames, animation playback, palettes, a palette view; `--screenshot` renders one frame headless. |
 | `crates/ref-driver` | binary + library | Observation tooling, not part of the port: sets up a reference install of the original game under Wine, runs it in a headless gamescope, sends clicks and keys (XTEST), takes screenshots (GetImage) and reads the date and money from them. See `docs/research/observations/README.md`. |
-| `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd`, `bmp`, `smacker` targets. Synthetic seed corpora from `gen_seeds` (`src/seeds/`; `bmp` and `smacker` have none yet), and `fuzz_all` runs every target for a time budget. Nightly only; see `fuzz/README.md`. |
+| `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd`, `bmp`, `smacker`, `anim_def`, `call_text`, `email`, `encyclopedia`, `rizzo_script` targets. Synthetic seed corpora from `gen_seeds` (`src/seeds/`; `bmp` and `smacker` have none yet), and `fuzz_all` runs every target for a time budget. Nightly only; see `fuzz/README.md`. |
 
 ## Data flow
 
@@ -23,7 +23,7 @@ SIMPARK/ (player's files, git-ignored)
        └─ spd::Archive (whole file in memory, index validated up front)
             ├─ sprite::Sprite ──(palette::Palette)──> RGBA
             ├─ dwd::Dwd ──> signed 8-bit PCM
-            └─ text::decode ──> String
+            └─ text::decode ──> String ──> anim_def, call_text, encyclopedia, email, rizzo_script
 ```
 
 All parsers take untrusted bytes and return `park_formats::Error` instead of panicking; the
@@ -33,4 +33,6 @@ workspace lints enforce it (no `unwrap`, indexing or `panic!` outside tests).
 
 - Unit tests use synthetic data (`spd::Builder`, hand-built sprites and DWD headers).
 - `crates/park-formats/tests/game_data.rs` decodes every entry of the player's files when it can
-  find them (`$SIMPARK_DIR` or `SIMPARK/` at the workspace root) and skips otherwise.
+  find them (`$SIMPARK_DIR` or `SIMPARK/` at the workspace root) and skips otherwise;
+  `tests/text_resources.rs` parses every structured text resource and checks their
+  cross-references the same way.
