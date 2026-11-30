@@ -39,7 +39,7 @@ Sizes are relative effort: **S** about a day or two, **M** about a week, **L** s
 Workspace, lint policy, `AGENTS.md`, clean-room policy and research log. Research task R0: a
 true-colour patch for the original (kept outside the repo) so it can be observed under Wine.
 
-### M1 — Asset access (S–M) — in progress
+### M1 — Asset access (S–M) — nearly done (wave 1, 2026-11-30)
 Done:
 - `park-formats`: `.SPD` reader (with a `Builder` for synthetic archives), sprite decoder,
   palettes, `.DWD` reader, Windows-1252 text, game-directory discovery (`--game-dir`,
@@ -51,11 +51,14 @@ Done:
   palettes, 653 sounds, 628 texts) plus `BACKGND.DWD`.
 - Fuzz targets for the `.SPD`, sprite and `.DWD` parsers (unseeded so far).
 
+Done in wave 1:
+- Text resource parsers for types 1, 2, 6, 7, 8 and 9, plus `park-tool text`
+  (`docs/formats/text-resources.md`).
+- The object table (type 3) and `SIMPARK.INI`, plus `park-tool objects` and `park-tool ini`
+  (`docs/formats/object-table.md`, `ini.md`).
+- An 8-bit BMP reader for `SIMPARK.SMK`, the ranger certificate.
+
 Remaining:
-- Structured text parsers with specs: animation definitions (type 1), encyclopedia (6), email
-  (7), Rizzo scripts (8, 9), credits/bird calls (2). `docs/formats/text-resources.md`.
-- The object table (type 3): record layout and field meanings, as far as the data shows.
-- `SIMPARK.INI` reader.
 - ~~Palette selection~~: settled 2026-11-29. The master palette is stored BGR
   (`docs/formats/sprite.md#palettes`).
 - ~~Fuzz seed corpora~~: done 2026-11-29 (`fuzz/README.md`).
@@ -64,7 +67,7 @@ Remaining:
   `park-tool extract` and `park-viewer`, and the system colours (entries 0–9, 246–255) are
   not substituted yet.
 
-### M2 — Video, window, audio (M)
+### M2 — Video, window, audio (M) — crates done in wave 1; the exit needs the game shell (2C)
 - `park-smacker` crate (LGPL-2.1-or-later, with `PROVENANCE.md`): Smacker decoder ported
   from FFmpeg, checked frame-by-frame against `ffmpeg`.
 - Platform layer on winit + wgpu and cpal: window, 8-bit framebuffer to screen with integer
@@ -109,5 +112,6 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
 2. ~~Add `park-formats` and `park-tool`.~~ Done 2026-11-29.
 3. ~~Write `docs/formats/spd.md` and `sprite.md` and the matching parsers.~~ Done 2026-11-29;
    the rest of M1 is listed above.
-4. Run wave 1 of [`parallel-work.md`](parallel-work.md): the rest of M1, video, platform and
-   audio, the reference install (O1), and research R1–R4.
+4. ~~Run wave 1 of [`parallel-work.md`](parallel-work.md).~~ Done 2026-11-30: all of
+   1A–1F and O1 merged; R1–R4 specs reviewed, reconciled with each other and committed.
+5. Wave 2 (M4), starting with the contract skeletons for `park-sim` and `park-render`.

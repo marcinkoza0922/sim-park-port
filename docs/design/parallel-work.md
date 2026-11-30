@@ -64,6 +64,23 @@ remaining format and platform work, and research for wave 3 starts in wave 2.
 
 ## Wave 1: finish asset access, build the platform, start research
 
+**Status: done 2026-11-30.** Every task is merged, and R1–R4 are reviewed and committed.
+Lessons for the next waves:
+- After a spec review, put cross-spec contradictions back to the research agents, letting
+  one agent fix whichever spec is wrong, then re-review only the diff.
+- Worktree agents should keep `Cargo.lock` changes out of rebases. The permission check
+  blocks discarding them, which left the 1A rebase half-done.
+- Keep `/tmp` usage low: it is a shared 7.7 GB tmpfs.
+
+Follow-ups carried into wave 2:
+- The R3 PDA inner screens need a short research task before 3F. The O1 screen tour helps.
+- The questions still open in `interface.md` and `park-rendering.md`.
+- Fuzz seeds for `bmp` and `smacker`.
+- Stop treating the three 768-byte sprites as palettes in `park-tool` and `park-viewer`.
+- Substitute the system colours for palette entries 0–9 and 246–255.
+- O1 timed a game month at about 15–40 s, while R1 says 20 s. Check this with a timed
+  `ref-driver` run.
+
 Depends only on what's merged (M1 so far). Batch suggestion at the end.
 
 ### Implementation
