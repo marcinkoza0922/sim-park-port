@@ -680,4 +680,34 @@ Open questions:
 
 ## Questions from implementation
 
-*(none yet)*
+From the wave 1 spec review (2026-11-29):
+
+1. **Hotspot sign.** This spec puts the sprite's top-left at position + hotspot, while
+   `docs/formats/sprite.md` describes the hotspot as an anchor measured from the top-left, which
+   implies position − hotspot. Which is right?
+2. **Compass hit zone.** The ring is counted up to d < 84, but the image is 85×85. Must a click
+   also fall inside the compass rectangle, or do clicks below the compass, in the park view,
+   scroll too? Please also clarify the constants row "12, 42 (ring counted up to 84)".
+3. **People Stuff anchor.** The footprint's largest x and largest y are the pointer tile's, but
+   the object is created at (x − s + 1, y), i.e. the smallest x with the largest y. Is that
+   intended (an isometric anchor)?
+4. **Visitor category.** The microphone row says "visitor (category 0)", which doesn't fit the
+   category bit scheme (1, 2, 4, …). What is meant?
+5. **Object vs type IDs.** The cheat words refer to "object 174", "object 181" and "type 196".
+   Are these the same kind of ID (object-table record numbers)?
+6. **Sprite 312.** It falls inside "PDA page backgrounds 302–321", but is also the new-mail flag
+   and a read/unread email icon, and 314 is the welcome page. Please split the range by role.
+7. **Card strip width.** The right edge *w* is never defined. Is it 603 (63 + 10 × 54)?
+8. **Details left out:**
+   - how the 256→320 park-map scaling is sampled;
+   - the clamp range when dragging on the park map;
+   - where the species sounds come from;
+   - which archive sound 4003 is in.
+9. **Behaviour behind two constants.**
+   - What does the "ambient creature call, 10,000 ms / 20 tries" constant do?
+   - Please add the one-pixel up-left text shadow to "How to verify".
+10. **Missing confidence markers:**
+    - the Sounds table and the Text section;
+    - the difficulty, Next and Back items on the name screen;
+    - the map choice screen.
+11. **Font size.** Does "character height" mean cell height or em height?

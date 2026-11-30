@@ -417,3 +417,22 @@ Open questions:
 - Whether a saved park stores the in-week progress or only the step (2D / `.PRK` work).
 
 ## Questions from implementation
+
+From the wave 1 spec review (2026-11-29):
+
+1. **First week.** When a new game starts or a park is loaded, does the first week begin as soon
+   as the park view opens, or 5 s later? This changes the ≈15 s and ≈155 s figures in
+   "How to verify" item 2.
+2. **Work-batching cap.** "Never more than W + 208 units" can never bind, since
+   ⌊(W+247)/40⌋ ≤ W+208 for all W ≥ 0. Does it mean something else (per week?), or is it
+   redundant?
+3. **Pause in the middle of a week.** In the original's batched scheme, does pausing partway
+   through a week have any observable effect?
+4. **Random order of species passes.** Which random generator and seeding decide that order? It
+   may belong to another subsystem's spec, but a deterministic simulation needs it.
+5. **Promotion emails.** Each level lists two entries (e.g. 24 and 25). Are they variants, and
+   do both pay?
+6. **Emails 48 and 53** are listed as moving no money. What are they?
+7. **Years past 99.** What does the date display show when the year reaches 100?
+8. **Wording.** "How to verify" item 10 says "bare", while the state is called "winter". Are they
+   the same state?
