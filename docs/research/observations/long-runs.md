@@ -219,7 +219,7 @@ in weeks 265, 266, 267 and 269.
   Squirrels arrived in week 9 and multiplied (a dozen or more on screen by year 5, 136 in the
   census at the end); the squirrel's diet and the elm's food groups share a group in the
   object table, and a grazed sapling at 30 of its 40 health or less can't grow. That would explain the waits but was not
-  measured (Question 2 in `plants.md`). The mature waits (4, 0, 1, 2 and 4 weeks) are normal
+  measured (Question 3 in `plants.md`). The mature waits (4, 0, 1, 2 and 4 weeks) are normal
   for 1 in 6.
 - **No sapling seeds: confirmed.** Elm poles and mature trees breed in December (breeding
   months 0x800). No new saplings appeared in Dec '00 or Dec '01, when all nine were saplings;
