@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result};
 use ref_driver::display::GameWindow;
 use ref_driver::image::Rgb;
+use ref_driver::input::Button;
+use ref_driver::menu::{self, Step};
 use ref_driver::paths::Layout;
 use ref_driver::session::{Session, unix_millis};
 use ref_driver::{audio, capture, record, streams};
@@ -196,4 +198,53 @@ pub fn screen(layout: &Layout, image: Option<PathBuf>) -> Result<Rgb> {
 /// `s` seconds as a duration, or an error naming the option.
 pub fn seconds(s: f64, what: &str) -> Result<Duration> {
     Duration::try_from_secs_f64(s).with_context(|| format!("bad {what}: {s}"))
+}
+
+/// Runs a click plan of [`menu`] on the game window.
+pub fn run_plan(win: &GameWindow, plan: &[Step]) -> Result<()> {
+    for step in plan {
+        match step {
+            Step::Click(x, y) => win.click(*x, *y, Button::Left, 1, Duration::ZERO)?,
+            Step::Move(x, y) => win.move_to(*x, *y)?,
+            Step::Type(text) => win.type_text(text)?,
+            Step::Key(chord) => win.key(chord)?,
+            Step::Wait(d) => sleep(*d),
+        }
+    }
+    Ok(())
+}
+
+/// `save`: Park > Save… as `name`; waits until the file is written and returns its path
+/// (or the copy's, with `copy_to`).
+pub fn save(
+    layout: &Layout,
+    name: &str,
+    at: menu::Computer,
+    copy_to: Option<&std::path::Path>,
+) -> Result<PathBuf> {
+    let path = menu::save_path(layout, name);
+    anyhow::ensure!(
+        !path.exists(),
+        "{} exists; the game would ask to replace it",
+        path.display()
+    );
+    let plan = menu::save_plan(name, at)?;
+    run_plan(&Session::require(layout)?.window()?, &plan)?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // The game writes the file in one go; wait until its size stops changing.
+    let mut last = None;
+    loop {
+        let size = fs::metadata(&path).ok().map(|m| m.len());
+        if size.is_some() && size == last {
+            break;
+        }
+        anyhow::ensure!(Instant::now() < deadline, "{} was not written", path.display());
+        last = size;
+        sleep(Duration::from_millis(300));
+    }
+    let Some(dir) = copy_to else { return Ok(path) };
+    fs::create_dir_all(dir)?;
+    let copy = dir.join(path.file_name().context("save path has no file name")?);
+    fs::copy(&path, &copy).with_context(|| format!("copying to {}", copy.display()))?;
+    Ok(copy)
 }

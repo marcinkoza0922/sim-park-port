@@ -1,0 +1,120 @@
+# O3c (hazards-mail-comparison.md): fire: a 16 x 6 grove of elm saplings (x 30-45, y 30-35) holding a Gazebo,
+# a Swingset, a Trash Can, two Dirt Path tiles, Packed Earth, three Deer and three
+# Cottontails, with a Fire Hydrant at (52, 32): tiles x >= 41 are within 12 tiles of it.
+newpark "O3C" easy continental-warm
+cheat WARBUCKS
+no-disasters on
+place "Gazebo" 37 33
+place "Swingset" 33 35
+place "Trash Can" 41 31
+place "Dirt Path" 39 30
+place "Dirt Path" 39 31
+place "Packed Earth" 34 31
+place "Fire Hydrant" 52 32
+place "American Elm" 30 30
+place "American Elm" 31 30
+place "American Elm" 32 30
+place "American Elm" 33 30
+place "American Elm" 34 30
+place "American Elm" 35 30
+place "American Elm" 36 30
+place "American Elm" 37 30
+place "American Elm" 38 30
+place "American Elm" 39 30
+place "American Elm" 40 30
+place "American Elm" 41 30
+place "American Elm" 42 30
+place "American Elm" 43 30
+place "American Elm" 44 30
+place "American Elm" 45 30
+place "American Elm" 30 31
+place "American Elm" 31 31
+place "American Elm" 32 31
+place "American Elm" 33 31
+place "American Elm" 34 31
+place "American Elm" 35 31
+place "American Elm" 36 31
+place "American Elm" 37 31
+place "American Elm" 38 31
+place "American Elm" 39 31
+place "American Elm" 40 31
+place "American Elm" 41 31
+place "American Elm" 42 31
+place "American Elm" 43 31
+place "American Elm" 44 31
+place "American Elm" 45 31
+place "American Elm" 30 32
+place "American Elm" 31 32
+place "American Elm" 32 32
+place "American Elm" 33 32
+place "American Elm" 34 32
+place "American Elm" 35 32
+place "American Elm" 36 32
+place "American Elm" 37 32
+place "American Elm" 38 32
+place "American Elm" 39 32
+place "American Elm" 40 32
+place "American Elm" 41 32
+place "American Elm" 42 32
+place "American Elm" 43 32
+place "American Elm" 44 32
+place "American Elm" 45 32
+place "American Elm" 30 33
+place "American Elm" 31 33
+place "American Elm" 32 33
+place "American Elm" 33 33
+place "American Elm" 34 33
+place "American Elm" 35 33
+place "American Elm" 36 33
+place "American Elm" 37 33
+place "American Elm" 38 33
+place "American Elm" 39 33
+place "American Elm" 40 33
+place "American Elm" 41 33
+place "American Elm" 42 33
+place "American Elm" 43 33
+place "American Elm" 44 33
+place "American Elm" 45 33
+place "American Elm" 30 34
+place "American Elm" 31 34
+place "American Elm" 32 34
+place "American Elm" 33 34
+place "American Elm" 34 34
+place "American Elm" 35 34
+place "American Elm" 36 34
+place "American Elm" 37 34
+place "American Elm" 38 34
+place "American Elm" 39 34
+place "American Elm" 40 34
+place "American Elm" 41 34
+place "American Elm" 42 34
+place "American Elm" 43 34
+place "American Elm" 44 34
+place "American Elm" 45 34
+place "American Elm" 30 35
+place "American Elm" 31 35
+place "American Elm" 32 35
+place "American Elm" 33 35
+place "American Elm" 34 35
+place "American Elm" 35 35
+place "American Elm" 36 35
+place "American Elm" 37 35
+place "American Elm" 38 35
+place "American Elm" 39 35
+place "American Elm" 40 35
+place "American Elm" 41 35
+place "American Elm" 42 35
+place "American Elm" 43 35
+place "American Elm" 44 35
+place "American Elm" 45 35
+place "Deer" 31 32
+place "Deer" 35 32
+place "Deer" 43 32
+place "Cottontail" 32 34
+place "Cottontail" 40 34
+place "Cottontail" 44 34
+week 1
+dump
+disaster fire
+week 40
+dump

@@ -1,0 +1,72 @@
+# O3c (hazards-mail-comparison.md): the Skink -> Duck -> Owl route of scripts/mail.sim on the
+# flat all-land map (no newmap), up to the evaluation after the identifications.
+newpark "Mail Park" easy continental-warm
+
+# Three species of each category, all rated good here: the first evaluation's census
+# qualifies the park for Duck class (half good, three per category).
+place "American Elm" 30 30
+place "Beech" 32 30
+place "Black Cherry" 34 30
+place "Blueberry" 30 33
+place "Currant" 32 33
+place "Lilac" 34 33
+place "Daisy" 30 36
+place "Bluebell" 32 36
+place "Buttercup" 34 36
+place "Deer" 30 39
+place "Chipmunk" 32 39
+place "Mouse" 34 39
+place "Robin" 30 42
+place "Blue Jay" 32 42
+place "Grouse" 34 42
+place "Garter Snake" 30 45
+place "Lizard" 32 45
+place "Newt" 34 45
+
+# A Gazebo: rental requests come at 1 in 6 evaluations.
+place "Gazebo" 44 52
+
+# The first evaluation: the promotion to Duck (26 or 27) arrives first, maybe more mail.
+tick 1
+# Read it: $2,500 into Eco Awards.
+mail 1 back
+# Answer the next two if they ask (here the camping permit, $80, and a rental, visitors
+# around the Gazebo and its fee).
+mail 2 yes
+mail 3 yes
+
+# More species per category (a few spare plants: some young ones die) and ten
+# identifications: Duck to Owl needs five per category, three quarters good and I ≥ 10.
+week 4
+place "Red Maple" 36 30
+place "White Oak" 38 30
+place "Cinquefoil" 36 33
+place "Dogwood" 38 33
+place "Elderberry" 40 33
+place "Daffodil" 36 36
+place "Lupine" 38 36
+place "Geranium" 40 36
+place "Iris" 42 36
+place "Cottontail" 36 39
+place "Porcupine" 38 39
+place "Chickadee" 36 42
+place "Bluebird" 38 42
+place "Salamander" 36 45
+place "Tree Frog" 38 45
+identify "American Elm"
+identify "Beech"
+identify "Black Cherry"
+identify "Blueberry"
+identify "Currant"
+identify "Lilac"
+identify "Daisy"
+identify "Deer"
+identify "Robin"
+identify "Lizard"
+
+# A paused stretch of three minutes: an evaluation on the first tick after it.
+pause on
+elapse 180000
+pause off
+week 1
+dump

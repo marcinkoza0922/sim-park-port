@@ -14,6 +14,10 @@ Notes from running the original SimPark, and how to run it. Anyone may write her
 - [`ecology-comparison.md`](ecology-comparison.md): plants, animals, visitors and facilities
   (wave 3's 3A–3C) side by side with the reference game, using its saved parks as ground
   truth against 20 seeds of `sim-harness`; every difference classified (task O3b).
+- [`hazards-mail-comparison.md`](hazards-mail-comparison.md): disasters (3E) and mail and
+  promotions (3D) side by side (task O3c). Port side measured over 100 seeds (scripts in
+  [`o3c/`](o3c/)); the reference side is still to run (the GPU driver failed), with its
+  protocol written out.
 
 ## The reference install
 
@@ -391,6 +395,24 @@ mid-capture) doesn't end the run: that sample is skipped, a `# sample N skipped:
 to stdout, and its number is missing from `samples.csv`. The new-mail flag toggles every
 500 ms, so an interval that is a multiple of 0.5 s can miss its flashing; use an odd interval
 such as 0.3 s to watch it.
+
+### Save and menus
+
+```sh
+ref-driver save P1 --copy-to ~/runs/saves   # Park > Save… as C:\SIMPARK\P1.prk, then close
+ref-driver menu fire                        # Disasters > Fire from the park view
+ref-driver menu pause --in-computer --stay  # the computer is already open; leave it open
+```
+
+`save` opens the computer (Computer button), picks Park > Save…, types the name, presses
+Return and closes the computer again, then waits until the file is written and prints its
+path (with `--copy-to`, the copy's). Names are 1–32 letters, digits, `_` or `-`; an existing
+name is refused, since the game would ask to replace it. `menu` picks a Disasters or Options
+item by name: `fire`, `kudzu`, `dump`, `aliens`, `no-disasters`, `pause`, `sound-off`,
+`background-off`, `rizzo-off`. Both take `--in-computer` (don't press the Computer button)
+and `--stay` (don't close it). The clicks are the coordinates of `screen-tour.md` §6.3 and §8.
+A save stalls the clock briefly (O3b: about 10 s, two weeks of game time, for the manual
+sequence).
 
 ### Example session
 

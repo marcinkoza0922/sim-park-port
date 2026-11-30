@@ -1,0 +1,28 @@
+# O3c (hazards-mail-comparison.md): aliens and cheats, paused: a menu invasion, SDI, HIALIENS, SDI, PAVEME
+# (over ten daisies), CATSNDOGS; a full dump after each.
+newpark "O3C" easy continental-warm
+cheat WARBUCKS
+no-disasters on
+place "Daisy" 30 30
+place "Daisy" 31 30
+place "Daisy" 32 30
+place "Daisy" 33 30
+place "Daisy" 34 30
+place "Daisy" 35 30
+place "Daisy" 36 30
+place "Daisy" 37 30
+place "Daisy" 38 30
+place "Daisy" 39 30
+place "Gazebo" 33 33
+pause on
+disaster aliens
+dump
+cheat SDI
+dump
+cheat HIALIENS
+dump
+cheat SDI
+cheat PAVEME
+dump
+cheat CATSNDOGS
+dump

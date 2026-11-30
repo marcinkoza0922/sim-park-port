@@ -1,0 +1,29 @@
+# O3c (hazards-mail-comparison.md): Garbage Dump: ten menu dumps while paused on the empty all-land map (a
+# full dump after each gives the rats and the heap), then 30 weeks running.
+newpark "O3C" easy continental-warm
+cheat WARBUCKS
+no-disasters on
+pause on
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+disaster dump
+dump
+pause off
+week 30
+dump
