@@ -197,12 +197,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "park-smacker"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "park-tool"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "park-formats",
+ "park-smacker",
  "png",
 ]
 

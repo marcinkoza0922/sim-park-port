@@ -1,0 +1,14 @@
+[package]
+name = "park-smacker"
+description = "Smacker video demuxer and decoder: a Rust port of FFmpeg's Smacker code"
+version.workspace = true
+edition.workspace = true
+# A port of FFmpeg's LGPL code, so it keeps FFmpeg's licence (see LICENSE and PROVENANCE.md).
+license = "LGPL-2.1-or-later"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
