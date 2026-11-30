@@ -32,7 +32,7 @@ impl World<'_> {
     /// Changes `tile` to `level` and applies the consequences:
     /// - the tile becomes moist if it is now water;
     /// - its edge mask is recomputed, and each mask neighbour's facing bit is set or cleared
-    ///   (row-wrap neighbours at *x* = 0 and 127, [`mask_neighbour`]);
+    ///   (row-wrap neighbours at *x* = 0 and 127, `terrain::mask_neighbour`);
     /// - objects and creatures on it that can't stand on the new level are removed (a
     ///   structure goes with its whole footprint);
     /// - deep water never touches land along an edge: new land turns deep neighbours shallow,

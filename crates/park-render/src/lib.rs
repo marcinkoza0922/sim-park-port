@@ -43,12 +43,6 @@ use crate::colours::ColourTable;
 use crate::scene::{Op, Owner, Scene};
 use crate::spans::SpanCache;
 
-/// Milliseconds of wall-clock time, driving idle and looping animation (the renderer owns
-/// those frames; the sim has no decoration counters). Paused parks keep animating if the
-/// shell keeps advancing it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct RenderTime(pub u32);
-
 /// The overview image's side: (*W* + *H*) pixels for a 128 × 128 map.
 pub const OVERVIEW_SIZE: usize = 256;
 
@@ -83,8 +77,6 @@ pub struct ParkRenderer {
     art: ArtTable,
     /// The visitor colour substitution table, persistent like the original's (§9 quirks).
     colours: ColourTable,
-    /// The time of the last draw, so picking tests the frames on screen.
-    last_time: RenderTime,
     /// Opaque runs per sprite, for the fast blit.
     spans: SpanCache,
     /// Reused between frames.
@@ -98,7 +90,6 @@ impl ParkRenderer {
             data,
             art,
             colours: ColourTable::default(),
-            last_time: RenderTime(0),
             spans: SpanCache::default(),
             ops: Vec::new(),
         }
@@ -109,14 +100,8 @@ impl ParkRenderer {
     }
 
     /// Repaints the camera's viewport: terrain, objects, creatures, in painter order.
-    pub fn draw(
-        &mut self,
-        fb: &mut Framebuffer,
-        view: &ParkView,
-        camera: &Camera,
-        time: RenderTime,
-    ) {
-        self.draw_region(fb, view, camera, time, camera.viewport);
+    pub fn draw(&mut self, fb: &mut Framebuffer, view: &ParkView, camera: &Camera) {
+        self.draw_region(fb, view, camera, camera.viewport);
     }
 
     /// Repaints only `region` (framebuffer pixels, clipped to the viewport), with R2's tile
@@ -127,14 +112,12 @@ impl ParkRenderer {
         fb: &mut Framebuffer,
         view: &ParkView,
         camera: &Camera,
-        time: RenderTime,
         region: Rect,
     ) {
-        self.last_time = time;
         let region = region.intersect(Rect::of(fb));
         let mut ops = std::mem::take(&mut self.ops);
         ops.clear();
-        Scene { art: &self.art, view, camera, time }.build(region, &mut ops);
+        Scene { art: &self.art, view, camera }.build(region, &mut ops);
         for op in &ops {
             let Some(sprite) = self.data.sprite(op.sprite) else { continue };
             let spans = self.spans.get(op.sprite, sprite);
@@ -152,12 +135,12 @@ impl ParkRenderer {
 
     /// What's at framebuffer pixel (`fx`, `fy`), testing only things on `layers` that are
     /// drawn (an object hidden behind its layer marker isn't hit). Animated sprites are tested
-    /// in the frame of the last [`Self::draw`].
+    /// in the frame the view's state shows.
     pub fn pick(&self, view: &ParkView, camera: &Camera, fx: i32, fy: i32, layers: Layers) -> Pick {
         let (x, y) = camera.tile_at(fx, fy);
         let mut pick = Pick { tile: Tile::new(x, y), object: None, creature: None };
         let mut ops = Vec::new();
-        let scene = Scene { art: &self.art, view, camera, time: self.last_time };
+        let scene = Scene { art: &self.art, view, camera };
         scene.build(Rect::new(fx, fy, 1, 1), &mut ops);
         for op in ops.iter().rev() {
             let (slot, id, wanted) = match op.owner {

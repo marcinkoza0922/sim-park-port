@@ -28,7 +28,7 @@ pub fn available(tables: &Tables, state: &State, object_type: ObjectType) -> boo
     let card = tables.art(object_type).card;
     let class = state.view.ranger_class;
     match object_type {
-        MERRY_GO_ROUND => state.merry || (card && class >= RangerClass::Wolf),
+        MERRY_GO_ROUND => state.session.merry || (card && class >= RangerClass::Wolf),
         RANGER_AWARD => card && class >= RangerClass::Owl,
         RIZZO_AWARD => card && class >= RangerClass::Duck,
         _ => card,
@@ -37,7 +37,7 @@ pub fn available(tables: &Tables, state: &State, object_type: ObjectType) -> boo
 
 /// The list price of a type (before free units).
 pub fn price(tables: &Tables, state: &State, object_type: ObjectType) -> Money {
-    if object_type == MERRY_GO_ROUND && state.merry {
+    if object_type == MERRY_GO_ROUND && state.session.merry {
         return MERRY_PRICE;
     }
     Money(tables.record(object_type).map_or(0, |r| i32::from(r.price())))

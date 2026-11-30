@@ -1,8 +1,11 @@
 //! Rule tests on synthetic tables, one module per area.
 
 mod cards;
+mod contract;
 mod natural;
 mod persistence;
+mod probe;
+mod shared;
 mod structures;
 mod support;
 mod terrain;

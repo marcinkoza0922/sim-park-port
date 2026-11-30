@@ -50,9 +50,31 @@ fn busy_park() -> Sim {
     let (id, mut moved) = (deer.0, deer.1.clone());
     moved.tile = land[0];
     sim.view_mut().update_creature(id, moved);
+    // Wave 3 state: identified species, graph slots, No Disasters, mail, tallies, a reserved
+    // facility, the hint's species.
+    sim.apply(Command::Identify(DEER));
+    sim.apply(Command::Identify(ELM));
+    sim.apply(Command::SetGraphSlots([Some(DEER), None, None, Some(ELM), None]));
+    sim.apply(Command::SetNoDisasters(true));
+    let date = sim.view().calendar;
+    let read = sim.state.mailbox.deliver(30, date);
+    sim.state.mailbox.deliver(0, date);
+    sim.apply(Command::Mail { id: read, action: crate::MailAction::Yes });
+    let bench2 = sim.view().objects().filter(|(_, o)| o.object_type == BENCH).nth(1).unwrap().0;
+    sim.view_mut().edit_object(bench2, |s| {
+        s.in_use = Some(InUse { colours: ColourSet(5), phase: UsePhase::Reserved, frame: 0 });
+    });
+    for _ in 0..3 {
+        place(&mut sim, LILY, land[35]);
+    }
     for _ in 0..TICKS_PER_WEEK * 3 + 5 {
+        let mut w = crate::state::World::new(&sim.tables, &mut sim.state);
+        w.record_loss(DEER, crate::Cause::Starvation, 2);
+        w.record_loss(ObjectType(1), crate::Cause::Water, 1);
         sim.tick();
     }
+    assert!(sim.histories().iter().count() > 3);
+    assert_eq!(sim.tallies().count(), 2);
     sim
 }
 
@@ -64,14 +86,19 @@ fn save_and_load_round_trip_the_whole_state() {
     assert_eq!(bytes[4..8], SAVE_VERSION.to_le_bytes());
     let loaded = Sim::load(sim.tables().clone(), &bytes).unwrap();
     assert_eq!(loaded.save(), bytes);
-    // A new session: the MERRYMERRY flag and the free units aren't saved.
+    // A new session: the session (MERRYMERRY, the clock…) and the free units aren't saved.
+    let mut fresh = crate::Session::default();
+    fresh.park_changed();
+    fresh.identified_count = 2;
+    assert_eq!(loaded.state.session, fresh);
     let mut expected = sim.clone();
-    expected.state.merry = false;
+    expected.state.session = fresh;
     expected.view_mut().free_units.clear();
     assert_eq!(loaded.state_hash(), expected.state_hash());
     assert_eq!(loaded.state, expected.state, "every other field, indexes included");
     assert_ne!(sim.state_hash(), expected.state_hash(), "the hash sees the session state");
-    assert_eq!(expected.state_hash(), fnv1a(&[bytes.as_slice(), &[0, 0, 0, 0, 0]].concat()));
+    let session = crate::save::session(&expected.state, &expected.subsystems);
+    assert_eq!(expected.state_hash(), fnv1a(&[bytes.as_slice(), &session].concat()));
     // The loaded park carries on identically.
     let (mut a, mut b) = (expected, loaded);
     for _ in 0..TICKS_PER_WEEK * 2 {
@@ -124,12 +151,12 @@ fn bad_saves_are_refused() {
     let tables = || sim.tables().clone();
     assert_eq!(Sim::load(tables(), b"NOPE").unwrap_err(), LoadError::BadMagic);
     let mut future = bytes.clone();
-    future[4] = 4;
-    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(4));
+    future[4] = 5;
+    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(5));
     let mut old = bytes.clone();
-    old[4] = 2;
-    assert_eq!(Sim::load(tables(), &old).unwrap_err(), LoadError::Version(2), "no converter");
-    for cut in [5, 20, 100, bytes.len() / 2, bytes.len() - 1] {
+    old[4] = 3;
+    assert_eq!(Sim::load(tables(), &old).unwrap_err(), LoadError::Version(3), "no converter");
+    for cut in [5, 20, 100, bytes.len() / 2, bytes.len() - 20, bytes.len() - 1] {
         assert!(Sim::load(tables(), &bytes[..cut]).is_err(), "cut at {cut}");
     }
     let mut long = bytes.clone();
@@ -203,10 +230,11 @@ fn out_of_range_creature_state_is_refused() {
         colours: Some(ColourSet(ColourSet::COUNT - 1)),
     });
     let bytes = sim.save();
-    // The creature is the last thing before the (empty) individual and subsystem counts:
-    // ... progress u8, motion u8, state u8, tick u8, has colours u8, colour set u8, then two
-    // u32 counts.
-    let end = bytes.len() - 8;
+    // The creature is the last thing before the empty wave 3 sections: ... progress u8,
+    // motion u8, state u8, tick u8, has colours u8, colour set u8, then the individual count,
+    // the identified count, 5 graph slots u16, the mailbox's next id and count, the history
+    // sample counter and count, the tally count and the subsystem count.
+    let end = bytes.len() - (4 + 4 + 10 + 8 + 8 + 4 + 4);
     let (colour, state, kind, progress) = (end - 1, end - 4, end - 5, end - 6);
     assert_eq!(bytes[colour], 107);
     assert_eq!(bytes[state], 8);
@@ -219,4 +247,37 @@ fn out_of_range_creature_state_is_refused() {
             "byte {at} = {value}"
         );
     }
+}
+
+#[test]
+fn bad_wave3_sections_are_refused() {
+    let base = busy_park();
+    let refused = |sim: &Sim| {
+        assert!(matches!(Sim::load(sim.tables().clone(), &sim.save()), Err(LoadError::Corrupt(_))));
+    };
+    // Duplicate message ids, too many messages, a NaN tally.
+    let mut sim = base.clone();
+    let m = sim.mailbox().messages()[0];
+    sim.state.mailbox = crate::Mailbox::restore(vec![m, m], 100);
+    refused(&sim);
+    let mut sim = base.clone();
+    sim.state.mailbox = crate::Mailbox::restore(
+        (0..20).map(|i| crate::Message { id: crate::MailId(i), ..m }).collect(),
+        100,
+    );
+    refused(&sim);
+    let mut sim = base.clone();
+    let mut tally = crate::Tally::default();
+    tally.running[0] = f32::NAN;
+    sim.state.tallies.insert(DEER, tally);
+    refused(&sim);
+    // The round trip keeps all of it.
+    let loaded = Sim::load(base.tables().clone(), &base.save()).unwrap();
+    assert_eq!(loaded.mailbox(), base.mailbox());
+    assert_eq!(loaded.histories(), base.histories());
+    assert_eq!(loaded.tallies().count(), 2);
+    assert_eq!(loaded.graph_slots(), base.graph_slots());
+    assert!(loaded.no_disasters());
+    assert_eq!(loaded.terrain_hint_species(), Some(LILY));
+    assert_eq!(loaded.identification_count(), 2, "a new session: I = the identified species");
 }

@@ -41,6 +41,15 @@ impl Writer {
         self.bytes(&v.to_le_bytes());
     }
 
+    pub fn u64(&mut self, v: u64) {
+        self.bytes(&v.to_le_bytes());
+    }
+
+    /// A float as its IEEE bits (u32).
+    pub fn f32(&mut self, v: f32) {
+        self.u32(v.to_bits());
+    }
+
     /// A count or length as u32 (saturating; nothing in a park comes close).
     pub fn len(&mut self, n: usize) {
         self.u32(u32::try_from(n).unwrap_or(u32::MAX));
@@ -110,6 +119,16 @@ impl<'a> Reader<'a> {
         Ok(i32::from_le_bytes(self.array()?))
     }
 
+    pub fn u64(&mut self) -> Result<u64, LoadError> {
+        Ok(u64::from_le_bytes(self.array()?))
+    }
+
+    /// A float written by [`Writer::f32`]; refuses NaN and infinities.
+    pub fn f32(&mut self) -> Result<f32, LoadError> {
+        let v = f32::from_bits(self.u32()?);
+        if v.is_finite() { Ok(v) } else { Err(corrupt(format!("float {v}"))) }
+    }
+
     /// A count written by [`Writer::len`]; refuses counts larger than the remaining bytes
     /// could hold at `min_size` bytes per item.
     pub fn len(&mut self, min_size: usize) -> Result<usize, LoadError> {
@@ -138,6 +157,8 @@ mod tests {
         w.u16(0xBEEF);
         w.u32(0xDEAD_BEEF);
         w.i32(-5);
+        w.u64(u64::MAX - 1);
+        w.f32(0.375);
         w.str("Park é");
         let bytes = w.into_bytes();
         let mut r = Reader::new(&bytes);
@@ -146,10 +167,13 @@ mod tests {
         assert_eq!(r.u16().unwrap(), 0xBEEF);
         assert_eq!(r.u32().unwrap(), 0xDEAD_BEEF);
         assert_eq!(r.i32().unwrap(), -5);
+        assert_eq!(r.u64().unwrap(), u64::MAX - 1);
+        assert_eq!(r.f32().unwrap().to_bits(), 0.375f32.to_bits());
         assert_eq!(r.str().unwrap(), "Park é");
         assert!(r.is_empty());
         r.u8().unwrap_err();
         Reader::new(&[2]).bool().unwrap_err();
         Reader::new(&[0xFF, 0xFF, 0xFF, 0x0F]).len(1).unwrap_err();
+        Reader::new(&f32::NAN.to_bits().to_le_bytes()).f32().unwrap_err();
     }
 }

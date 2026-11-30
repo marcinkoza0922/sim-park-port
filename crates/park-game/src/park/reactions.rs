@@ -1,5 +1,5 @@
-//! From sim events to interface sounds (`interface.md` and `objects.md`, Sounds), and the
-//! local adapters for what the sim's API doesn't offer yet.
+//! From sim events to interface sounds (`interface.md` and `objects.md`, Sounds), and small
+//! lookups on the sim's tables.
 
 use park_formats::object_table::{Category, SpecialKind};
 use park_sim::{Card, Event, ObjectType, Refusal, Removal, Sim};
@@ -112,9 +112,4 @@ impl AmbientCalls {
         }
         None
     }
-}
-
-/// The number of email messages, for the new-mail flag. The sim has no mail yet (wave 3).
-pub fn mail_count(_sim: &Sim) -> usize {
-    0
 }

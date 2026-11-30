@@ -220,10 +220,21 @@ fn attracts_queue_a_missing_species_once() {
     placed_id(&place(&mut sim, ELM, tile(1, 1)));
     placed_id(&place(&mut sim, ELM, tile(2, 1)));
     assert_eq!(sim.arrival_queue(), [SQUIRREL]);
-    // With squirrels in the park, nothing more is queued.
+    // The rule reads the population sampled at the end of the previous week: a squirrel
+    // placed this week doesn't count yet …
     let mut sim = park();
-    placed_id(&place(&mut sim, SQUIRREL, tile(9, 9)));
+    let squirrel = placed_id(&place(&mut sim, SQUIRREL, tile(9, 9)));
     placed_id(&place(&mut sim, ELM, tile(1, 1)));
+    assert_eq!(sim.arrival_queue(), [SQUIRREL]);
+    // … but once the week's final pass has sampled it, nothing more is queued, even after the
+    // squirrel has gone.
+    sim.state.arrivals.clear();
+    for _ in 0..crate::TICKS_PER_WEEK {
+        sim.tick();
+    }
+    assert_eq!(sim.population_lookup(SQUIRREL), 1);
+    sim.apply(Command::Net { target: squirrel });
+    placed_id(&place(&mut sim, ELM, tile(3, 1)));
     assert_eq!(sim.arrival_queue(), Vec::<ObjectType>::new());
     // Structures with a visitor draw queue a visitor.
     placed_id(&place(&mut sim, BENCH, tile(5, 5)));

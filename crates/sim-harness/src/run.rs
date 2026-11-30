@@ -6,7 +6,8 @@ use park_sim::{Command, Event, Layers, ObjectId, ObjectType, Sim, TICKS_PER_WEEK
 
 use crate::dump;
 use crate::script::{
-    Field, IdRef, NetTarget, Op, Statement, TypeRef, climate_name, difficulty_name,
+    Field, IdRef, NetTarget, Op, Statement, TypeRef, climate_name, difficulty_name, wave3_command,
+    wave3_command_line,
 };
 
 /// What the run writes as it goes.
@@ -62,6 +63,9 @@ impl std::error::Error for RunError {}
 
 /// The canonical script form of a command, as the log records it.
 pub fn command_line(command: &Command) -> String {
+    if let Some(line) = wave3_command_line(command) {
+        return line;
+    }
     let id = |id: Option<ObjectId>| id.map_or_else(String::new, |i| format!(" {}", i.0));
     match command {
         Command::NewMap => "newmap".into(),
@@ -87,6 +91,8 @@ pub fn command_line(command: &Command) -> String {
         Command::SetPaused(p) => format!("pause {}", if *p { "on" } else { "off" }),
         Command::SetLayers(l) => format!("layers {:#04x}", l.0),
         Command::Cheat(word) => format!("cheat {word}"),
+        // The wave 3 commands were written above; a command added later shows up here.
+        other => format!("# unrecorded {other:?}"),
     }
 }
 
@@ -191,6 +197,10 @@ impl Runner<'_> {
     }
 
     fn statement(&mut self, op: &Op) -> Result<(), String> {
+        if let Some(command) = wave3_command(op, |t| self.object_type(t)) {
+            self.apply(command?);
+            return Ok(());
+        }
         let tile =
             |x: i32, y: i32| Tile::new(x, y).ok_or_else(|| format!("({x}, {y}) is off the map"));
         match op {
@@ -275,11 +285,16 @@ impl Runner<'_> {
                     Field::Step => i64::from(v.calendar.step),
                     Field::Objects => i64::try_from(v.objects().count()).unwrap_or(-1),
                     Field::Creatures => i64::try_from(v.creatures().count()).unwrap_or(-1),
+                    Field::Evaluations => i64::from(sim.evaluation().count),
+                    Field::Mail => i64::try_from(sim.mailbox().len()).unwrap_or(-1),
+                    Field::Identified => i64::from(sim.identification_count()),
                 };
                 if actual != *expected {
                     return Err(format!("{field:?} is {actual}, expected {expected}"));
                 }
             }
+            // The wave 3 statements were sent above.
+            _ => {}
         }
         Ok(())
     }

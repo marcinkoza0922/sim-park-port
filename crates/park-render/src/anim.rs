@@ -1,15 +1,13 @@
 //! Animation frames from the type-1 definitions.
 //!
-//! Two clocks drive them (`docs/design/renderer.md`, Animation):
-//! - **sim state**: a creature's walking and turning frames come from its progress and
-//!   motion (`animals.md` §6), and an in-use facility's frame from its phase and position
-//!   (`visitors.md` §5). Nothing here counts time for them.
-//! - **[`RenderTime`]**: only what the specs leave to idle animation, the fires' loop.
+//! Every frame comes from sim state (`docs/design/renderer.md`, Animation): a creature's
+//! walking and turning frames from its progress and motion (`animals.md` §6), an in-use
+//! facility's frame from its phase and position (`visitors.md` §5), and a fire's from its
+//! loop position, which the sim advances one entry per tick (`hazards.md` §2). Nothing here
+//! counts time.
 
 use park_formats::anim_def::{AnimDef, Frames, Kind};
-use park_sim::{Creature, Dir, InUse, Motion, ObjectId, UsePhase};
-
-use crate::RenderTime;
+use park_sim::{Creature, Dir, InUse, Motion, UsePhase};
 
 /// Milliseconds per animation tick: one 125 ms frame, the sim's tick.
 pub const TICK_MS: u32 = 125;
@@ -65,10 +63,11 @@ impl Anim {
     }
 
     /// The frame an in-use facility shows (`visitors.md` §5): entry `frame` of `Toward`
-    /// while arriving, of `Loop` while in use, of `Away` while leaving. `None` (nothing over
-    /// the still) past the end of the list, or for "no frame".
+    /// while arriving, of `Loop` while in use, of `Away` while leaving; nothing while
+    /// reserved. `None` (nothing over the still) past the end of the list, or for "no frame".
     pub fn use_frame(&self, use_: InUse) -> Option<u32> {
         let list = match use_.phase {
+            UsePhase::Reserved => return None,
             UsePhase::Arriving => &self.toward,
             UsePhase::Using => &self.third,
             UsePhase::Leaving => &self.away,
@@ -76,13 +75,14 @@ impl Anim {
         list.get(usize::from(use_.frame)).copied().filter(|&id| id != 0)
     }
 
-    /// The frames an animal-kind definition plays on a fixed object (the fires): `Loop`,
-    /// else `Toward`, else `Away`.
-    pub fn idle_frames(&self) -> &[u32] {
+    /// The frame an animal-kind definition shows on a fixed object (the fires) that the sim
+    /// hasn't started animating (`in_use` is `None`): the first entry of `Loop`, else
+    /// `Toward`, else `Away`, where a fire starts (`hazards.md` §2).
+    pub fn first_idle_frame(&self) -> Option<u32> {
         [&self.third, &self.toward, &self.away]
             .into_iter()
-            .find(|l| !l.is_empty())
-            .map_or(&[], Vec::as_slice)
+            .find_map(|l| l.first().copied())
+            .filter(|&id| id != 0)
     }
 
     /// The creature's frame for its motion and progress (`animals.md` §6, `visitors.md` §6).
@@ -125,19 +125,6 @@ impl Anim {
             }
         }
     }
-}
-
-/// The frame of a looping list at `time`: one entry per `speed` ticks, offset per object so
-/// that equal types don't move in lockstep. Only for idle animation the sim doesn't drive.
-pub fn cycle(frames: &[u32], speed: u32, id: ObjectId, time: RenderTime) -> Option<u32> {
-    if frames.is_empty() {
-        return None;
-    }
-    let ticks = time.0 / TICK_MS;
-    let phase = id.0.wrapping_mul(7);
-    let step = ticks.wrapping_add(phase) / speed.max(1);
-    let len = u32::try_from(frames.len()).unwrap_or(u32::MAX);
-    frames.get(usize::try_from(step % len).unwrap_or(0)).copied()
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 
 use park_formats::object_table::Category;
 use park_platform::Framebuffer;
-use park_render::{Outline, RenderTime};
+use park_render::Outline;
 
 use super::cards::{self, ARROW_DOWN, ARROW_UP, ARROWS_INACTIVE, CARD_PICTURE_BASE};
 use super::compass::{self, EYE_SPRITE, Zone};
@@ -30,8 +30,7 @@ const CATEGORY_HIDDEN: u32 = 80;
 impl ParkScreen {
     pub fn draw(&self, fb: &mut Framebuffer, c: &mut Common) {
         let camera = self.camera();
-        let time = RenderTime(u32::try_from(self.running_ms).unwrap_or(u32::MAX));
-        c.renderer.draw(fb, c.sim.view(), &camera, time);
+        c.renderer.draw(fb, c.sim.view(), &camera);
         if let Some(outline) = self.outline(c) {
             c.renderer.draw_outline(fb, &camera, outline);
         }

@@ -47,25 +47,26 @@ impl World<'_> {
         }
     }
 
-    /// `Command::Cheat`: WARBUCKS sets the money to $100,000, MERRYMERRY makes the
-    /// Merry-Go-Round available at $200, BEAUREGARD toggles the one-colour visitors. Other
-    /// words (R9's) do nothing yet. The word is matched ignoring case.
-    pub fn cheat(&mut self, word: &str) {
-        let word = word.to_ascii_uppercase();
+    /// The core's cheat words: WARBUCKS sets the money to $100,000, MERRYMERRY makes the
+    /// Merry-Go-Round available at $200, BEAUREGARD toggles the one-colour visitors. `word`
+    /// is upper case. Returns false for other words (the subsystems' or none).
+    pub fn cheat(&mut self, word: &str) -> bool {
+        let word = word.to_owned();
         match word.as_str() {
             "WARBUCKS" => {
                 self.emit(Event::Cheat(word));
                 self.set_money(CHEAT_MONEY);
             }
             "MERRYMERRY" => {
-                self.state.merry = true;
+                self.state.session.merry = true;
                 self.emit(Event::Cheat(word));
             }
             "BEAUREGARD" => {
                 self.state.view.beauregard = !self.state.view.beauregard;
                 self.emit(Event::Cheat(word));
             }
-            _ => {}
+            _ => return false,
         }
+        true
     }
 }

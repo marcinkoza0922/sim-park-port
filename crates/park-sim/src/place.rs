@@ -164,15 +164,17 @@ impl World<'_> {
         if hint.last == Some(state) {
             hint.count = hint.count.saturating_add(1);
         } else {
-            *hint = HintCounter { last: Some(state), count: 1 };
+            *hint = HintCounter { last: Some(state), count: 1, species: None };
         }
+        hint.species = Some(c);
         if hint.count >= HINT_AFTER {
             self.emit(Event::TerrainHint { species: c });
         }
     }
 
     /// Rizzo has acted on the terrain hint: the count goes back to 0 (`rizzo.md`, terrain
-    /// hint). The remembered tile state is kept, so the next matching attempt counts 1.
+    /// hint). The remembered tile state and species are kept, so the next matching attempt
+    /// counts 1.
     pub fn clear_terrain_hint(&mut self) {
         self.state.hint.count = 0;
     }

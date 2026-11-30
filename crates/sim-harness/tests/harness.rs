@@ -73,3 +73,50 @@ fn seed_override_changes_the_map() {
     assert_ne!(a.hash, b.hash);
     assert!(b.log.contains("seed 7\n"));
 }
+
+const WAVE3: &str = r#"
+seed 5
+newmap
+newpark "W3" easy arid
+tick 2
+expect evaluations 1
+pause on
+elapse 180000   # three minutes paused
+pause off
+tick 1
+expect evaluations 2
+touch
+screen pda
+screen park
+view 40 50 640 480
+no-disasters on
+rizzo off
+rizzo on
+disaster fire
+peek-ended clicked
+rizzo-done
+mail 1 back
+climate tropical
+expect mail 0
+expect identified 0
+dump
+"#;
+
+#[test]
+fn wave3_statements_record_replay_and_dump() {
+    let run = run_source(WAVE3, tables(), &Options::default()).unwrap();
+    for line in ["elapse 180000", "view 40 50 640 480", "disaster fire", "mail 1 back"] {
+        assert!(run.log.contains(&format!("{line}\n")), "{line}: {}", run.log);
+    }
+    let replay = run_source(&run.log, tables(), &Options::default()).unwrap();
+    assert_eq!(replay.hash, run.hash);
+    for part in [
+        "session ms 180375 identified-count 0 rizzo true screen ParkView view (40, 50) 640x480",
+        "evaluation count 2 next 300375",
+        "no-disasters true",
+        "history samples 0",
+        "tallies 0",
+    ] {
+        assert!(run.output.contains(part), "{part}: {}", run.output);
+    }
+}

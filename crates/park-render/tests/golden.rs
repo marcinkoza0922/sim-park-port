@@ -12,32 +12,36 @@ use std::sync::Arc;
 use park_assets::GameData;
 use park_platform::headless::Headless;
 use park_platform::{Framebuffer, Palette, Size, Viewport, convert};
-use park_render::{Camera, Outline, ParkRenderer, Rect, RenderTime, demo, synthetic};
-use park_sim::{Layers, ParkView, Vegetation};
+use park_render::{Camera, Outline, ParkRenderer, Rect, demo, synthetic};
+use park_sim::{ColourSet, InUse, Layers, ObjectType, ParkView, UsePhase, Vegetation};
 
-/// The frames checked: name, vegetation, cold level, layers, cheat, time in ms.
-const FRAMES: [(&str, Vegetation, u8, Layers, bool, u32); 5] = [
-    ("summer", Vegetation::Green, 0, Layers::ALL, false, 0),
-    ("summer later", Vegetation::Green, 0, Layers::ALL, false, 1375),
-    ("autumn", Vegetation::Autumn, 1, Layers::ALL, false, 0),
-    ("winter", Vegetation::Winter, 3, Layers::ALL, false, 0),
-    ("hidden and cheat", Vegetation::Green, 0, Layers(0x7F & !0x01 & !0x08), true, 0),
+/// The frames checked: name, vegetation, cold level, layers, cheat, and a loop entry every
+/// fire is moved to (the sim advances them one per tick).
+type Frame = (&'static str, Vegetation, u8, Layers, bool, Option<u8>);
+const FRAMES: [Frame; 5] = [
+    ("summer", Vegetation::Green, 0, Layers::ALL, false, None),
+    ("summer later", Vegetation::Green, 0, Layers::ALL, false, Some(3)),
+    ("autumn", Vegetation::Autumn, 1, Layers::ALL, false, None),
+    ("winter", Vegetation::Winter, 3, Layers::ALL, false, None),
+    ("hidden and cheat", Vegetation::Green, 0, Layers(0x7F & !0x01 & !0x08), true, None),
 ];
 
+/// Re-recorded by 3S (wave 3 step 0): the fires show the sim's loop entry instead of a
+/// wall-clock cycle, and "summer later" moves the fires instead of the clock.
 const SYNTHETIC: [u64; 5] = [
-    0xf090_a5f0_93d5_b32d,
-    0xc1d2_182c_22f3_1013,
-    0x1a2b_8bf8_a8b4_e7ae,
-    0xc4c6_843f_4ebd_d792,
+    0xa964_f0fd_5e0a_23b1,
+    0xe15d_4e2b_3022_c934,
+    0x1548_1c1f_96bd_401a,
+    0x29c4_a6f0_b231_e1ba,
     0xaa46_a84e_c2fe_c35e,
 ];
 const SYNTHETIC_OVERVIEW: u64 = 0xa892_4317_ecfb_106b;
 /// The English retail release (`SIMPARK.EXE` 1.0000).
 const REAL: [u64; 5] = [
-    0x6e38_ab94_e0fa_d851,
-    0xce5f_63fe_10f8_8552,
-    0xf59f_f985_b5c0_15c3,
-    0x5446_aa47_56e9_471f,
+    0x5c13_fe61_d92f_cbf4,
+    0x6980_c958_5b18_4a77,
+    0xbef4_e3dc_b7a7_560a,
+    0x067d_c4bc_983f_5b76,
     0x6bef_1856_815d_6f67,
 ];
 
@@ -58,12 +62,20 @@ fn frames(data: &Arc<GameData>) -> Vec<Framebuffer> {
     let base = demo::showcase(data);
     FRAMES
         .iter()
-        .map(|&(_, vegetation, cold_level, layers, beauregard, ms)| {
+        .map(|&(_, vegetation, cold_level, layers, beauregard, fire_frame)| {
             let mut view: ParkView = base.clone();
             (view.vegetation, view.cold_level, view.layers, view.beauregard) =
                 (vegetation, cold_level, layers, beauregard);
+            if let Some(frame) = fire_frame {
+                let fires: Vec<_> =
+                    ObjectType::FIRES.iter().flat_map(|&t| view.of_type(t)).collect();
+                for id in fires {
+                    let use_ = InUse { colours: ColourSet(0), phase: UsePhase::Using, frame };
+                    view.edit_object(id, |s| s.in_use = Some(use_));
+                }
+            }
             let mut fb = Framebuffer::new(Size::new(640, 480));
-            renderer.draw(&mut fb, &view, &camera(), RenderTime(ms));
+            renderer.draw(&mut fb, &view, &camera());
             let hovered = (demo::CENTRE.0 + 3, demo::CENTRE.1 + 3);
             renderer.draw_outline(&mut fb, &camera(), Outline { tile: hovered, footprint: 2 });
             fb

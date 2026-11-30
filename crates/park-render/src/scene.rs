@@ -3,15 +3,16 @@
 //! agree on what is in front.
 
 use park_sim::{
-    Creature, Layers, Look, ObjectId, ObjectType, ParkView, PlacedObject, Tile, Vegetation,
+    Creature, Layers, Look, ObjectId, ObjectType, ParkView, PlacedObject, Tile, UsePhase,
+    Vegetation,
 };
 
-use crate::anim::{self, CreatureFrame};
+use crate::anim::CreatureFrame;
 use crate::art::{ArtTable, TypeArt};
 use crate::blit::Rect;
 use crate::camera::{Camera, HALF_TILE_H, HALF_TILE_W};
 use crate::colours::Remap;
-use crate::{RenderTime, ids};
+use crate::ids;
 
 /// What a drawn sprite belongs to, for picking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,7 +52,6 @@ pub struct Scene<'a> {
     pub art: &'a ArtTable,
     pub view: &'a ParkView,
     pub camera: &'a Camera,
-    pub time: RenderTime,
 }
 
 impl Scene<'_> {
@@ -151,8 +151,13 @@ impl Scene<'_> {
         }
         let still = art.still(object.look(self.view.vegetation));
         match (&art.anim, object.in_use) {
+            // Reserved: a visitor is walking in, the facility still shows its still.
+            (_, Some(use_)) if use_.phase == UsePhase::Reserved => {
+                out.push(op(still, Remap::None));
+            }
             // A visit in progress: the still (or the `AltBase` sprite), then the
-            // phase's frame in the visitor's colours (`visitors.md` §5).
+            // phase's frame in the visitor's colours (`visitors.md` §5). A fire: its loop
+            // entry, uncoloured.
             (Some(anim), Some(use_)) if !object.dead => {
                 out.push(op(anim.alt_still.unwrap_or(still), Remap::None));
                 if let Some(frame) = anim.use_frame(use_) {
@@ -164,11 +169,11 @@ impl Scene<'_> {
                     out.push(op(frame, remap));
                 }
             }
-            // Animal-kind definitions on fixed objects (the fires): an idle loop on wall-clock
-            // time, which the specs leave to us.
+            // Animal-kind definitions on fixed objects (the fires) not yet animated by the
+            // sim: the loop's first entry.
             (Some(anim), None) if !anim.building && !object.dead => {
                 out.push(op(still, Remap::None));
-                if let Some(frame) = anim::cycle(anim.idle_frames(), anim.speed, id, self.time) {
+                if let Some(frame) = anim.first_idle_frame() {
                     out.push(op(frame, Remap::None));
                 }
             }

@@ -13,9 +13,12 @@ line with R5–R7 and added the creature and facility state the renderer draws f
 states, use phases). 2H moved the climate update to the start of the week and made occupied
 land a terrain refusal (the M4 comparison's differences A and B). 2I applied R12's answers
 (card order, the hint counter, row-wrap masks after edits, what is session state rather than
-park state). The weekly ecology (health, feeding, reproduction, growth, arrivals)
-and the per-tick movement of animals, visitors and facility animations are wave 3 (3A–3E);
-the hooks they plug into are in place.
+park state). 3S (wave 3 step 0) put in the contract the wave 3 subsystems build against:
+the tick order, the session clock and the evaluation clock, the shared state (population
+histories, cause tallies, food marks, the mailbox, identified species, the census and the
+event sources), spawning and killing, live presence in the passes, the weekly arrival, the
+new commands and events, and save version 4 ([Wave 3 contract](#wave-3-contract)). The
+rules themselves (plants, animals, visitors, hazards, mail, Rizzo) are 3A–3G's.
 
 ## Decisions fixed by the contract
 
@@ -24,7 +27,8 @@ These are fixed for the wave. Changing them needs the coordinator.
 ### Tick and week
 
 - One sim tick is one 125 ms frame (8 Hz), as in R1. The shell calls `Sim::tick` once per
-  frame while the park view is open and the park isn't paused.
+  frame while the park view is open and the park isn't paused. The order within a tick is
+  in [Wave 3 contract](#tick-order).
 - A week is 40 ticks (5 s). The week's work runs at once, in R1's order, split at the date
   change so that what's on screen matches the original:
   - on the week's last tick: R1 steps 3–6 of the week (the species passes, the park-wide
@@ -57,8 +61,15 @@ These are fixed for the wave. Changing them needs the coordinator.
 ### Determinism
 
 - Ordered collections only (`BTreeMap`, `Vec`); `clippy::iter_over_hash_type` is on.
-- No floats in sim state. R2's floating-point formulas (map-window clicks) are the shell's
-  and the renderer's. R4's cold stress (a fraction) will be done in integers by wave 3.
+- **Floats** (decided for wave 3, `parallel-work.md`): `f32` and `f64` are allowed in sim
+  state **only where a spec defines the arithmetic** in floating point: the cause tallies
+  (`f32`, `animals.md` §13; their slow underflow is behaviour) and the disaster pressures
+  (`f64`, `hazards.md` §1). Basic IEEE operations only (+ − × ÷, comparisons, exact integer
+  conversions); no `mul_add`, no transcendental functions, no `powi`. Saved as their bits
+  (`to_bits`), and a loaded NaN or infinity is refused. These are deterministic on every
+  target we build (64-bit, SSE2/NEON). Everywhere else integers: R2's floating-point
+  formulas (map-window clicks) are the shell's and the renderer's, and R4's cold stress is
+  done in integers.
 - Instance handles (`ObjectId`) come from one counter, increase and are never reused.
 - The same seed and commands give the same `Sim::state_hash` on every platform. The hash is
   FNV-1a over the save bytes, so the save covers the whole state.
@@ -69,8 +80,9 @@ These are fixed for the wave. Changing them needs the coordinator.
   and the tick within the turn), and a facility's use state (phase and frame position).
   These are movement state in the original too (`animals.md` §2, `visitors.md` §5), and the
   renderer picks walking, turning and in-use frames from them alone.
-- The renderer owns only the idle animation the specs leave open (the fires' loop), driven
-  by its `RenderTime`, so the sim has no frame counters for decoration.
+- The renderer has no clock: every frame comes from sim state. Fires keep their loop entry
+  in `InUse { phase: Using, frame }`, advanced by the hazards subsystem one per tick
+  (`hazards.md` §2; 3S removed the renderer's `RenderTime`).
 - The layer mask is sim state (`Command::SetLayers`) because it's saved with the park. The
   map window's own layer choice is the shell's until the window closes.
 - Picking is the renderer's: commands that act on "the topmost visible thing under the
@@ -111,12 +123,15 @@ These are fixed for the wave. Changing them needs the coordinator.
     attempt from the third, only natural successes resetting the count, row-wrap edge masks
     after edits, free units surviving `NewMap` and `NewPark`, MERRYMERRY cleared by them
     and by loading.
+- Changed by 3S (wave 3 step 0), the list the wave 3 briefs quote is in
+  [Wave 3 contract](#the-api-3s-added).
 - `Tables` holds the object table, per-type art flags (card, autumn, winter, dead images) and
   animation definitions; `Tables::from_game_data` builds it from `park_assets::GameData`, and
   tests build it by hand.
 - `ParkView` is the state the renderer and the shell read. Scalar state is in public fields;
-  terrain, fixed objects and creatures sit behind methods that keep the per-tile indexes
-  (footprint occupancy, creatures per tile in arrival order) consistent. Tools and tests can
+  terrain, fixed objects and creatures sit behind methods that keep the indexes
+  (footprint occupancy, creatures per tile in arrival order, individuals per type)
+  consistent. Tools and tests can
   build one directly.
 - `Event` is `#[non_exhaustive]`: wave 3 adds variants.
 - Saves use our own format (roadmap D5); `.PRK` import is M8.
@@ -125,20 +140,31 @@ These are fixed for the wave. Changing them needs the coordinator.
 
 | Module | What |
 |---|---|
-| `lib.rs` | `Sim`: command dispatch, the tick, accessors, save/load entry points |
-| `state.rs` | `State` (the `ParkView`, generator, tick in week, individuals, hint counter, arrival queue, all saved; the MERRYMERRY flag and the view's free units, not saved) and `World` (tables + state + the events of one command or week), with the tile-state helpers (occupied, developed, accepts) and removal |
+| `lib.rs` | `Sim`: the tick, save/load/open, the state hash, the subsystem registry it builds from |
+| `apply.rs` | `Sim::apply`: command dispatch and the park lifecycle (new map, new park) |
+| `access.rs` | `Sim`'s read accessors |
+| `state.rs` | `State` (the `ParkView`, generator, tick in week, individuals, hint counter, arrival queue, identified species, graph slots, No Disasters, mailbox, histories, tallies: all saved; the `Session` and the view's free units: not saved) and `World` (tables + state + the events of one command or week), with the tile-state helpers (occupied, developed, accepts), population and removal |
+| `session.rs` | `Session`: the session clock, *I*, the disaster note, Rizzo on/off, the screen, the view rectangle, idle and park-age stamps, MERRYMERRY, the `Evaluation` |
+| `tick.rs` | one running tick: creature tick, week, disaster roll, evaluation test |
+| `evaluation.rs`, `evaluation/sources.rs` | the evaluation clock and stages, the census, running totals, Rizzo's scheduler state; the `Source` list with its ratings |
+| `subsystem.rs` | the `Subsystem` trait and the session carry-over helpers |
+| `history.rs` | population histories, graph values and sums, the population lookup |
+| `tallies.rs` | cause tallies |
+| `food.rs` | tile food marks |
+| `spawn.rs` | `spawn_fixed`, `spawn_creature`, `kill` |
+| `mailbox.rs` | the mailbox storage |
 | `place.rs` | buying from the card strip: natural species, structures and paths, the Water tool, the hint counter, charging |
 | `remove.rs` | the bulldozer, the Net, the cheat words |
 | `terrain.rs` | level changes with cascades, edge masks and removal of what can't stand |
 | `paths.rs` | entrances and path join masks |
 | `cards.rs` | availability, price, rating, free units, the card strip |
-| `arrivals.rs` | the arrival queue's enqueue rules (a stack, newest first) |
+| `arrivals.rs` | the arrival queue's enqueue rules (a stack, newest first) and the weekly arrival |
 | `motion.rs` | creature motion: walking directions, the turning states 1–8 and their turn groups |
-| `weekly.rs` | the week's order, the climate update, the year-end, and the subsystem registry |
+| `weekly.rs` | the week's order, the climate update, the final pass's history and tally bookkeeping, the year-end, and the subsystem registry |
 | `mapgen.rs` | random terrain and the start origin |
-| `save.rs`, `save/codec.rs`, `save/motion.rs` | the save format |
+| `save.rs`, `save/codec.rs`, `save/motion.rs`, `save/park.rs` | the save format (`park.rs`: the wave 3 park sections) |
 | `clock.rs`, `money.rs`, `object.rs`, `tile.rs`, `view.rs`, `tables.rs`, `command.rs`, `rng.rs` | contract types and their formulas |
-| `tests.rs`, `tests/` | rule tests on synthetic tables (`tests/support.rs` builds them) |
+| `tests.rs`, `tests/` | rule tests on synthetic tables (`tests/support.rs` builds them, `tests/probe.rs` is a subsystem that logs every hook) |
 
 ## The week and the subsystem registry
 
@@ -148,25 +174,37 @@ A week follows R1's order:
    (`VegetationChanged`, `ColdLevelChanged` when they change). `weekly::climate_update`,
    run when the week starts: at the end of the previous week's `run_week`, or by `NewPark`;
 2. per-species passes A (all), B (trees only), C (only when *w* = 0) and D (all);
-3. park-wide updates 1 and 2;
-4. the final per-species pass, over every type in the table;
+3. park-wide updates 1 and 2 (2 starts with the core's weekly arrival);
+4. the final per-species pass, over every type in the table: the core samples each type's
+   population history and decays its cause tallies, then the subsystems see it;
 5. *s* + 1 (`DateChanged`); if *s* is now a multiple of 48, the year-end budget in R1's
    order (`YearEnd`, then `MoneyChanged`).
 
 `weekly::run_week` runs 2–5 on the week's last tick, then step 1 of the next week (see
 "Tick and week").
 
-Passes A–D visit the species present in the park (any fixed object or creature of the type,
-dead plants included; visitors aren't species), the **final pass every type in the table**,
-absent ones included (settled by R12, `plants.md` §1: it is where the population histories
-are sampled and the cause tallies decay, so absent species need their visit). Each pass goes
-in a fresh random order: pick a random unvisited entry, move the last unvisited entry into
-its place. In A–D absent species cost no draws. The original visits the first species it
-draws in each of A–D without checking that it is present, which costs a work unit and does
-nothing; we don't reproduce draw sequences, so the port skips it.
+Each pass draws in a fresh random order: pick a random unvisited entry, move the last
+unvisited entry into its place. Passes A–D draw **every type** in the table (B: every tree
+type) and visit a type only if it has a **live** individual when it is drawn (`plants.md`
+§1, 3S): a type emptied earlier in the pass is skipped, one that gained its first individual
+earlier in the pass is visited. Dead plants don't make a type present; visitors aren't
+species. The **final pass visits every type**, absent ones included (settled by R12,
+`plants.md` §1). The original visits the first type it draws in each of A–D without the
+check, which costs a work unit and does nothing; we don't reproduce draw sequences, so the
+port skips it. (Before 3S, A–D precomputed the present types, dead plants included, so
+absent types cost no draws.)
 
-**Adding a subsystem** (wave 3): implement `weekly::Subsystem` in the subsystem's own module
-directory (`park-sim/src/plants/`, …) and add one line to `weekly::registry()`:
+**The weekly arrival** (3S; `objects.md`, Attraction and arrivals), at the start of
+park-wide 2: the core pops the front of the queue and offers it to the subsystems
+(`place_arrival`, registry order; visitors are 3C's). With no taker, a natural type appears
+on a random tile with 1 ≤ *x*, *y* ≤ 126 (*x* drawn first) if the tile accepts it and, for
+a plant, holds no fixed object (lost otherwise), as a new individual with the attraction
+rules applied; a visitor nobody takes is lost.
+
+**Adding a subsystem** (wave 3): implement `Subsystem` (`subsystem.rs`) in the subsystem's
+own module directory (`park-sim/src/plants/`, …) and add one line to `weekly::registry()`,
+in the order visitors, plants, animals, hazards, events, Rizzo (so park-wide 1 runs the
+visitors' litter before the plants' dead-plant pass, `visitors.md` §8, `plants.md` §6):
 
 ```rust
 pub fn registry() -> Vec<Box<dyn Subsystem>> {
@@ -176,20 +214,15 @@ pub fn registry() -> Vec<Box<dyn Subsystem>> {
 }
 ```
 
-- `species(world, phase, species)` is called once per present species in passes A–D and
-  once per type in the table in the final pass; within a phase every subsystem sees a species before the next one is visited, in
-  registry order.
-- `park_wide(world, phase)` is called once in each park-wide phase.
-- `name()` tags the subsystem's save section; `save`/`load` write and read its own state
-  (the section must be read completely). Per-individual health and age are already in
-  `State::individuals`; a subsystem keeps anything else it needs.
-- `World` gives the tables, the whole `State` (view, generator, individuals, queue) and the
-  event list, plus the shared rules (`remove_object`, `remove_creature`, `add_individual`,
-  `on_added` for the arrival queue, `change_level`, `population`, `accepts`).
+The hooks are listed in [Wave 3 contract](#the-hooks). `World` gives the tables, the whole
+`State` (view, generator, individuals, queue, histories, tallies, mailbox, session…) and the
+event list, plus the shared rules (`remove_object`, `remove_creature`, `add_individual`,
+`spawn_fixed`, `spawn_creature`, `kill`, `on_added`, `change_level`, `population`,
+`population_lookup`, `record_loss`, `food_marks`, `accepts`, `start_motion`).
 
 ## Creatures and facilities
 
-What the renderer draws from (2F; the rules that change it are wave 3's):
+What the renderer draws from (2F and 3S; the rules that change it are wave 3's):
 
 - **`Creature`**: type, tile, progress *v* (0–48, 24 the centre), `Motion` and, for
   visitors, a `ColourSet` (0–107). There is no standing state: animals and visitors are
@@ -202,16 +235,191 @@ What the renderer draws from (2F; the rules that change it are wave 3's):
   turn from 0. A turn lasts max(*m*, 1) ticks, *m* = ⌊`Turn` entries / 4⌋; the movement
   rules that advance it are 3B's and 3C's. `TurnState` carries R6's table: `from`, `to`,
   the turn `group` (0, 1, 2, 3, 3, 0, 1, 2) and `mirrored` (5–8).
-- **New animals** (placement here; births and arrivals in wave 3) start at the centre, turn
-  tick 0, walking in a random direction (`animals.md` §8): birds without an `Away` list SE
-  or SW, birds with one and the jumping fish NE or NW, everything else any of the four. One
-  draw.
+- **New animals** (placement, births, arrivals) start at the centre, turn tick 0, walking in
+  a random direction (`animals.md` §8): birds without an `Away` list SE or SW, birds with one
+  and the jumping fish NE or NW, everything else any of the four. One draw. **New visitors**
+  (`spawn_creature`) draw a direction (one draw, any of the four), then a colour set
+  `rand(108)` (`visitors.md` §1).
 - **`InUse { colours, phase, frame }`** on a facility (`visitors.md` §5): `UsePhase`
-  `Arriving` (`Toward`), `Using` (`Loop`) or `Leaving` (`Away`), and the entry of that list
-  shown now, advancing one per tick. The visitor inside isn't a creature while it lasts, so
-  there is no visitor handle; the facility keeps its colour set. "Free" is `None`. R7's
-  "reserved" state (a visitor walking in from the entrance, still drawn as the still) is left
-  to 3C, which will add it alongside the walking rules.
+  `Reserved` (a visitor walking in from the entrance: drawn as the plain still, frame 0,
+  colours the walker's; added by 3S), `Arriving` (`Toward`), `Using` (`Loop`) or `Leaving`
+  (`Away`), and the entry of that list shown now, advancing one per tick. The visitor
+  inside isn't a creature while it lasts, so there is no visitor handle; the facility keeps
+  its colour set. "Free" is `None`. **Fires** use `Using` with their `Loop` entry (colours
+  0), set by the hazards subsystem; a fire with `None` shows its loop's first entry.
+- **Individuals** (health and age): plants, animals, Garbage (188) and the Garbage Dump
+  (189; their health is food, `visitors.md` §8, `hazards.md` §3). A dead plant keeps its
+  individual at health 0. Visitors and other structures have none.
+
+## Wave 3 contract
+
+What 3S (wave 3 step 0) put in the core so 3A–3G can run in parallel without editing the
+same files. The decisions behind it are in `parallel-work.md`, "Step 0: the wave 3
+contract"; this section is what was built. After 3S the core files are coordinator-owned:
+a task that needs more from them says so in its hand-off and uses a local helper meanwhile.
+
+### Tick order
+
+Each running tick (`tick.rs`; `animals.md` §1, `visitors.md` §2, `events.md` §1):
+
+1. the session clock advances 125 ms and the census goes out of date;
+2. the **creature tick**: every type in table order that has a live individual **at its
+   turn** gets `tick_species` (so a fire started earlier in the tick, of a later type, is
+   reached the same tick, `hazards.md` §2); then `tick_visitors` once. Within a type,
+   individuals are the subsystem's to walk, in handle order (`ParkView::live_of_type`);
+   plants do nothing;
+3. on the week's last tick (every 40th running tick): the rest of the week's work
+   (`weekly::run_week`), then the **disaster roll** (`disaster_roll`), called only while No
+   Disasters is off and no disaster is in progress (any of 189–192, 194–196 in the park).
+   The original's free-running 5 s cycle becomes "every 40 running ticks, after the week's
+   work"; rolls are lost during pauses there too, so only the phase within the week
+   differs;
+4. the **evaluation test** (`evaluation::test`), then, every pass, Rizzo's try is forced
+   idle while a fire burns or Rizzo is off, and the `Pass` stage runs.
+
+Nothing runs while paused or with no park open. Commands run between ticks; after a
+command, if a subsystem set `Evaluation::rerate_requested` (RIZME), the census (if stale),
+`Rate` and `Rerated` run at once.
+
+### Session state and park state
+
+- **Park state** is saved and replaced by a new park, Park > Open and a load: the
+  `ParkView`, individuals, the queue, the hint counter (now with the last refused species),
+  identified species, graph slots, No Disasters, the mailbox, the histories, the tallies, and
+  each subsystem's `save`/`load` section. `NewMap` and `NewPark` rebuild the subsystems from
+  the registry (their park state starts fresh) and carry their session state over.
+- **Session state** (`Session`, `session.rs`) lives for the program run: not saved, kept by
+  `NewMap`, `NewPark` and `Sim::open`, fresh after `Sim::load` (a restart) and `Sim::new`.
+  It holds the session clock `ms`, the identification count *I* (+1 per `Identify`, + the
+  park's identified species on every load or open), the disaster note, Rizzo on/off, the
+  screen, the view rectangle, the idle and park-age stamps (restarted by a new park, a load
+  and an open, and the idle one by `Touch`), MERRYMERRY (cleared by a new park and loading),
+  the `Evaluation`, and each subsystem's `save_session`/`load_session` section. The free
+  units are session state too but stay in `ParkView::free_units`. `Sim::state_hash` hashes
+  the save followed by all of it.
+- Disaster pressures (3E): session state that `new_park` zeroes; a load starts fresh, an
+  open keeps them (`hazards.md` §1, decided).
+
+### The hooks
+
+`Subsystem` (`subsystem.rs`), every hook with an empty default:
+
+| Hook | When | Filled in by |
+|---|---|---|
+| `species(world, phase, type)` | passes A–D (live types at the draw), final pass (every type, after the core's sampling and decay) | 3A health, growth, seeding, aging, kudzu spread; 3B health, fights, foraging, breeding, aging; 3C Garbage's regain; 3E the Dump's regain |
+| `park_wide(world, phase)` | park-wide 1 and 2 (2 after the core's arrival) | 3C visitor age and litter, 3A dead-plant revival and removal (1); 3B jumping fish, food census (2) |
+| `place_arrival(world, type) -> bool` | the weekly arrival, before the core's generic placement | 3C visitors (3B if animals need more than the generic rule) |
+| `tick_species(world, type)` | the creature tick | 3B animals, water forms, jumping fish; 3C facility use; 3E fires |
+| `tick_visitors(world)` | after the creature tick | 3C |
+| `disaster_roll(world)` | after the week, when allowed | 3E pressures and the roll |
+| `evaluate(world, stage, eval)` | `Census` (if stale), `Rate`, `Schedule`, `Mail` (unless a try was under way), `Pass` (every tick), `Rerated` | 3D census, mail ratings, mail step; 3G Z and H, Rizzo ratings, scheduler, try state machine, RIZME's appearance |
+| `command(world, &cmd) -> bool` | `Microphone`, `StartDisaster`, `RizzoPeekEnded`, `RizzoDone`, `Mail` | 3B/3C/3G the microphone; 3E disasters; 3G peeks and appearances; 3D mail (true suppresses the core's plain bookkeeping) |
+| `cheat(world, word) -> bool` | an upper-case word the core doesn't know (WARBUCKS, MERRYMERRY, BEAUREGARD are core), park open, paused or not | 3E HIALIENS, CATSNDOGS, SDI, PAVEME; 3D EMAIL; 3G RIZME |
+| `new_park(world)` | `NewPark`, after the reset, before the first climate update | 3E zeroes its pressures |
+| `save`/`load` | park state | each task |
+| `save_session`/`load_session` | session state (carried, hashed) | 3E pressures, 3D/3G anything session-wide |
+
+The trivial defaults: no subsystem, nothing happens; `Mail` falls back to `Mailbox::apply`
+(Leave, Back, No mark read, Yes answered and read, Delete removes); arrivals use the generic
+placement.
+
+### Shared modules and ownership
+
+The core keeps the storage, the accessors and the bookkeeping without randomness; the
+subsystems write the rules. All are park state unless said.
+
+| Module | What | Written by | Read by |
+|---|---|---|---|
+| `history.rs` | five rings per type and the sample counter (`pda.md` §9), sampled in the final pass with the live count; `History::values(years)`, graph sums (a mature tree all its stages, a sapling or pole 0, a land form + water form), `Histories::lookup` (`animals.md` §11: cardless animals 0, land + water form) | core | 3B (overpopulation *P*), `on_added`, 3D (*Y*, *D*), 3G (*Z*), PDA |
+| `tallies.rs` | per type: weekly sums `u32` per cause and decayed running values and total `f32`; `World::record_loss(type, cause, amount)` records on the report type (mature stage, land form) if it has a card; decay in the final pass | 3A (climate, water, disturbance), 3B (all, predation on plants too) | 3G (microphone θ, *H*), PDA census marks |
+| `food.rs` | `World::food_marks(tile)`, derived (fixed object alive or dead, animals on the tile, bit 14 for 188, 189, 190–192) | derived | 3B |
+| `spawn.rs` | `spawn_fixed`, `spawn_creature`, `kill` | every task | — |
+| `mailbox.rs` | messages newest first, stable `MailId`s, trimmed to 19 on arrival (`deliver`), `apply`, `delete` | 3D | PDA, 3G, the shell's mail flag |
+| `evaluation.rs` | the clock (*E*, `next_ms`), the `Census` struct, running totals *D*, *Z*, *H*, the `Sources` list (order, mail and Rizzo ratings; `sort_by_rizzo`), `RizzoScheduler` (*k*, *c*, try state, tries) — session | 3D (census, mail ratings), 3G (Rizzo ratings, scheduler) | 3D, 3G |
+| `session.rs` | see above — session | commands, 3E (note), 3G (idle stamp) | 3D, 3G, 3B (view rect) |
+| `State` | `identified`, `graph_slots`, `no_disasters`, `hint.species` | commands | PDA, 3D, 3E, 3G |
+
+### Spawning and killing
+
+- `World::spawn_fixed(type, anchor, OnAdded)`: a fixed object with its record's footprint at
+  `anchor` (the west corner); must be free, nothing else is checked or removed. Individual
+  if plant, animal, 188 or 189; path joins refreshed; `Event::Spawned`; with
+  `OnAdded::Apply` the attraction rules.
+- `World::spawn_creature(type, tile, OnAdded)`: an animal or a visitor at the tile's
+  centre, with its creation draws (animal: one direction draw; visitor: direction, then
+  colours); `Event::Spawned`.
+- `World::kill(id, cause)`: a live plant with a dead or winter image becomes a dead plant
+  (health 0, `Event::PlantDied`), anything else is removed with `cause`; a dead plant is
+  left alone. Revival (3A) clears `dead` and sets the individual itself.
+- `ParkView::set_object_type(id, type)` (tree growth, keeps the handle) and
+  `update_creature` with a new type (water forms) keep the per-type index.
+- Within a type, individuals are visited in handle order (the specs' join order isn't
+  reproduced; growth and revival don't move an individual to the end).
+
+### Evaluation
+
+`evaluation::test`, every running tick after the week and the roll: if `session.ms ≥
+next_ms`, or Rizzo is on and the hint count is at least 3 (a pending terrain hint), an
+evaluation runs: `next_ms ← ms + 120 000`, `count + 1`, then `Census` (only if a tick ran
+since the last census; a new or loaded park starts stale), `Rate`, `Schedule`, and `Mail`
+if Rizzo's try was idle before `Schedule`. *E* starts at 0, so the first evaluation is on the
+first running tick of the session's first park. The shell sends `Command::Elapsed` for wall
+time without ticks, so a pause of three minutes makes an evaluation on resume (on the first
+tick after it, which has run its work, so the census is recomputed there; in the original
+the unpausing pass may reuse the census from before the pause).
+
+### Commands and events
+
+New commands: `Elapsed { ms }`, `Touch`, `SetScreen(Screen)`, `SetViewRect(ViewRect)`,
+`StartDisaster(DisasterKind)`, `SetNoDisasters(bool)`, `SetRizzo(bool)` (off forces the try
+idle), `RizzoPeekEnded { clicked }`, `RizzoDone`, `Mail { id, action }`, `Identify(type)`
+(park open: marks it, *I* + 1), `SetClimate(climate)` (park open: the region only; ratings
+follow, the temperature at the next climate update), `SetGraphSlots([Option<type>; 5])`.
+New events: `Spawned`, `PlantDied`, `DisasterStarted(kind)`, `MailArrived(id)`,
+`Promoted(class)`, `FacilitySound { sound, facility }`, `RizzoPeek { video, call }`,
+`RizzoAppearance(Appearance)`, `MicReport(clips)`, `Remark(clip)`, `MicKudzu`. `Removal` is
+`#[non_exhaustive]` with `Fire`, `Eaten`, `Died`, `Disaster` added (`Sim` stays for
+leaving, vanishing and replacement).
+
+### The API 3S added
+
+- **Types**: `Session`, `Screen` (`ParkView`, `Map`, `Pda`, `Other`), `ViewRect { origin,
+  width, height }`, `DisasterKind` (`Fire`, `Kudzu`, `GarbageDump`, `Aliens`; `types()`),
+  `Evaluation`, `Census`, `RunningTotals`, `RizzoScheduler`, `RizzoTry` (`Idle`, `Peeking`,
+  `Waiting { retry_at_ms }`, `Appearing`), `Stage`, `Source`, `Sources`, `EVALUATION_MS`,
+  `History`, `Histories`, `GraphYears`, `GRAPH_POINTS`, `RING_LENS`, `Tally`, `Tallies`,
+  `Cause`, `Mailbox`, `Message`, `MailId`, `MailAction`, `MAILBOX_LEN`, `GraphSlots`,
+  `Appearance` (`#[non_exhaustive]`, `Appearance::new`), `AppearanceSide`, `OnAdded`,
+  `GARBAGE_BIT`, `UsePhase::Reserved`, `ObjectType::{GARBAGE_DUMP, FIRE_GROUND,
+  FIRE_SHRUB, FIRE_TREE, KUDZU_GROUND, KUDZU_SHRUB, ALIEN_TILE, FIRES}` and `is_fire`,
+  `HintCounter::species`; exported for the subsystems: `World`, `State`, `HintCounter`,
+  `Subsystem`, `Phase`, `Reader`, `Writer`.
+- **`Sim` accessors**: `session`, `evaluation`, `mailbox`, `is_identified`, `identified`,
+  `identification_count`, `graph_slots`, `histories`, `history(type)`,
+  `graph_values(type, years)`, `graph_population`, `population_lookup`, `population` (live),
+  `tally`, `tallies`, `food_marks`, `disaster_in_progress(kind)`, `any_fire`,
+  `disaster_note`, `no_disasters`, `terrain_hint_species`. Accessors moved to `access.rs`
+  without change.
+- **`World`**: `spawn_fixed`, `spawn_creature`, `kill`, `has_individual`, `food_marks`,
+  `population_lookup`, `record_loss`, `arrival`; `population` is live (dead plants
+  excluded); `cheat` returns whether the word was the core's.
+- **`ParkView`**: `of_type`, `live_of_type`, `live_count`, `has_live`, `set_object_type`.
+- **`Tables`**: `types`, `mature_stage`, `stages`, `water_form`, `land_form`,
+  `report_type`.
+- **Codec**: `Writer::{u64, f32}`, `Reader::{u64, f32}`.
+- **Breaking**: `Removal` is `#[non_exhaustive]`; `UsePhase` has `Reserved` (exhaustive
+  matches need an arm); `Command` has the new variants; `SAVE_VERSION` is 4; the attraction
+  rule reads the last sampled population; `park_render::RenderTime` is gone and
+  `ParkRenderer::draw`/`draw_region` lost their time argument.
+
+### Known transients
+
+- With no Rizzo subsystem yet, a pending terrain hint (three refusals in a row) forces an
+  evaluation on every running tick for as long as Rizzo is on, since nothing clears the
+  hint until an appearance starts. Harmless with no subsystem; once 3D is in and before 3G,
+  it would make a mail step every tick after such refusals. 3G clears the hint; until then
+  3D may want to guard against it, or the coordinator merges 3D and 3G together.
+- With no visitors subsystem, visitor arrivals are lost (no visitor is placed).
 
 ## Decisions made without a spec
 
@@ -265,7 +473,9 @@ checking against the original are repeated under [Open questions](#open-question
   hint"), it calls `World::clear_terrain_hint`, which zeroes the count and keeps the
   remembered state (so the next matching attempt counts 1). If Rizzo ends up in the shell
   rather than the sim, it gets a command that does the same. `Sim::terrain_hint_count` reads
-  the count.
+  the count. 3S added the species the hint names (`HintCounter::species`,
+  `Sim::terrain_hint_species`): the card last refused on land, kept when Rizzo clears the
+  count, reset with the count by a natural success, and saved.
 - **Structures:** footprint tiles off the map or holding a fixed object give `Occupied`;
   otherwise a tile whose level the type doesn't allow gives `Terrain`. Both are silent.
 - Structures remove the animals and visitors on their **land** footprint tiles (cause
@@ -341,7 +551,7 @@ checking against the original are repeated under [Open questions](#open-question
 the front, the weekly arrival (wave 3) takes the front, and adding to a full queue first
 drops the oldest entry at the back. A type already queued stays where it is.
 
-## Save format (version 3)
+## Save format (version 4)
 
 Little-endian throughout; counts are u32; strings are a u32 length and UTF-8 bytes. Enums are
 stored as their index in declaration order (`Difficulty`, `Climate` in setup-screen order,
@@ -349,26 +559,37 @@ stored as their index in declaration order (`Difficulty`, `Climate` in setup-scr
 
 | Part | Contents |
 |---|---|
-| header | `SPRK`, version u32 = 3 |
+| header | `SPRK`, version u32 = 4 |
 | sim | seed u32, generator state u32, tick in week u32, park open u8 |
-| hint | has-last u8, last tile state (level u8, edges u8, moist, developed, occupied u8 each), count u32 |
+| hint | has-last u8, last tile state (level u8, edges u8, moist, developed, occupied u8 each), count u32, last refused species u16 (0 none) |
 | arrivals | count, type u16 each, newest (next to arrive) first |
-| park | name, difficulty u8, climate u8, step u32, temperature i32, vegetation u8, cold level u8, money i32, the 7 budget lines i32 (panel order), ranger class u8, layers u8, BEAUREGARD u8, paused u8, start origin 2 × i32 |
+| park | name, difficulty u8, climate u8, step u32, temperature i32, vegetation u8, cold level u8, money i32, the 7 budget lines i32 (panel order), ranger class u8, layers u8, BEAUREGARD u8, paused u8, No Disasters u8, start origin 2 × i32 |
 | terrain | 16 384 bytes, row-major: bits 0–1 level, bit 2 clear, bit 3 moist, bits 4–7 edge mask |
-| objects | next handle u32; count; per object in handle order: handle u32, type u16, anchor x u8 y u8, footprint u8, dead u8, joins u8, in-use u8, colour set u8, phase u8 (0 arriving, 1 in use, 2 leaving), frame u8 (the last three 0 when free) |
+| objects | next handle u32; count; per object in handle order: handle u32, type u16, anchor x u8 y u8, footprint u8, dead u8, joins u8, in-use u8, colour set u8, phase u8 (0 arriving, 1 in use, 2 leaving, 3 reserved), frame u8 (the last three 0 when free) |
 | creatures | count; per creature grouped by tile (row-major) in arrival order: handle u32, type u16, tile x u8 y u8, progress u8 (0–48), motion u8 (0 walking, 1 turning), direction u8 (walking: 0 NE, 1 SE, 2 SW, 3 NW) or turning state u8 (1–8), turn tick u8 (0 when walking), has colours u8, colour set u8 (0–107) |
 | individuals | count; handle u32, health u8, age u32 |
-| subsystems | count; per subsystem: name, length u32, its bytes |
+| identified | count; type u16 each, ascending |
+| graph slots | 5 × type u16 (0 empty) |
+| mailbox | next id u32; count (at most 19); per message newest first: id u32, entry u16, step u32, read u8, answered u8 |
+| histories | sample counter u32; count; per type with any non-zero entry, ascending: type u16, then rings *A* (50), *B* (40), *C* (25), *D* (40), *E* (25) of u32, each newest first |
+| tallies | count; per type with any non-zero value, ascending: type u16, weekly sums 5 × u32, running values 5 × f32 bits, total f32 bits (causes in order climate, water, disturbance, predation, starvation) |
+| subsystems | count; per subsystem: name, length u32, its park state |
 
 Loading checks the magic and version, every enum and flag, tiles on the map, footprints free
 and handles unique and below the next handle, and refuses trailing bytes or a subsystem
 section no registered subsystem claims. A later version bumps `SAVE_VERSION` and either
-converts or refuses older saves. Version 2 (2F) refuses version 1 saves, and version 3
-(2I) refuses version 2: there is no converter, since both only existed during wave 2.
+converts or refuses older saves. Version 2 (2F) refuses version 1 saves, version 3
+(2I) refuses version 2, and version 4 (3S) refuses version 3: there is no converter, since
+they only existed during development. Version 4 also checks message ids (unique, below the
+next id), at most 19 messages, types in ascending order without 0 in the new sections, and
+finite floats.
 
 Version 3 dropped the MERRYMERRY flag and the free units, which are session state (see
-Placement and Money, cards and cheats). `Sim::state_hash` hashes the save followed by them:
-MERRYMERRY u8, then the free units (count, type u16 + units u16 each, in type order).
+Placement and Money, cards and cheats). `Sim::state_hash` hashes the save followed by the
+session (3S): the free units (count, type u16 + units u16 each, in type order), the core
+`Session` (`Session::write`: clock, *I*, note, Rizzo, screen, view rectangle, stamps,
+MERRYMERRY, the evaluation state; not a format anyone reads back), then the subsystems'
+session sections (count; name, length u32, bytes).
 
 ## sim-harness
 
@@ -404,15 +625,33 @@ record's exact name in quotes; handles are a number or `last` (the last `Placed`
 | `until STEP` | tick until the calendar step is at least STEP (fails if the clock is stopped) |
 | `dump` | write the full state |
 | `expect-hash H` | fail unless the state hash is H |
-| `expect money\|step\|objects\|creatures N` | fail unless the value is N |
+| `expect money\|step\|objects\|creatures\|evaluations\|mail\|identified N` | fail unless the value is N (`identified` is *I*) |
+| `elapse MS` | `Command::Elapsed` |
+| `touch` | `Command::Touch` |
+| `screen park\|map\|pda\|other` | `Command::SetScreen` |
+| `view X Y W H` | `Command::SetViewRect`: origin tile, size in pixels |
+| `disaster fire\|kudzu\|dump\|aliens` | `Command::StartDisaster` |
+| `no-disasters on\|off` | `Command::SetNoDisasters` |
+| `rizzo on\|off` | `Command::SetRizzo` |
+| `peek-ended clicked\|ignored` | `Command::RizzoPeekEnded` |
+| `rizzo-done` | `Command::RizzoDone` |
+| `mail ID leave\|back\|delete\|yes\|no` | `Command::Mail` |
+| `identify TYPE` | `Command::Identify` |
+| `climate NAME` | `Command::SetClimate` |
+| `graph-slots TYPE…` | `Command::SetGraphSlots`: up to five, `-` for an empty slot |
 
 **Output.** `--dump week` (the default) writes one summary line per date change; `tick`
 one per tick; `events` only the commands and events; `none` only `dump` statements. Commands
 are echoed as `> place 3 52 54` and events follow, indented. A summary line reads
 `tick 40 step 18 May '00 w2 money 14370 temp 103 veg Green cold 0 objects 9 creatures 0
-queue 5 hash a2d5…`. `--full` writes the full state instead: park, date, climate, money and
-budget, free units, flags, generator, arrival queue, every object and creature (with health
-and age), terrain counts, `--terrain` adds the map (`.` land, `~` shallow, `#` deep), and the
+queue 5 evals 1 hash a2d5…`. `--full` writes the full state instead: park, date, climate,
+money and budget, free units, flags, generator, arrival queue, the session (clock, *I*,
+Rizzo, screen, view, idle time, park age, disaster note), the evaluation (count, next,
+census staleness, try state, *k*, *c*, *D*, *Z*, *H*), the sources with their ratings, the
+census, No Disasters and the hint's species, identified species, graph slots, the mailbox,
+the history counter with each sampled type's newest values, the tallies (the running values
+print in Rust's shortest round-trip form), every object and creature (with health and age),
+terrain counts, `--terrain` adds the map (`.` land, `~` shallow, `#` deep), and the
 state hash. Everything is in handle or row order, so two dumps diff cleanly.
 
 **Record and replay.** `--record LOG` writes the run as a canonical script: the seed, every
@@ -432,7 +671,11 @@ moved to the start of the week, so the final state holds step 50's climate, not 
 2I re-recorded it twice: `0x31db_2f7a_16ac_46af` for save version 3 (no MERRYMERRY byte,
 free units hashed after the save instead of inside it), then `0x083f_443a_60b9_eabc` because
 the final pass now visits all 207 types, which draws more from the generator. The
-scenario's play is unchanged (same money, objects and dates).
+scenario's play is unchanged (same money, objects and dates). 3S re-recorded it
+(`0x3475_9abb_3b2e_a4b4`): save version 4 and the session in the hash, passes A–D drawing
+every type (more draws), and the weekly arrival, which now places the attracted species
+(by step 50 a Nuthatch, an Eagle, a Beaver, a Tree Squirrel and a Weasel have arrived;
+money, objects and dates are unchanged).
 
 ## Testing
 
@@ -441,11 +684,21 @@ scenario's play is unchanged (same money, objects and dates).
   and the subsystem phases (with a probe subsystem), the year-end, map generation and the
   start origin and moist land, the arrival stack, ground coverings, new animals' directions,
   turning states and their groups, save round trips of every motion and use phase, and
-  corrupt saves.
+  corrupt saves. From 3S (`tests/contract.rs`, `tests/shared.rs`, module tests): the tick
+  order with a probe (creature tick per type with presence at the turn, visitors, week, the
+  roll and its gating, the evaluation and its stages), `Elapsed` making an evaluation on
+  resume, the lazy census and RIZME's re-rating, the mail step skipped during a try, the
+  terrain hint forcing evaluations, command and cheat routing and the mail bookkeeping, the
+  weekly arrival, session state across a new park, Park > Open and a restart (and in the
+  hash), history ring sampling and graph values for every scale, graph sums and lookups,
+  tally decay down to underflow and the stage/water mapping, food marks, spawning and
+  killing (dead plants), live presence at the draw in pass A, the per-type index, the
+  sources' stable sort, the mailbox, and the save v4 round trip and corrupt sections.
 - `tests/game_data.rs` over the player's files (skipped without them): card counts per
   category and class, every card placeable on suitable terrain, real placements (elm
   sapling, Mallard's water form, Swingset entrance joining a path), Tropical ratings.
-- `sim-harness`: script parsing, record and replay on an empty table, and the M4 scenario.
+- `sim-harness`: script parsing (the wave 3 statements round-trip through the log form),
+  record and replay on an empty table with every wave 3 statement, and the M4 scenario.
 
 ## Open questions
 
@@ -474,10 +727,20 @@ Questions for research (also in the 2A hand-off):
 
 Questions from 2F (the sync with R5–R7):
 
-11. **Reserved facilities.** `visitors.md` §5's "reserved" state (from a visitor setting
-    off from the entrance until it enters) isn't in `InUse` yet; 3C adds it, either as a
-    fourth phase that draws no frame or as its own flag. Both fit the save layout's phase
-    byte.
+11. ~~**Reserved facilities.**~~ 3S added `UsePhase::Reserved` (phase byte 3), drawn as
+    the still.
 12. **Speed before a definition is read** (`animals.md` §7, `visitors.md` §6): the port
     reads every definition at load, so species move at their real `Speed` from the start,
     as both specs allow. Worth remembering when comparing walks with the reference game.
+
+Questions from 3S (the wave 3 contract):
+
+13. **Visitor individuals.** Visitors have no `Individual`, though `visitors.md` §1 gives
+    new visitors health 85 and age 0 and §8 ages them weekly. 3C keeps its own per-visitor
+    state (keyed by handle) unless the coordinator wants them in `State::individuals`.
+14. **Join order.** Individuals of a type are visited in handle order, not in the order
+    they joined the type (growth and revival rejoin at the end in the original). Draw
+    sequences aren't reproduced, so this only matters for which individual acts first.
+15. **The census on unpausing** (`events.md` §2): the original's evaluation made on
+    unpausing reuses the census from before the pause; the port's runs after that tick's
+    work, so it recomputes it (and adds to *D*, *Z*, *H* once more).

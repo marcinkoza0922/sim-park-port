@@ -45,8 +45,8 @@ pub fn read_colours(r: &mut Reader<'_>) -> Result<ColourSet, LoadError> {
     if n < ColourSet::COUNT { Ok(ColourSet(n)) } else { Err(corrupt(format!("colour set {n}"))) }
 }
 
-/// In use u8, then colour set u8, phase u8 (0 arriving, 1 in use, 2 leaving) and frame u8,
-/// all 0 when free.
+/// In use u8, then colour set u8, phase u8 (0 arriving, 1 in use, 2 leaving, 3 reserved)
+/// and frame u8, all 0 when free.
 pub fn write_in_use(w: &mut Writer, in_use: Option<InUse>) {
     w.bool(in_use.is_some());
     let (colours, phase, frame) = in_use.map_or((0, 0, 0), |u| {
@@ -54,6 +54,7 @@ pub fn write_in_use(w: &mut Writer, in_use: Option<InUse>) {
             UsePhase::Arriving => 0,
             UsePhase::Using => 1,
             UsePhase::Leaving => 2,
+            UsePhase::Reserved => 3,
         };
         (u.colours.0, phase, u.frame)
     });
@@ -70,6 +71,7 @@ pub fn read_in_use(r: &mut Reader<'_>) -> Result<Option<InUse>, LoadError> {
         0 => UsePhase::Arriving,
         1 => UsePhase::Using,
         2 => UsePhase::Leaving,
+        3 => UsePhase::Reserved,
         v => return Err(corrupt(format!("use phase {v}"))),
     };
     if !in_use && (colours.0, phase, frame) != (0, UsePhase::Arriving, 0) {
