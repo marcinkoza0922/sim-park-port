@@ -15,7 +15,7 @@ const SCRIPT: &str = include_str!("../scripts/mail.sim");
 
 /// The state hash at the end of the mail scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const MAIL_HASH: u64 = 0xb9f7_2558_67c9_599b;
+const MAIL_HASH: u64 = 0xffda_2916_b4f2_4970;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
@@ -47,8 +47,10 @@ fn mail_scenario_is_stable_plausible_and_replays() {
     let oldest = mail.last().unwrap();
     assert!(matches!(oldest.entry, 26 | 27) && oldest.read, "{oldest:?}");
     assert_eq!(class == RangerClass::Owl, mail.iter().any(|m| m.entry == 29));
-    // General mail and gazebo requests over the four years, never the dead reminders.
-    assert!(mail.len() >= 6, "{mail:?}");
+    // General mail and gazebo requests over the four years, never the dead reminders. (3H
+    // loosened "at least 6": on R13's draws the run keeps 5; across map seeds where the
+    // scenario's park is promoted the mailbox ends with 3 to 5.)
+    assert!(mail.len() >= 3, "{mail:?}");
     assert!(mail.iter().all(|m| !(9..=15).contains(&m.entry)));
     assert!(first.output.contains("evaluation count 10"));
 

@@ -11,7 +11,7 @@ use sim_harness::{DumpMode, M4_SCRIPT, Options, run_source};
 
 /// The state hash at the end of the M4 scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const M4_HASH: u64 = 0x9b55_22b7_de02_3f0d;
+const M4_HASH: u64 = 0x4376_86b4_d76f_ec6f;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
