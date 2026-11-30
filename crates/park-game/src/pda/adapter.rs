@@ -122,6 +122,12 @@ pub fn asks(entry: u16) -> bool {
     matches!(entry, 0..=8 | 36 | 38 | 39 | 41 | 42 | 44 | 63 | 72)
 }
 
+/// A message's date as the list shows it, "May. '00" (`pda.md` §7): the park view's date
+/// with a full stop after the month. (The sim's mailbox keeps the arrival `Calendar`.)
+pub fn mail_date(calendar: park_sim::Calendar) -> String {
+    crate::park::status::date_text(calendar).replacen(' ', ". ", 1)
+}
+
 /// How a message is left (`pda.md` §7, `events.md` §4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MailAction {
@@ -289,6 +295,13 @@ mod tests {
         l.mail(ids[19], MailAction::Delete);
         assert_eq!(l.mailbox()[1].id, ids[18]);
         assert_eq!(l.mailbox().len(), 19, "an older one comes back into view");
+    }
+
+    #[test]
+    fn mail_dates() {
+        let cal = |step| park_sim::Calendar { step };
+        assert_eq!(mail_date(cal(17)), "May. '00");
+        assert_eq!(mail_date(cal(48 * 12 + 47)), "Dec. '12");
     }
 
     #[test]
