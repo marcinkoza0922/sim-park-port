@@ -12,6 +12,7 @@ pub mod extras;
 pub mod layout;
 pub mod map_window;
 mod menu;
+mod rizzo_stall;
 pub mod reactions;
 pub mod status;
 pub mod tools;
@@ -31,6 +32,7 @@ use crate::common::Common;
 use crate::input::{CTRL_V, Input};
 use crate::pda::Pda;
 use crate::pda::about::About;
+use crate::rizzo::RizzoShell;
 use crate::screen::Next;
 use crate::sound::id;
 use crate::ui::Rect;
@@ -84,6 +86,8 @@ pub struct ParkScreen {
     last_update: u64,
     /// The session clock and the camera, as the sim last heard them.
     sync: SessionSync,
+    /// 3G: Rizzo's peeks, appearances and voice channel.
+    pub rizzo: RizzoShell,
 }
 
 impl ParkScreen {
@@ -122,6 +126,7 @@ impl ParkScreen {
             next_tick: c.now + u64::from(TICK_MS),
             last_update: c.now,
             sync: SessionSync::default(),
+            rizzo: RizzoShell::default(),
         }
     }
 
@@ -164,13 +169,15 @@ impl ParkScreen {
                 }
                 None
             }
-            Input::Char(_) if self.about.is_some() => None,
+            // 3G: keys are ignored while Rizzo speaks.
+            Input::Char(_) if self.about.is_some() || self.rizzo.appearing() => None,
             Input::Char(ch) => {
                 if ch == CTRL_V {
                     let text = format!("SimPark port, version {}", env!("CARGO_PKG_VERSION"));
                     self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
                 } else if let Some(word) = self.cheats.push(ch) {
-                    send(c, Command::Cheat(word.to_owned()));
+                    let events = send(c, Command::Cheat(word.to_owned()));
+                    self.rizzo.events(&events, c);
                 }
                 None
             }
@@ -212,6 +219,10 @@ impl ParkScreen {
     }
 
     fn press(&mut self, x: i32, y: i32, c: &mut Common) -> Option<Next> {
+        // 3G: an appearance takes every press (dismissing him), a peek the ones on it.
+        if self.rizzo.press(x, y) {
+            return None;
+        }
         let model = menu::Model::of(c);
         match self.menu.press(x, y, &c.fonts, &model) {
             MenuPress::Command(cmd) => return self.menu_command(cmd, c),
@@ -389,6 +400,9 @@ impl ParkScreen {
         let now = c.now;
         let elapsed = now.saturating_sub(self.last_update);
         self.last_update = now;
+        if self.rizzo_update(elapsed, c) {
+            return None;
+        }
         if !self.running(c) {
             // Everything the frames drive stops (the date, the sim, the compass, animation,
             // the mail check, ambient calls), and the time isn't caught up: the next frame
@@ -417,6 +431,12 @@ impl ParkScreen {
                     && let Overlay::Map(m) = &mut self.overlay
                 {
                     m.refresh(c);
+                }
+                // 3G: a peek or an appearance stops the frames until it is over.
+                self.rizzo.events(&events, c);
+                if self.rizzo.busy() {
+                    self.next_tick = now + u64::from(TICK_MS);
+                    break;
                 }
             }
         }

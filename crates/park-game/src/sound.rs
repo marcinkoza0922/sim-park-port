@@ -53,6 +53,14 @@ pub mod id {
     pub const FIRE_LOOP: u32 = 2005;
 }
 
+/// What Rizzo's voice channel plays (3G): a voice clip (`RIZZO.SPD` type 10) or a visitor's
+/// remark (`RIZZO.SPD` type 5, numbered like the sounds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum VoiceClip {
+    Rizzo(u32),
+    Remark(u32),
+}
+
 /// The output side: an audio handle plus whatever keeps the device open.
 pub struct Output {
     pub audio: Audio,
@@ -96,6 +104,11 @@ pub struct Sounds {
     fire_voice: Option<VoiceId>,
     /// Every sound that was started, in order (sound numbers).
     log: Vec<u32>,
+    /// 3G: Rizzo's voice clips (their numbers overlap the sounds'), the one on the voice
+    /// channel, and every voice clip started, in order.
+    voices: BTreeMap<VoiceClip, Option<Sound>>,
+    voice: Option<VoiceId>,
+    voice_log: Vec<VoiceClip>,
 }
 
 impl Sounds {
@@ -117,6 +130,9 @@ impl Sounds {
             fire_playing: false,
             fire_voice: None,
             log: Vec::new(),
+            voices: BTreeMap::new(),
+            voice: None,
+            voice_log: Vec::new(),
         }
     }
 
@@ -179,6 +195,56 @@ impl Sounds {
         if let Some(out) = &mut self.output {
             out.audio.play(&sound, PlayParams::default());
         }
+    }
+
+    /// 3G: a voice clip's length in milliseconds (0 if it is missing).
+    pub fn voice_ms(&mut self, clip: VoiceClip) -> u64 {
+        self.voice_sound(clip).map_or(0, |s| {
+            let frames = u64::try_from(s.frames()).unwrap_or(0);
+            frames * 1000 / u64::from(s.rate().max(1))
+        })
+    }
+
+    fn voice_sound(&mut self, clip: VoiceClip) -> Option<Sound> {
+        let data = &self.data;
+        self.voices
+            .entry(clip)
+            .or_insert_with(|| {
+                let bytes = match clip {
+                    VoiceClip::Rizzo(n) => data.rizzo_voice(n),
+                    VoiceClip::Remark(n) => data.sound(n),
+                };
+                bytes.and_then(|b| Sound::parse_dwd(b).ok())
+            })
+            .clone()
+    }
+
+    /// 3G: starts `clip` on the voice channel, stopping the clip playing there. Returns its
+    /// length in milliseconds; 0, and nothing logged, while sounds are off.
+    pub fn play_voice(&mut self, clip: VoiceClip) -> u64 {
+        self.stop_voice();
+        if !self.audible() {
+            return 0;
+        }
+        self.voice_log.push(clip);
+        let Some(sound) = self.voice_sound(clip) else { return 0 };
+        if let Some(out) = &mut self.output {
+            self.voice = Some(out.audio.play(&sound, PlayParams::default()));
+        }
+        let frames = u64::try_from(sound.frames()).unwrap_or(0);
+        frames * 1000 / u64::from(sound.rate().max(1))
+    }
+
+    /// 3G: stops the voice channel's clip.
+    pub fn stop_voice(&mut self) {
+        if let (Some(voice), Some(out)) = (self.voice.take(), &mut self.output) {
+            out.audio.stop(voice, 0);
+        }
+    }
+
+    /// 3G: voice clips started so far, oldest first.
+    pub fn voice_log(&self) -> &[VoiceClip] {
+        &self.voice_log
     }
 
     /// Starts a held loop (the scroll sound), replacing any other.
