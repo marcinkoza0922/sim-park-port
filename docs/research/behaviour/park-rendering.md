@@ -134,8 +134,10 @@ so the origin tile's centre sits exactly on the view's top-left pixel (0, 0). Co
 
 > *x* = round(*px*/80 + *py*/42) + *ox*,  *y* = round(*py*/42 − *px*/80) + *oy*
 
-- The divisions are done in 16.16 fixed point, truncated toward zero.
-- Rounding adds ½ and takes the floor.
+- Each of the two quotients is computed on its own in 16.16 fixed point: *py* · 65536 / 42 and
+  *px* · 65536 / 80, each truncated toward zero.
+- Then the two are added (or subtracted), ½ (32768) is added, and the result is floored to a
+  whole tile.
 - The result is the tile whose diamond contains the pixel. Confidence: high.
 
 **Screen rows and columns.** Write *r* = (*x* − *ox*) + (*y* − *oy*) (screen row; anchor
@@ -171,10 +173,12 @@ There's no "grass" terrain. Grass, flowers and so on are planted objects. The na
 
 - On a **deep** tile a bit is set when that neighbour is **not deep** (shallow or land).
 - On a **shallow** tile a bit is set when that neighbour is **land**.
-- Sides facing off the top or bottom of the map are never set.
-- At the left and right map edges the generator treats the map as one long row: the NW
-  neighbour of a tile at *x* = 0 is the last tile of the previous row, and the SE neighbour of
-  a tile at *x* = 127 is the first tile of the next row. Saved parks carry the masks as
+- A side whose neighbour would be at *y* = −1 or *y* = 128 is never set. On screen these are
+  the NE and SW map edges.
+- Along *x* = 0 and *x* = 127 (the NW and SE map edges on screen) the generator treats the map
+  as one long row in storage order: the NW neighbour of a tile at *x* = 0 is the last tile of
+  the previous row, and the SE neighbour of a tile at *x* = 127 is the first tile of the next
+  row. Saved parks carry the masks as
   stored, so a renderer should draw the stored mask rather than recompute it.
 - The art matches: deep 3021 has lighter shallows along its NE edge, 3022 along SE, 3024 SW,
   3028 NW, and 3035 is a pond surrounded on all sides. Shallow 3041… show brown land along the
@@ -301,12 +305,17 @@ After all tiles, the facility footprint outline (if any) is drawn on top.
 **What gets drawn when only part of the view changes.** The original redraws changed
 rectangles only. For a rectangle it repaints:
 
-- tiles whose screen row lies from 3 rows above the rectangle to 22 rows below it;
-- tiles whose screen column lies from 8 columns left of it to 5 columns right of it;
+- screen rows *r* from ⌊*top*/21⌋ − 3 to ⌊*bottom*/21⌋ + 22;
+- screen columns *c* from ⌊*left*/40⌋ − 8 to ⌊*right*/40⌋ + 5.
 
-all clipped to the rectangle. A port that repaints the whole view each frame should cover at
-least that margin around the view: rows −3 … ⌈*H*/21⌉ + 22, columns −8 … ⌈*W*/40⌉ + 5, where
-*W* × *H* is the view size in pixels. Off-screen objects whose sprites reach into the view are
+Here *left* and *top* are the rectangle's first pixel column and row, and *right* and
+*bottom* are its exclusive right and bottom edges (one past the last pixel), clamped to the
+view size. *r* and *c* are the screen row and column of section 2 (anchor at
+(40*c*, 21(*r* + 1))). Everything is clipped to the rectangle.
+
+A port that repaints the whole view each frame should cover at least that margin around the
+view: rows −3 … ⌊*H*/21⌋ + 22 and columns −8 … ⌊*W*/40⌋ + 5, where *W* × *H* is the view
+size in pixels. Off-screen objects whose sprites reach into the view are
 then still drawn. Confidence: high.
 
 ### 6. Sprite placement: hotspot, mirroring, clipping
@@ -387,7 +396,14 @@ below.
   this tile, and the NE neighbour.
 - Moving +*x* (down-right) the creature switches to the new tile at once and walks *v* up
   from its speed value to 24; moving −*y* (up-right) it walks *v* from 24 up to 48 and then
-  becomes (*x*, *y*−1) with *v* = 24. +*y* and −*x* are the mirror cases.
+  becomes (*x*, *y*−1) with *v* = 24.
+- +*y* and −*x* walk the same tracks in reverse, with the same *dx* and *dy* formula (nothing
+  is flipped in the position):
+  - moving +*y* (down-left) the creature switches to (*x*, *y*+1) at once and walks *v* down
+    from 48 − speed to 24;
+  - moving −*x* (up-left) it walks *v* from 24 down to 0 and then becomes (*x*−1, *y*) with
+    *v* = 24.
+- Sprite mirroring depends only on the axis of travel (below), not on the direction along it.
 - Each step adds or subtracts the creature's speed (the `Speed` key of its animation
   definition).
 
@@ -407,8 +423,10 @@ Confidence: high.
 
 **Strip drawing (depth sorting).** A creature whose animation definition has `Simple 1` (e.g.
 visitors, many small animals) is drawn whole when its own tile is painted. Any other creature
-on tile *T* with anchor *X* is drawn several times, each time clipped to a vertical band and
-painted together with a different tile:
+on tile *T* is drawn several times, each time clipped to a vertical band and painted
+together with a different tile. Here *X* is the screen x of *T*'s **tile anchor** (its
+bottom vertex), not the creature's drawn position; the sub-tile offset doesn't move the
+bands.
 
 | Painted with tile | Side-0 creatures: band | Side-1 creatures: band |
 |---|---|---|
@@ -480,6 +498,9 @@ Quirks of the substitution, worth reproducing only if exact parity matters:
 - Index 116, once replaced by the cheat, stays replaced (purple) until the game restarts, even
   after the cheat is switched off. 116 occurs in a few visitor and facility frames.
 
+Confidence: high for these mechanics; medium that the leftovers are noticeable in play, since
+only a few pixels use 116 and 119 shades are close to the sets' skin tones.
+
 ### 10. Cursor outline and picking
 
 **Facility footprint outline.** While the player is placing a facility, a diamond outline in
@@ -511,10 +532,11 @@ Confidence: high.
 ### 11. Scrolling
 
 **Compass.** The park view scrolls only through the compass in the top-right corner: sprite
-8, 85 × 85, 8 px from the right edge and 8 px from the top of the park view. There are no
-arrow keys, no edge scrolling and no right-drag. Confidence: high for keys and the right
-button (the game only receives typed characters and the left button), medium-high for edge
-scrolling, medium for the compass placement.
+8, 85 × 85, 8 px from the right edge and 8 px from the top of the park view. On the 640 × 480
+panel that's (547, 8)–(632, 93), matching `interface.md` (R3). There are no arrow keys, no
+edge scrolling and no right-drag. Confidence: high for keys and the right button (the game
+only receives typed characters and the left button), medium-high for edge scrolling,
+medium-high for the compass placement (it agrees with R3's reviewed layout).
 
 - Pressing on the compass and holding the button scrolls toward the pointer's direction from
   the compass centre.
@@ -526,7 +548,10 @@ scrolling, medium for the compass placement.
     ±21.8° and ±68.2° from the horizontal axes, i.e. slopes 0.4 and 2.5.
 - The highlighted arrow sprite shows the current direction:
 
-| Direction | Origin change (*ox*, *oy*) | Screen motion of the view | Arrow sprite |
+"Camera motion" below is how the visible area moves over the park; the park content on
+screen moves the opposite way (pressing "up" makes the trees slide down by 42 px).
+
+| Direction | Origin change (*ox*, *oy*) | Camera motion | Arrow sprite |
 |---|---|---|---|
 | up-left | (−1, 0) | 40 px left, 21 px up | 11 |
 | up | (−1, −1) | 42 px up | 10 |
@@ -545,10 +570,14 @@ scrolling, medium for the compass placement.
     axis could still move.
   - So you can't slide along an edge with a diagonal direction.
   - Confidence: high.
-- **Starting position of a new park:** the game tries 100 random candidates (*x*, *y*) with
-  0 ≤ *x*, *y* < 104 and counts how many of the four tiles (*x*, *y*+12), (*x*+12, *y*),
-  (*x*+12, *y*+24), (*x*+24, *y*+12) are land.
-  - It keeps the first candidate with the highest count, stopping early at 4.
+- **Starting position of a new park:** the game tries up to 100 random candidates (*x*, *y*)
+  and counts how many of the four tiles (*x*, *y*+12), (*x*+12, *y*), (*x*+12, *y*+24),
+  (*x*+24, *y*+12) are land (terrain kind 1).
+  - Each candidate takes two outputs *r* of the shared generator (section 13): first
+    *x* = *r* mod (*W* − 24), then *y* = *r* mod (*H* − 24), i.e. mod 104 on the 128-tile map.
+  - It keeps a candidate only if its count is strictly higher than the best so far, so the
+    first of equally good candidates wins. It stops before the next candidate once a count
+    of 4 is found.
   - The origin becomes (*x*, *y* + 12). If no candidate has any land, it's (60, 60).
   - The saved park's origin on load is 2D's to find. Confidence: medium.
 
@@ -567,8 +596,9 @@ scrolling, medium for the compass placement.
    the first one in the tile's list decides: visitor 255 (white), mammal 39, bird 41,
    reptile or amphibian 221.
 2. Else, if the tile holds a fixed object on a shown layer: tree 163, shrub 167, flower or
-   grass 227 ("Charred Ground" keeps the land colour 116), path 0 (black), fire 143, other
-   facility 67.
+   grass 227 ("Charred Ground" keeps the land colour 116), path 0 (black), fire 143 (objects
+   190 "Fire (ground)", 191 "Fire (shrub)" and 192 "Fire (tree)": the facility objects whose
+   ID has 3 in its upper 16 bits), other facility 67.
 3. Else terrain: land 116, shallow 186, deep 212.
 
 Confidence: high.
@@ -576,8 +606,13 @@ Confidence: high.
 **Overview map window** ("Park Map" button):
 
 - The window shows the overview image scaled to *S* × *S* pixels, where *S* = ⌊⅔ · min(view
-  width, view height)⌋ (320 for a 640 × 480 view), centred over the park view.
-- It has a frame and the seven layer toggle buttons below the map.
+  width, view height)⌋ (320 for a 640 × 480 view).
+- Horizontally the map is centred. Vertically it's centred, then raised by half of (button
+  height + 5) = 25 px to make room for the button row.
+  - On 640 × 480 the map image is at (160, 55)–(480, 375).
+  - The panel extends 5 px beyond the map on the left, top and right, and below the buttons
+    to (155, 50)–(485, 431). This matches `interface.md` (R3).
+- It has a frame and the seven layer toggle buttons (45 × 46) below the map.
   - The window background is palette 93, framed in 98 and 101.
   - The map image background is 93.
 - A **magenta (253) rectangle** shows the area visible in the park view:
@@ -603,7 +638,8 @@ Confidence: high.
 - On closing, the chosen origin and layer switches carry over to the park view.
 - While animal layers are shown, the map refreshes as animals move.
 
-Confidence: medium-high for the window, high for the image and rectangle maths.
+Confidence: high for the window size and position (agrees with R3), medium-high for its
+behaviour, high for the image and rectangle maths.
 
 **Setup screen preview** ("Choose a Park Map"): the same overview image, unscaled 256 × 256,
 on background 245, with all layers on. Its top-left is at (120, 110) on the 640 × 480 setup
@@ -614,8 +650,15 @@ Confidence: high for size and colours, medium for the position.
 
 A new map is made by midpoint displacement followed by classification. The random numbers
 come from the game's shared generator: state *s* ← (1103515245 · *s* + 12345) mod 2³², output
-⌊*s* / 65536⌋ mod 32768. It's seeded once at start-up from the clock, so maps can't be
-reproduced; this is given for statistical fidelity. Confidence: high for the generator.
+⌊*s* / 65536⌋ mod 32768.
+
+- **Seeding:** at launch the state is set to the system's millisecond uptime counter (time
+  since Windows started), not 0.
+- It is saved with the park and restored on load.
+- It is not reset when a new game starts.
+
+So maps can't be reproduced from launch; this is given for statistical fidelity.
+Confidence: high for the generator and the launch seeding, high for save and restore.
 
 **Heights.**
 
@@ -634,14 +677,22 @@ reproduced; this is given for statistical fidelity. Confidence: high for the gen
 
    Means are rounded down. Each value is clamped to 1…255. Note that the left and right
    midpoints use the *horizontal* span for their amplitude.
-4. If *sx* ≥ 3 or *sy* ≥ 3, refine the four quadrants in the order top-left, top-right,
-   bottom-left, bottom-right.
+4. If *sx* ≥ 3 or *sy* ≥ 3, refine the four quadrants in this order, each one fully (depth
+   first) before the next:
+   - top-left (*x*₀, *y*₀)–(*mx*, *my*)
+   - top-right (*mx*, *y*₀)–(*x*₁, *my*)
+   - bottom-left (*x*₀, *my*)–(*mx*, *y*₁)
+   - bottom-right (*mx*, *my*)–(*x*₁, *y*₁)
+
+   Neighbouring quadrants share their edge lines and corner points. Those points already
+   hold heights, so they are never set twice. Each quadrant's corners are read as they stand
+   when that quadrant starts.
 
 **Classification**, tile by tile in row order (*y* outer, *x* inner). The "previous" tile is
 the one before in that order, so at *x* = 0 it is the last tile of the row above:
 
-- height < 60: **deep**. If the previous tile or the tile above is land, that tile becomes
-  shallow.
+- height < 60: **deep**. Each of the previous tile and the tile above that is land is changed
+  to shallow (the current tile stays deep).
 - 60 ≤ height < 75: **shallow**.
 - height ≥ 75: **land**, unless the previous tile or the tile above is deep, in which case
   shallow. Land below 110 also gets the soil bit (value 8); shallow and deep always have it.
@@ -673,9 +724,12 @@ order.
 | Overview colours | land 116, shallow 186, deep 212, tree 163, shrub 167, flower 227, path 0, fire 143, facility 67, visitor 255, mammal 39, bird 41, reptile 221 | hard-coded | high |
 | Overview backgrounds | 245 (setup preview), 93 (map window); frame 98, 101; view rectangle 253 | hard-coded | high |
 | Map window size | ⅔ of the smaller view dimension | hard-coded | high |
+| Map window position (640 × 480) | map image (160, 55); panel (155, 50)–(485, 431) | hard-coded | high (agrees with R3) |
+| Compass position (640 × 480) | (547, 8)–(632, 93): 8 px from top and right | hard-coded | medium-high (agrees with R3) |
+| Setup preview position | (120, 110)–(376, 366) | hard-coded | medium |
 | Scroll step | one tile along the chosen direction every 100 ms | hard-coded | high |
 | Scroll limits | −12 ≤ *ox* ≤ *W* − 9, −2 ≤ *oy* ≤ *H* + 1 | hard-coded | high |
-| Compass | 85 px; dead zone radius 12; active to 2 × radius; sector slopes 0.4 and 2.5 | data (sprite 8) + hard-coded | high |
+| Compass geometry | 85 px; dead zone radius 12; active below 84 px (2 × 42); sector slopes 0.4 and 2.5 | data (sprite 8) + hard-coded | high |
 | Generator thresholds | deep < 60 ≤ shallow < 75 ≤ land; soil bit below 110; corner heights 98–158 | hard-coded | high |
 
 ## Edge cases and quirks
@@ -733,8 +787,8 @@ Observation checks for task O1 / O2 in the running original:
 ## Confidence and open questions
 
 Overall: **high** for geometry, palette, terrain, seasons, sprite placement and the map maths;
-**medium** for some interface wiring (compass and map-window placement, cheat input) and for
-the in-use facility layering.
+**medium** for some interface wiring (cheat input, setup preview position) and for the
+in-use facility layering. The compass and Park Map positions agree with `interface.md`.
 
 Open questions:
 
@@ -749,3 +803,97 @@ Open questions:
   not palettes.
 
 ## Questions from implementation
+
+**Q (coordinator, after review): §13 says the generator is seeded from the clock; R1's
+`clock-and-money.md` says it starts at 0 at launch. Which is right?**
+
+A: At launch the generator state is set from the system's millisecond uptime counter, not 0.
+The state is saved with the park and restored on load, and a new game doesn't reset it; on
+those two points R1 and this spec agree. §13 updated. Confidence: high.
+
+**Q (a): §8 says "+y and −x are the mirror cases". Same track walked in reverse, or a
+flipped *dx*?**
+
+A: Same track in reverse; the *dx* and *dy* formula is unchanged.
+- +*y*: the creature switches to (*x*, *y*+1) at once and *v* runs from 48 − speed down
+  to 24.
+- −*x*: *v* runs from 24 down to 0, then the creature becomes (*x*−1, *y*) with *v* = 24.
+
+Only the sprite is mirrored, by axis (±*y* mirrored, ±*x* not). §8 updated. Confidence:
+high.
+
+**Q (b): In the strip bands, is *X* the tile anchor or the creature's drawn position?**
+
+A: The anchor x of the creature's own tile *T* (bottom vertex). The sub-tile offset moves
+the sprite but not the bands. §8 updated. Confidence: high.
+
+**Q (c): Edge masks: does "off the top or bottom" mean *y* = −1 and *y* = 128 in storage
+order (the NE and SW edges on screen)?**
+
+A: Yes. No bit is set for a side whose neighbour would be at *y* = −1 or *y* = 128; these
+are the NE and SW map edges on screen. The row-wrap quirk affects *x* = 0 and *x* = 127 (NW
+and SE edges). §3 updated. Confidence: high.
+
+**Q (d): §13 deep case: does "that tile becomes shallow" mean the land neighbour? What are
+the quadrant bounds when refining?**
+
+A: Yes, the land neighbour (previous tile and/or tile above) becomes shallow; the new tile
+stays deep. Quadrants:
+- top-left (*x*₀, *y*₀)–(*mx*, *my*)
+- top-right (*mx*, *y*₀)–(*x*₁, *my*)
+- bottom-left (*x*₀, *my*)–(*mx*, *y*₁)
+- bottom-right (*mx*, *my*)–(*x*₁, *y*₁)
+
+They share midpoint lines and corners, which are never set twice because only points
+still at 0 are set. They are refined depth first in that order. §13 updated. Confidence:
+high.
+
+**Q (e): Pixel to tile: is each division truncated separately before the sum?**
+
+A: Yes. *py* · 65536 / 42 and *px* · 65536 / 80 are each computed as whole numbers,
+truncated toward zero. Then they are added (for *x*) or subtracted (*py* term minus *px* term,
+for *y*), 32768 is added, and the result is divided by 65536 rounding down. §2 updated.
+Confidence: high.
+
+**Q (f): Redraw margin: which pixel of the rectangle are "3 rows above" and "22 rows below"
+measured from?**
+
+A: Rows run from ⌊*top*/21⌋ − 3 to ⌊*bottom*/21⌋ + 22, and columns from ⌊*left*/40⌋ − 8 to
+⌊*right*/40⌋ + 5.
+- *top* and *left* are the rectangle's first pixel row and column.
+- *bottom* and *right* are its exclusive edges, clamped to the view.
+- Rows and columns are the screen row *r* and column *c* of §2 (anchor at (40*c*,
+  21(*r* + 1))).
+
+§5 updated. Confidence: high.
+
+**Q (g): Starting position: how are the 100 candidates drawn?**
+
+A: Each candidate takes two generator outputs, *x* first: *x* = *r* mod (*W* − 24), then
+*y* = *r* mod (*H* − 24) (mod 104 on the 128-tile map). A candidate replaces the best only
+with a strictly higher land count. The search stops once a count of 4 has been found.
+§11 updated. Confidence: high.
+
+**Q (h): Overview colours: which object numbers count as "fire"?**
+
+A: Objects 190 "Fire (ground)", 191 "Fire (shrub)" and 192 "Fire (tree)": the facility
+objects whose ID carries 3 in its upper 16 bits. The same group is excluded from visitor
+colour substitution in §7. §12 updated. Confidence: high.
+
+**Q (i): Scrolling table: does "screen motion of the view" mean the camera?**
+
+A: Yes. The column is now "Camera motion": the visible area moves that way over the park,
+and the content on screen moves the opposite way. §11 updated. Confidence: high.
+
+**Q (j): Add a confidence marker to the §9 quirk list; reconcile the compass and map-window
+positions with R3 (Park Map at (160, 55) inside the panel (155, 50)–(485, 431)).**
+
+A: §9 quirks are high for the mechanics and medium for how noticeable they are. R3's
+numbers are right.
+- The map is centred horizontally. Vertically it is centred, then raised 25 px to make room
+  for the 46 px button row: map image (160, 55)–(480, 375), panel (155, 50)–(485, 431).
+- "Centred over the park view" is corrected in §12.
+- The compass at (547, 8)–(632, 93) also matches R3.
+
+The Constants table now lists the positions separately with their own confidence.
+Confidence: high.

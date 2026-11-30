@@ -547,9 +547,13 @@ From the wave 1 spec review (2026-11-29):
      ⌊state / 65,536⌋ mod 32,768 (a 15-bit value). A value in 0…*n*−1 is taken as draw
      mod *n*. Some callers use only the lowest one or two bits of the draw for a coin flip or a
      1-in-4 choice.
-   - **Seeding.** It is never seeded from the clock: the state is 0 when the program starts.
-     The state is saved with a park and restored on load. A new game doesn't reset it, so a
-     new park's sequence depends on everything drawn earlier in the session.
+   - **Seeding.** Once, during program start-up, the state is set to the system's
+     millisecond uptime clock (milliseconds since Windows started, as a 32-bit value). It is
+     never reseeded after that. The state is saved with a park and restored on load. A new
+     game doesn't reset it, so a new park's sequence depends on the launch time and on
+     everything drawn earlier in the session. (corrected 2026-11-29, cross-check with R2: an
+     earlier version said the state starts at 0 and is never clock-seeded. That missed the
+     start-up step, which sits in code the first search didn't cover.)
    - **Pass order.** For each pass the game takes the list of all object-table entries in
      ascending ID order. It repeatedly picks a position at random among the entries still
      unvisited (draw mod number remaining), visits that species, and moves the last unvisited
