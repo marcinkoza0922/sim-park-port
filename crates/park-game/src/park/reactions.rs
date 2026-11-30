@@ -23,7 +23,7 @@ pub fn command_sounds(events: &[Event], sim: &Sim) -> Vec<u32> {
                 None => {}
             },
             Event::Removed { cause: Removal::Bulldozer, .. } | Event::TerrainChanged { .. } => {
-                add(id::BULLDOZE)
+                add(id::BULLDOZE);
             }
             Event::Removed { cause: Removal::Net, .. } => add(id::NET_CATCH),
             // Natural species: can't afford, or the ground is wrong. Structures are silent.

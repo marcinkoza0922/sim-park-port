@@ -8,7 +8,7 @@ use park_assets::GameData;
 use park_formats::ini::Ini;
 use park_platform::{Framebuffer, Size};
 use park_render::ParkRenderer;
-use park_sim::{Climate, Difficulty, Sim, Tables};
+use park_sim::{Climate, Command, Difficulty, Event, Sim, Tables};
 
 use crate::sound::{Output, Sounds};
 use crate::text::Fonts;
@@ -65,9 +65,17 @@ pub struct Common {
     /// The game's palette (master palette with system colours).
     pub palette: [[u8; 3]; 256],
     pub quit: bool,
+    /// Every command sent to the sim, in order (traces, tests, replays).
+    pub commands: Vec<Command>,
 }
 
 impl Common {
+    /// Sends a command to the sim, keeping it in [`Self::commands`].
+    pub fn apply(&mut self, command: Command) -> Vec<Event> {
+        self.commands.push(command.clone());
+        self.sim.apply(command)
+    }
+
     pub fn new(data: Arc<GameData>, output: Option<Output>, options: Options) -> Self {
         let ini =
             data.dir().and_then(|d| d.resolve("SIMPARK.INI")).and_then(|p| Ini::open(&p).ok());
@@ -87,6 +95,7 @@ impl Common {
             size: Size::DEFAULT,
             palette,
             quit: false,
+            commands: Vec::new(),
             data,
         }
     }

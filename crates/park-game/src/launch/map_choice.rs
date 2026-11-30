@@ -30,7 +30,7 @@ pub struct MapChoice {
 impl MapChoice {
     /// Entering the screen generates a new terrain.
     pub fn new(c: &mut Common) -> Self {
-        c.sim.apply(Command::NewMap);
+        c.apply(Command::NewMap);
         Self { preview: preview(c) }
     }
 
@@ -44,7 +44,7 @@ impl MapChoice {
                 difficulty: s.difficulty,
                 climate: s.climate,
             };
-            c.sim.apply(cmd);
+            c.apply(cmd);
             return Some(Next::Park);
         }
         if MAP_BACK.contains(x, y) {
@@ -53,7 +53,7 @@ impl MapChoice {
         }
         if NEW_MAP.contains(x, y) {
             c.sounds.play(id::NEW_MAP);
-            c.sim.apply(Command::NewMap);
+            c.apply(Command::NewMap);
             self.preview = preview(c);
         }
         None

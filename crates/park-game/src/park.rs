@@ -369,7 +369,7 @@ impl ParkScreen {
 
 /// Sends a command to the sim and plays what its events call for.
 pub fn send(c: &mut Common, command: Command) -> Vec<Event> {
-    let events = c.sim.apply(command);
+    let events = c.apply(command);
     for n in reactions::command_sounds(&events, &c.sim) {
         c.sounds.play(n);
     }
