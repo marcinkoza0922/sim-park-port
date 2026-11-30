@@ -27,10 +27,8 @@ pub fn frames(data: &GameData, group: u32) -> anyhow::Result<Vec<&Sprite>> {
     let ids = (group..).map_while(|id| {
         index.locate(ResourceType::SPRITE, id).filter(|&(_, g, _)| g == group).map(|_| id)
     });
-    let frames: Vec<&Sprite> = ids
-        .filter_map(|id| data.sprite(id))
-        .filter(|s| s.width > 0 && s.height > 0)
-        .collect();
+    let frames: Vec<&Sprite> =
+        ids.filter_map(|id| data.sprite(id)).filter(|s| s.width > 0 && s.height > 0).collect();
     ensure!(!frames.is_empty(), "sprite group {group} has no non-empty frames");
     Ok(frames)
 }

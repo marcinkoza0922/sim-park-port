@@ -1546,6 +1546,7 @@ dependencies = [
  "clap",
  "font8x8",
  "log",
+ "park-assets",
  "park-formats",
  "park-platform",
 ]

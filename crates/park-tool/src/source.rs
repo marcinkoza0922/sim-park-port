@@ -3,9 +3,9 @@
 use std::path::Path;
 
 use anyhow::{Context as _, bail};
+use park_assets::GameData;
 use park_formats::game_dir::{ArchiveName, GameDir};
 use park_formats::palette::Palette;
-use park_assets::GameData;
 use park_formats::spd::Archive;
 
 fn named(arg: &str) -> Option<ArchiveName> {

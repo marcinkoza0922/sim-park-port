@@ -41,7 +41,8 @@ struct Cli {
     /// Frame (sprite groups) or entry (other groups) to show, from 0
     #[arg(long, default_value_t = 0)]
     frame: usize,
-    /// Palette: master, grey, "<ARCHIVE> <group>/<entry>", or a number from 0
+    /// Palette: screen (the master palette with the system colours, as the game shows it),
+    /// master (as stored), grey, or a number from 0
     #[arg(long)]
     palette: Option<String>,
     /// What the main area shows

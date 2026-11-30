@@ -1,5 +1,6 @@
 //! Drawing the viewer into the indexed framebuffer. UI colours are the nearest entries of
-//! whichever palette is shown, so they shift a little between palettes.
+//! whichever palette is shown, so they shift a little between palettes (in the screen
+//! palette, the default, the Windows system colours give them exact greys and white).
 
 use park_formats::spd::ResourceType;
 use park_formats::sprite::Sprite;
@@ -83,8 +84,8 @@ pub fn frame(v: &Viewer, fb: &mut Framebuffer, palette: &Palette, layout: &Layou
     fb.fill(c.panel);
     match v.view {
         View::Palette => palette_grid(v, fb, layout, c),
-        View::Sprite => match v.current_frame() {
-            Some(frame) => sprite_view(v, &frame.sprite, fb, layout, c),
+        View::Sprite => match v.current_sprite() {
+            Some((_, sprite)) => sprite_view(v, sprite, fb, layout, c),
             None => group_info(v, fb, layout, c),
         },
     }
@@ -125,7 +126,7 @@ fn sprite_origin(main: Rect, sprite: &Sprite, zoom: u32) -> Point {
 /// The sprite pixel under the pointer, if any.
 fn hovered_pixel(v: &Viewer, layout: &Layout) -> Option<(u16, u16, u8)> {
     let p = v.pointer.filter(|p| layout.main.contains(*p))?;
-    let sprite = &v.current_frame()?.sprite;
+    let (_, sprite) = v.current_sprite()?;
     let origin = sprite_origin(layout.main, sprite, v.zoom);
     let zoom = i32::try_from(v.zoom).unwrap_or(1);
     let x = u16::try_from((p.x - origin.x).div_euclid(zoom)).ok()?;
@@ -268,14 +269,14 @@ fn footer(v: &Viewer, fb: &mut Framebuffer, palette: &Palette, layout: &Layout, 
     let bar = layout.footer;
     fill(fb, bar, c.panel);
     fill(fb, Rect::new(bar.x, bar.y, bar.w, 1), c.dim);
-    let first = match v.current_frame() {
-        Some(frame) => {
-            let sprite = &frame.sprite;
+    let first = match v.current_sprite() {
+        Some((frame, sprite)) => {
             format!(
-                "frame {}/{} (entry {})  {}x{}  hotspot {},{}  key {}  {}x  {} fps{}",
+                "frame {}/{} (entry {}, ID {})  {}x{}  hotspot {},{}  key {}  {}x  {} fps{}",
                 v.frame + 1,
                 v.frames.len(),
                 frame.entry,
+                frame.id,
                 sprite.width,
                 sprite.height,
                 sprite.hotspot.0,

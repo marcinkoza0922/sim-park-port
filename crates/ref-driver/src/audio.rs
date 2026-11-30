@@ -71,10 +71,8 @@ pub fn load_null_sink(sink: &str) -> Result<u32> {
 
 /// Indices of loaded null-sink modules whose sink is named `sink`.
 fn modules_for(sink: &str) -> Vec<u32> {
-    let Ok(out) = Command::new("pactl")
-        .args(["list", "short", "modules"])
-        .stderr(Stdio::null())
-        .output()
+    let Ok(out) =
+        Command::new("pactl").args(["list", "short", "modules"]).stderr(Stdio::null()).output()
     else {
         return Vec::new();
     };
