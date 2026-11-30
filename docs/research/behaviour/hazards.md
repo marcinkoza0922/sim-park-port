@@ -566,3 +566,17 @@ Open:
 - Not yet observed in the running game.
 
 ## Questions from implementation
+
+1. **(3E) When does a kudzu start leave its note?** §4 says sound 4003 and the email note
+   come "even if nothing was converted", `plants.md` §8 says the same for an individual on
+   water and adds "If no such species exists, nothing happens", and `events.md` §3.3 says
+   kudzu leaves a note "always (even when nothing was converted)". The port reads them
+   together: once the scan finds a qualifying species the disaster counts as started (sound,
+   note, `DisasterStarted`) whether or not its individual stood on land; when no shrub or
+   grass/flower type qualifies (a park of trees, kudzu and Charred Ground) nothing happens:
+   no sound, no note. Is "always" in `events.md` meant to include that last case?
+2. **(3E) Rat placement after 500 refusals.** §3 leaves what follows the internal error open.
+   The port (as decided for wave 3: "stop quietly") places no further rats from that dump;
+   the dump itself, its sound and its note stand, and the one extra unchecked draw is not
+   made. Is any of the dump undone in the original after the error (for example, is the
+   note still made, or do the remaining rats still come)?
