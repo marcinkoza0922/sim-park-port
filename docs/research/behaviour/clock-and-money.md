@@ -111,7 +111,7 @@ confirm. (confidence: high for the formula, low for the meaning)
 - **Week length.** A week's simulation work runs in a fixed order (below). The next week may not
   *start* until **5000 ms** after the current week started. The work itself is spread over
   frames at a limited rate (next bullet), so it takes about 4–5 s of real time on *any*
-  machine, not just slow ones. A week therefore lasts max(5 s, time to finish its work), which
+  machine, or a little less (about 3.9 s) in a very full park outside a month's first week. A week therefore lasts max(5 s, time to finish its work), which
   is 5 s in practice. The first week of a month has the most work and can run to about 5.1 s in
   a park holding nearly every species. So **one week ≈ 5 s, one month ≈ 20 s, one year ≈
   240 s**. (confidence: high for the 5000 ms floor, medium for the work-time estimates)
@@ -127,8 +127,10 @@ confirm. (confidence: high for the formula, low for the meaning)
   of those in pass B's category.
   - **Units per frame.** Each 125 ms frame runs min(*r* · *k*, *W* + 208) units, where
     *r* = ⌊(*W* + 247) / 40⌋ and *W* = Σ over species present of 4 (pass B's category, probably
-    trees) or 3 (all others). *k* = ⌈(ms by which the frame overran its 125 ms) / 125⌉ is the
-    catch-up factor: normally 1, larger after a slow frame or a stall.
+    trees) or 3 (all others). *k* is the catch-up factor: *k* = ⌈*d* / 125⌉, where *d* is
+    the whole number of milliseconds past the frame's 125 ms deadline at the moment the work
+    runs. Work only runs once the deadline has passed, so *d* ≥ 1 and *k* ≥ 1. *k* is 1
+    normally (*d* ≤ 125) and larger after a slow frame or a stall.
   - **Rate updates.** *W* and *r* are recomputed on a free-running 5-second cycle that starts
     when the program starts. At a recompute when the clock is **not** running (paused, or no park
     open), *r* is set to 0. See [Starting and resuming the clock](#starting-and-resuming-the-clock).
@@ -167,14 +169,17 @@ redrawn when the balance or *t* changes. (confidence: high)
 
 - **No speed control.** No speed menu item, INI key or command was found. The clock always runs
   at the pacing above. (confidence: medium-high)
-- **Pause** toggles the clock. While paused, no simulation work runs (the week timer still
-  measures from the week's start, so on resume the next week can start at once if 5 s have
-  passed). The random disaster rolls, made every 5 s of real time, are also suspended.
+- **Pause** toggles the clock. While paused, no simulation work runs. The week timer keeps
+  measuring wall-clock time from the week's start, so the pause counts toward the 5 s floor.
+  On resume, work may wait up to 5 s before restarting; see
+  [Starting and resuming the clock](#starting-and-resuming-the-clock). The random disaster rolls, made every 5 s of real time, are also suspended.
   Animation updates tied to the simulation stop. The park view stays interactive. (confidence:
   medium-high for the toggle; medium for which menu item issues it, assumed to be "Pause" on the
   top menu)
 - The clock is stopped while a park is being created or loaded, and starts running when the
   park view opens (new game) or after a successful load. (confidence: medium-high)
+- Whether opening the PDA, a modal dialog or losing window focus pauses the clock was not
+  established. See the open questions.
 
 #### Starting and resuming the clock
 
@@ -187,8 +192,6 @@ wait, because the week timer is already in the past. (confidence: medium-high)
 
 A port can start the first week as soon as the park view opens. The 0–5 s jitter is an artefact
 and is not worth reproducing.
-- Whether opening the PDA, a modal dialog or losing window focus pauses the clock was not
-  established. See the open questions.
 
 ### Money
 
@@ -289,15 +292,6 @@ hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000.
 | 30 or 31 | promotion from Owl to Wolf Class | same | $10,000 |
 | 32 or 33 | promotion from Wolf to Elk Class | same | $25,000 |
 | 24, 25, 28 | never sent in normal play (see below) | same, if they were sent | $1,000, $1,000, $5,000 |
-
-**One promotion email per promotion.** Each promotion sends exactly one email. Where a pair
-is listed, the game picks one of the two at random with equal odds; each pays only when it is
-the one sent. The Skink→Duck, Owl→Wolf and Wolf→Elk promotions use these pairs. The Duck→Owl
-promotion always sends entry 29. Entries 24 and 25 ("Chipmunk level", $1,000) and 28 (the
-second Owl text) are never chosen, so their bonuses are never paid in normal play. Chipmunk
-isn't one of the game's five ranger classes (Skink, Duck, Owl, Wolf, Elk), so 24 and 25 look
-like leftovers. (confidence: high for which entries each promotion uses; medium that nothing
-else ever sends 24, 25 or 28)
 | 0 | gazebo rental, "Little boo-hoo Bobby" ("?" message) | when the player accepts (Yes) | $200; 8 visitors |
 | 1 | gazebo rental, wedding | accept | $500; 16 visitors |
 | 2 | gazebo rental, pond-scum club | accept | $300; 13 visitors |
@@ -307,6 +301,15 @@ else ever sends 24, 25 or 28)
 | 6 | gazebo rental, Maxis picnic | accept | $500; 32 visitors |
 | 7 | gazebo rental, Maxis office space | accept | $2,000; 100 visitors |
 | 8 | gazebo rental, Harmonic Convergence | accept | $200; 8 visitors |
+
+**One promotion email per promotion.** Each promotion sends exactly one email. Where a pair
+is listed, the game picks one of the two at random with equal odds; each pays only when it is
+the one sent. The Skink→Duck, Owl→Wolf and Wolf→Elk promotions use these pairs. The Duck→Owl
+promotion always sends entry 29. Entries 24 and 25 ("Chipmunk level", $1,000) and 28 (the
+second Owl text) are never chosen, so their bonuses are never paid in normal play. Chipmunk
+isn't one of the game's five ranger classes (Skink, Duck, Owl, Wolf, Elk), so 24 and 25 look
+like leftovers. (confidence: high for which entries each promotion uses; medium that nothing
+else ever sends 24, 25 or 28)
 
 On accepting a gazebo rental, the stated number of visitors is spawned at random valid tiles
 within about ±5 tiles of the gazebo (it fails if no valid tile is found), then the money is
@@ -490,11 +493,13 @@ From the wave 1 spec review (2026-11-29):
    ⌊(W+247)/40⌋ ≤ W+208 for all W ≥ 0. Does it mean something else (per week?), or is it
    redundant?
 
-   **Answer:** The spec left out a factor. Units per frame are *r* · *k*, where *k* is the
-   number of 125 ms periods by which the frame overran its deadline, rounded up. *k* is 1 on a
-   frame that ran on time and larger after a slow frame (a full redraw, scrolling) or a stall
-   (window drag, a blocking dialog). The cap *W* + 208 limits that catch-up burst to one
-   frame's worth. It never binds when *k* = 1, so on modern hardware it is effectively
+   **Answer:** The spec left out a factor. Units per frame are *r* · *k*, where
+   *k* = ⌈*d* / 125⌉ and *d* ≥ 1 is the number of milliseconds past the frame's deadline when
+   the work runs. *k* is 1 on a frame that ran on time and larger after a slow frame (a full
+   redraw, scrolling) or a stall (window drag, a blocking dialog). Since 40 · *r* ≈ *W* + 247,
+   the cap *W* + 208 limits a catch-up burst to about 40 frames' worth of work, roughly one
+   5-second cycle. It binds only when *k* exceeds about 40 (a stall of about 5 s or more). It
+   never binds on frames that run on time, so on modern hardware it is effectively
    redundant. The body now gives the formula min(*r* · *k*, *W* + 208). (confidence: high for
    the formula)
 
