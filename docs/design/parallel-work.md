@@ -36,6 +36,9 @@ stepping on each other. Each task has an ID; the coordinator launches, reviews a
   - Each task that runs it uses its own install root (`SIMPARK_REF`).
   - The instance limit is set per wave.
   - Tasks never open visible windows; they check their output through headless modes.
+  - If gamescope or the GPU stops working, tasks stop and report it. They never try another
+    compositor or display server as a workaround: those share the player's desktop
+    configuration (O3c's `kwin_wayland --virtual` test wrote into `~/.config/kwinrc`).
 - **Scratch hygiene**: extracted files go in the task's scratch directory and are deleted once
   inspected.
 - **Hand-off**: what's done, what's unknown, which shared files were touched, follow-ups.
