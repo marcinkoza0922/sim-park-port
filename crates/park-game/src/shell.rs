@@ -9,8 +9,8 @@ use crate::launch::startup::Startup;
 use crate::screen::{Next, Screen};
 use crate::ui::tooltip::Tooltip;
 
-/// One shell update is 25 ms: fine enough for the 100 ms scroll steps, the 125 ms sim tick
-/// and video frames.
+/// One shell update is 25 ms: fine enough for the 125 ms scroll steps and sim tick and for
+/// video frames.
 pub const UPDATE_MS: u64 = 25;
 pub const PACING: Pacing = Pacing::fixed(40.0);
 

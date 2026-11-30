@@ -171,12 +171,13 @@ fn compass_eye_map_window_cheats_and_exit() {
     let data = require_data!();
     let mut h = run(data);
     into_park(&mut h);
-    // Hold "down" for one second: a step on the press, then one every 100 ms.
+    // Hold "down" for one second: a step on the press, then one every 125 ms frame (8 a
+    // second, as observed), and one more as the hold ends at 1000 ms before the release.
     let start = park(&h).origin;
     h.click(589, 78, 1_000);
     let mut expected = start;
     let mut steps = 0;
-    while steps < 11 {
+    while steps < 9 {
         match try_step(expected, Dir8::Down, (128, 128)) {
             Some(o) => expected = o,
             None => break,
