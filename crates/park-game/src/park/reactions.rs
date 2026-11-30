@@ -41,6 +41,46 @@ pub fn command_sounds(events: &[Event], sim: &Sim) -> Vec<u32> {
     out
 }
 
+/// The pending facility sound (`visitors.md` §5, `events.md` §4.5): one slot for the whole
+/// game, a sound and the facility type it waits for, filled by `Event::FacilitySound` (a later
+/// one replaces it) and played the next time a facility of that type is drawn in use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FacilitySound {
+    pending: Option<(u32, ObjectType)>,
+}
+
+impl FacilitySound {
+    /// Takes the newest facility sound among `events`.
+    pub fn note(&mut self, events: &[Event]) {
+        for e in events {
+            if let Event::FacilitySound { sound, facility } = e {
+                self.pending = Some((*sound, *facility));
+            }
+        }
+    }
+
+    /// The sound to play now, if a facility of the waiting type is in use (not merely
+    /// reserved) with its anchor near the park view.
+    pub fn due(&mut self, sim: &Sim, camera: &park_render::Camera) -> Option<u32> {
+        let (sound, facility) = self.pending?;
+        let near = park_render::Rect::new(
+            camera.viewport.x - 2 * park_render::HALF_TILE_W,
+            camera.viewport.y,
+            camera.viewport.width + 4 * park_render::HALF_TILE_W,
+            camera.viewport.height + 8 * park_render::HALF_TILE_H,
+        );
+        let view = sim.view();
+        let drawn = view.of_type(facility).filter_map(|id| view.object(id)).any(|o| {
+            let (x, y) = camera.anchor(o.anchor.x(), o.anchor.y());
+            o.in_use.is_some_and(|u| u.phase != park_sim::UsePhase::Reserved) && near.contains(x, y)
+        });
+        drawn.then(|| {
+            self.pending = None;
+            sound
+        })
+    }
+}
+
 fn category(sim: &Sim, t: ObjectType) -> Option<Category> {
     sim.tables().record(t).map(|r| r.category)
 }
@@ -111,5 +151,52 @@ impl AmbientCalls {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use park_formats::object_table::ObjectTable;
+    use park_render::{Camera, Rect};
+    use park_sim::{ColourSet, InUse, PlacedObject, Tables, Tile, UsePhase};
+
+    use super::*;
+
+    const MERRY: ObjectType = ObjectType(181);
+
+    fn sim_with(anchor: (i32, i32), phase: Option<UsePhase>) -> Sim {
+        let objects = ObjectTable::parse(std::iter::empty::<&[u8]>()).unwrap();
+        let mut sim = Sim::new(Tables::new(objects, BTreeMap::new(), BTreeMap::new()), 1);
+        let in_use = phase.map(|phase| InUse { colours: ColourSet(3), phase, frame: 0 });
+        let anchor = Tile::new(anchor.0, anchor.1).unwrap();
+        let object = PlacedObject {
+            object_type: MERRY,
+            anchor,
+            footprint: 4,
+            dead: false,
+            joins: 0,
+            in_use,
+        };
+        sim.view_mut().insert_object(object).unwrap();
+        sim
+    }
+
+    #[test]
+    fn a_facility_sound_waits_for_its_facility_in_use_on_screen() {
+        let camera = Camera::new((40, 40), Rect::new(0, 0, 640, 480));
+        let queued = [
+            Event::FacilitySound { sound: 20_081, facility: ObjectType(178) },
+            Event::FacilitySound { sound: 20_085, facility: MERRY },
+        ];
+        let mut slot = FacilitySound::default();
+        slot.note(&queued);
+        // Reserved isn't in use; far away isn't drawn.
+        assert_eq!(slot.due(&sim_with((45, 45), Some(UsePhase::Reserved)), &camera), None);
+        assert_eq!(slot.due(&sim_with((100, 100), Some(UsePhase::Using)), &camera), None);
+        let sim = sim_with((45, 45), Some(UsePhase::Arriving));
+        assert_eq!(slot.due(&sim, &camera), Some(20_085), "the later sound replaced the first");
+        assert_eq!(slot.due(&sim, &camera), None, "played once");
     }
 }

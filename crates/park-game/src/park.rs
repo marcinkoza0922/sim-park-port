@@ -76,6 +76,7 @@ pub struct ParkScreen {
     dialog: Option<Dialog<Ask>>,
     mail: MailFlag,
     calls: reactions::AmbientCalls,
+    facility_sound: reactions::FacilitySound,
     cheats: CheatBuffer,
     /// When the next 125 ms frame is due.
     next_tick: u64,
@@ -116,6 +117,7 @@ impl ParkScreen {
             dialog: None,
             mail: MailFlag::new(c.now, c.sim.mailbox().len()),
             calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
+            facility_sound: reactions::FacilitySound::default(),
             cheats: CheatBuffer::default(),
             next_tick: c.now + u64::from(TICK_MS),
             last_update: c.now,
@@ -406,6 +408,7 @@ impl ParkScreen {
             if !c.sim.view().paused {
                 self.sync.resume(c);
                 let events = c.tick();
+                self.facility_sound.note(&events);
                 if !events.is_empty()
                     && let Overlay::Map(m) = &mut self.overlay
                 {
@@ -431,6 +434,9 @@ impl ParkScreen {
         let data = &c.data;
         if let Some(call) = self.calls.update(now, &c.sim, |n| data.sound(n).is_some()) {
             c.sounds.play(call);
+        }
+        if let Some(sound) = self.facility_sound.due(&c.sim, &self.camera()) {
+            c.sounds.play(sound);
         }
         None
     }
