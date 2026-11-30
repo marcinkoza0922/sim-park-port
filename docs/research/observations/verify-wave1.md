@@ -35,7 +35,7 @@ concerned.
   extracting them with `park-tool extract`, re-colouring them with the master palette read
   blue-green-red, and searching the screenshot for an exact match of every opaque pixel.
 - **Origin readout.** The park map's magenta rectangle gives the view origin. From R2 §12, its
-  top-left is at (160 + 1.25 (*ox* − *oy*), 55 + 1.25 (*ox* + *oy*)), which resolves the origin to
+  top-left is at (320 + 1.25 (*ox* − *oy*), 55 + 1.25 (*ox* + *oy*)), which resolves the origin to
   about one tile. Scroll tests read the origin this way before and after a held compass press.
 
 ## R1: clock and money

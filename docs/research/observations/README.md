@@ -6,6 +6,8 @@ Notes from running the original SimPark, and how to run it. Anyone may write her
 - [`screen-tour.md`](screen-tour.md): every screen reached so far, with control positions.
 - [`verify-wave1.md`](verify-wave1.md): the "How to verify" checks of the wave 1 specs (R1–R4),
   run against the reference game (task O2).
+- [`m4-comparison.md`](m4-comparison.md): the M4 scenario run side by side in `park-game` and
+  the reference game, with every difference classified (task O3a).
 
 ## The reference install
 
