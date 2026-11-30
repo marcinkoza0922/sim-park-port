@@ -1,0 +1,48 @@
+# O3c (hazards-mail-comparison.md): fire: a solid 10 x 4 block of elm saplings (3E's reference run), one menu fire.
+newpark "O3C" easy continental-warm
+cheat WARBUCKS
+no-disasters on
+place "American Elm" 30 30
+place "American Elm" 31 30
+place "American Elm" 32 30
+place "American Elm" 33 30
+place "American Elm" 34 30
+place "American Elm" 35 30
+place "American Elm" 36 30
+place "American Elm" 37 30
+place "American Elm" 38 30
+place "American Elm" 39 30
+place "American Elm" 30 31
+place "American Elm" 31 31
+place "American Elm" 32 31
+place "American Elm" 33 31
+place "American Elm" 34 31
+place "American Elm" 35 31
+place "American Elm" 36 31
+place "American Elm" 37 31
+place "American Elm" 38 31
+place "American Elm" 39 31
+place "American Elm" 30 32
+place "American Elm" 31 32
+place "American Elm" 32 32
+place "American Elm" 33 32
+place "American Elm" 34 32
+place "American Elm" 35 32
+place "American Elm" 36 32
+place "American Elm" 37 32
+place "American Elm" 38 32
+place "American Elm" 39 32
+place "American Elm" 30 33
+place "American Elm" 31 33
+place "American Elm" 32 33
+place "American Elm" 33 33
+place "American Elm" 34 33
+place "American Elm" 35 33
+place "American Elm" 36 33
+place "American Elm" 37 33
+place "American Elm" 38 33
+place "American Elm" 39 33
+week 1
+disaster fire
+week 40
+dump

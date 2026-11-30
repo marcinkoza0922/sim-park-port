@@ -15,7 +15,7 @@ use ref_driver::font::Font;
 use ref_driver::input::{Button, Drag};
 use ref_driver::paths::Layout;
 use ref_driver::session::{self, Mode, Session, StartOptions, unix_millis};
-use ref_driver::{burst, guard, origin, readout, sample, setup};
+use ref_driver::{burst, guard, menu, origin, readout, sample, setup};
 
 use crate::cli::{ButtonArg, Cli, Cmd};
 use crate::commands::{screen, seconds};
@@ -191,6 +191,15 @@ fn run(command: Cmd, layout: &Layout) -> Result<()> {
             let (rows, end) = sample::run(&session, &font, &opts, &mut out)?;
             let log = opts.out.join("samples.csv");
             writeln!(err, "{rows} samples in {} ({end:?})", log.display())?;
+        }
+        Cmd::Save { name, in_computer, stay, copy_to } => {
+            let at = menu::Computer { in_computer, stay };
+            let path = commands::save(layout, &name, at, copy_to.as_deref())?;
+            writeln!(out, "{}", path.display())?;
+        }
+        Cmd::Menu { item, in_computer, stay } => {
+            let plan = menu::menu_plan(&item, menu::Computer { in_computer, stay })?;
+            commands::run_plan(&Session::require(layout)?.window()?, &plan)?;
         }
         Cmd::Sleep { ms } => sleep(Duration::from_millis(ms)),
         Cmd::Settle { quiet, timeout } => {

@@ -1,0 +1,124 @@
+# O3c (hazards-mail-comparison.md): fire: 115 plants scattered over 16 x 16 tiles (45 %, a fixed
+# pattern; elm, blueberry, daisy in turn), one menu fire.
+newpark "O3C" easy continental-warm
+cheat WARBUCKS
+no-disasters on
+place "American Elm" 30 30
+place "Blueberry" 33 30
+place "Daisy" 34 30
+place "American Elm" 35 30
+place "Blueberry" 36 30
+place "Daisy" 37 30
+place "American Elm" 40 30
+place "Blueberry" 42 30
+place "Daisy" 43 30
+place "American Elm" 44 30
+place "Blueberry" 33 31
+place "Daisy" 35 31
+place "American Elm" 36 31
+place "Blueberry" 38 31
+place "Daisy" 40 31
+place "American Elm" 44 31
+place "Blueberry" 30 32
+place "Daisy" 32 32
+place "American Elm" 37 32
+place "Blueberry" 38 32
+place "Daisy" 41 32
+place "American Elm" 42 32
+place "Blueberry" 43 32
+place "Daisy" 44 32
+place "American Elm" 32 33
+place "Blueberry" 35 33
+place "Daisy" 37 33
+place "American Elm" 38 33
+place "Blueberry" 39 33
+place "Daisy" 41 33
+place "American Elm" 43 33
+place "Blueberry" 44 33
+place "Daisy" 45 33
+place "American Elm" 30 34
+place "Blueberry" 33 34
+place "Daisy" 36 34
+place "American Elm" 37 34
+place "Blueberry" 39 34
+place "Daisy" 42 34
+place "American Elm" 43 34
+place "Blueberry" 44 34
+place "Daisy" 31 35
+place "American Elm" 32 35
+place "Blueberry" 34 35
+place "Daisy" 35 35
+place "American Elm" 38 35
+place "Blueberry" 39 35
+place "Daisy" 41 35
+place "American Elm" 43 35
+place "Blueberry" 45 35
+place "Daisy" 31 36
+place "American Elm" 33 36
+place "Blueberry" 34 36
+place "Daisy" 38 36
+place "American Elm" 43 36
+place "Blueberry" 45 36
+place "Daisy" 30 37
+place "American Elm" 41 37
+place "Blueberry" 43 37
+place "Daisy" 33 38
+place "American Elm" 38 38
+place "Blueberry" 39 38
+place "Daisy" 40 38
+place "American Elm" 45 38
+place "Blueberry" 30 39
+place "Daisy" 35 39
+place "American Elm" 37 39
+place "Blueberry" 41 39
+place "Daisy" 42 39
+place "American Elm" 45 39
+place "Blueberry" 30 40
+place "Daisy" 31 40
+place "American Elm" 32 40
+place "Blueberry" 40 40
+place "Daisy" 41 40
+place "American Elm" 44 40
+place "Blueberry" 45 40
+place "Daisy" 32 41
+place "American Elm" 33 41
+place "Blueberry" 34 41
+place "Daisy" 35 41
+place "American Elm" 36 41
+place "Blueberry" 38 41
+place "Daisy" 40 41
+place "American Elm" 41 41
+place "Blueberry" 42 41
+place "Daisy" 43 41
+place "American Elm" 44 41
+place "Blueberry" 30 42
+place "Daisy" 31 42
+place "American Elm" 33 42
+place "Blueberry" 36 42
+place "Daisy" 38 42
+place "American Elm" 39 42
+place "Blueberry" 41 42
+place "Daisy" 44 42
+place "American Elm" 45 42
+place "Blueberry" 34 43
+place "Daisy" 35 43
+place "American Elm" 37 43
+place "Blueberry" 38 43
+place "Daisy" 41 43
+place "American Elm" 42 43
+place "Blueberry" 43 43
+place "Daisy" 45 43
+place "American Elm" 31 44
+place "Blueberry" 34 44
+place "Daisy" 35 44
+place "American Elm" 39 44
+place "Blueberry" 40 44
+place "Daisy" 44 44
+place "American Elm" 33 45
+place "Blueberry" 34 45
+place "Daisy" 38 45
+place "American Elm" 40 45
+week 1
+disaster fire
+week 40
+dump

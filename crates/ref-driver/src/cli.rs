@@ -197,6 +197,32 @@ pub enum Cmd {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Park > Save… from the park view: opens the computer, saves as `C:\SIMPARK\NAME.prk`,
+    /// closes the computer, and prints the file's path once it is written.
+    Save {
+        /// File name without `.prk` (letters, digits, `_`, `-`; must not exist yet)
+        name: String,
+        /// The computer is already open
+        #[arg(long)]
+        in_computer: bool,
+        /// Leave the computer open afterwards
+        #[arg(long)]
+        stay: bool,
+        /// Also copy the saved file into this directory
+        #[arg(long)]
+        copy_to: Option<PathBuf>,
+    },
+    /// Pick a computer-screen menu item from the park view: fire, kudzu, dump, aliens,
+    /// no-disasters, pause, sound-off, background-off, rizzo-off.
+    Menu {
+        item: String,
+        /// The computer is already open
+        #[arg(long)]
+        in_computer: bool,
+        /// Leave the computer open afterwards
+        #[arg(long)]
+        stay: bool,
+    },
     /// Wait a number of milliseconds (handy in scripts).
     Sleep { ms: u64 },
     /// Wait until the screen stops changing for `quiet` ms (or `timeout` ms passes).
@@ -234,6 +260,8 @@ impl Cmd {
                 | Self::FocusIn
                 | Self::Record { .. }
                 | Self::Burst { .. }
+                | Self::Save { .. }
+                | Self::Menu { .. }
         )
     }
 }
@@ -277,5 +305,15 @@ mod tests {
         assert!(matches!(parse(&["focus-out"]).unwrap(), Cmd::FocusOut));
         assert!(matches!(parse(&["focus-in"]).unwrap(), Cmd::FocusIn));
         assert!(!parse(&["status"]).unwrap().is_action());
+    }
+
+    #[test]
+    fn save_and_menu() {
+        let cmd = parse(&["save", "P1", "--stay", "--copy-to", "/tmp/x"]).unwrap();
+        assert!(matches!(&cmd, Cmd::Save { name, stay: true, in_computer: false, copy_to: Some(_) } if name == "P1"));
+        assert!(cmd.is_action());
+        let cmd = parse(&["menu", "fire", "--in-computer"]).unwrap();
+        assert!(matches!(&cmd, Cmd::Menu { item, in_computer: true, stay: false } if item == "fire"));
+        parse(&["save"]).unwrap_err();
     }
 }
