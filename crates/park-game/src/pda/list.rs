@@ -14,10 +14,23 @@ pub const BAR: i32 = 18;
 pub const SCROLL: [u32; 3] = [310, 311, 318];
 /// The email list's lighter set.
 pub const EMAIL_SCROLL: [u32; 3] = [335, 336, 334];
-/// A held arrow scrolls again after this long, then every [`REPEAT_MS`] (the original's
-/// repeat rate isn't specified).
-const FIRST_REPEAT_MS: u64 = 300;
-const REPEAT_MS: u64 = 100;
+/// A held arrow gets one tick per frame of this length (`pda.md` §1, R13 question 9).
+const FRAME_MS: u64 = 125;
+/// A tick needs at least this long since the previous one (or the press).
+const TICK_GAP_MS: u64 = 30;
+/// Ticks 1–5 do nothing; this one and every later one scroll a row.
+const FIRST_SCROLLING_TICK: u32 = 6;
+
+/// A held arrow (`pda.md` §1): the direction (−1 up, +1 down), the time of the last tick (or
+/// the press), the ticks so far and the next frame. Frames are taken on a 125 ms grid of shell
+/// time; the original's frames have a phase of their own, which a press can't see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Held {
+    dir: i32,
+    last: u64,
+    ticks: u32,
+    next_frame: u64,
+}
 
 /// A list's colours: row backgrounds *A* (first item) and *B*, and the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,8 +64,8 @@ pub struct List {
     pub row_h: i32,
     /// Draw no rows, only the scroll bar (Identa-Species with nothing to identify).
     pub blank: bool,
-    /// A held arrow: the direction (−1 up, +1 down) and when it next repeats.
-    held: Option<(i32, u64)>,
+    /// A held arrow.
+    held: Option<Held>,
 }
 
 impl List {
@@ -125,13 +138,20 @@ impl List {
             } else if self.down().contains(x, y) {
                 1
             } else {
-                // The track pages, towards the press.
-                let page = i32::try_from(self.rows()).unwrap_or(1).max(1);
-                self.scroll(if y < self.thumb_y() { -page } else { page });
+                // The track scrolls one row towards the press, without repeating (R13); the
+                // thumb itself can be dragged in the original, which isn't done here.
+                let thumb = self.thumb_y();
+                if y < thumb {
+                    self.scroll(-1);
+                } else if y >= thumb + BAR {
+                    self.scroll(1);
+                }
                 return Hit::Bar;
             };
+            // The press scrolls a row at once; holding repeats (`update`).
             self.scroll(dir);
-            self.held = Some((dir, now + FIRST_REPEAT_MS));
+            let next_frame = (now / FRAME_MS + 1) * FRAME_MS;
+            self.held = Some(Held { dir, last: now, ticks: 0, next_frame });
             return Hit::Bar;
         }
         self.item_at(x, y).map_or(Hit::Miss, Hit::Item)
@@ -141,13 +161,23 @@ impl List {
         self.held = None;
     }
 
-    /// Repeats a held arrow.
+    /// Repeats a held arrow: one tick per frame up to `now`, at least 30 ms after the last
+    /// tick (or the press); the sixth tick and every later one scroll a row. So the first
+    /// repeat comes about 0.65–0.78 s after the press, then 8 rows a second.
     pub fn update(&mut self, now: u64) {
-        while let Some((dir, at)) = self.held
-            && now >= at
+        while let Some(mut h) = self.held
+            && now >= h.next_frame
         {
-            self.scroll(dir);
-            self.held = Some((dir, at + REPEAT_MS));
+            let frame = h.next_frame;
+            h.next_frame += FRAME_MS;
+            if frame - h.last >= TICK_GAP_MS {
+                h.last = frame;
+                h.ticks += 1;
+                if h.ticks >= FIRST_SCROLLING_TICK {
+                    self.scroll(h.dir);
+                }
+            }
+            self.held = Some(h);
         }
     }
 
@@ -220,20 +250,44 @@ mod tests {
         assert_eq!(l.press(545, 95, 0), Hit::Bar);
         assert_eq!(l.top, 0, "already at the top");
         assert_eq!(l.press(545, 365, 0), Hit::Bar);
+        assert_eq!(l.top, 1, "the press scrolls a row");
+        // Frames at 125, 250, … are ticks 1, 2, …; the sixth (750 ms) scrolls.
+        l.update(749);
         assert_eq!(l.top, 1);
-        l.update(299);
-        assert_eq!(l.top, 1);
-        l.update(400);
-        assert_eq!(l.top, 3, "first repeat at 300 ms, then every 100 ms");
+        l.update(750);
+        assert_eq!(l.top, 2, "first repeat at the sixth tick");
+        l.update(1_000);
+        assert_eq!(l.top, 4, "then one row per frame");
         l.release();
         l.update(10_000);
-        assert_eq!(l.top, 3);
-        assert_eq!(l.press(100, 91, 0), Hit::Item(3));
-        // The track pages.
+        assert_eq!(l.top, 4);
+        assert_eq!(l.press(100, 91, 0), Hit::Item(4));
+        // The track scrolls one row towards the press, and doesn't repeat.
         assert_eq!(l.press(545, 300, 0), Hit::Bar);
-        assert_eq!(l.top, 12, "clamped at the end");
+        assert_eq!(l.top, 5);
+        l.update(10_000);
+        assert_eq!(l.top, 5);
         assert_eq!(l.press(545, 120, 0), Hit::Bar);
-        assert_eq!(l.top, 0);
+        assert_eq!(l.top, 4);
+    }
+
+    #[test]
+    fn the_first_tick_needs_30_ms_after_the_press() {
+        // A press 100 ms into a frame: the frame 25 ms later is no tick, so the sixth tick is
+        // the frame at 875 ms, 775 ms after the press.
+        let mut l = list(30);
+        l.press(545, 365, 100);
+        l.update(874);
+        assert_eq!(l.top, 1);
+        l.update(875);
+        assert_eq!(l.top, 2);
+        // A press 90 ms before a frame: the first repeat 715 ms after it.
+        let mut l = list(30);
+        l.press(545, 365, 160);
+        l.update(874);
+        assert_eq!(l.top, 1);
+        l.update(875);
+        assert_eq!(l.top, 2);
     }
 
     #[test]

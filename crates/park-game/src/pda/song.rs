@@ -99,9 +99,10 @@ impl Default for Game {
 }
 
 impl Game {
-    /// The set-up with these choices.
-    pub fn new(players: usize, level: Level) -> Self {
-        Self { players, level, ..Self::default() }
+    /// Play Again (`pda.md` §10, R13 question 8): a new set-up built as when the page is first
+    /// built, one player, Easy; nothing of the finished game is kept.
+    pub fn play_again(&mut self) {
+        *self = Self::default();
     }
 
     /// Play: round 1 for player 1. `singer(t)` says whether type `t` can be dealt (a bird
@@ -263,6 +264,9 @@ mod tests {
         assert_eq!(answers.len(), 10, "five rounds for each of two players");
         assert_eq!(g.scores, [50, 50]);
         assert_eq!(g.winner_text(), "You tied!");
+        g.play_again();
+        assert_eq!((g.players, g.level, &g.state), (1, Level::Easy, &State::Setup), "reset");
+        assert_eq!(g.scores, [0, 0]);
     }
 
     #[test]
