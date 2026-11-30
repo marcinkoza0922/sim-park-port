@@ -97,7 +97,8 @@ peek-ended clicked
 rizzo-done
 mail 1 back
 climate tropical
-expect mail 1
+# 0 since 3G (Rizzo's ratings draw too); `mail 1 back` is then a no-op, still logged.
+expect mail 0
 expect identified 0
 dump
 "#;

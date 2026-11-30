@@ -22,7 +22,10 @@ fn mail_arrives_only_at_evaluations() {
     sim.tick();
     assert_eq!(sim.evaluation().count, 2);
     // Over many evaluations of an empty park, about a third bring general mail (and the boss
-    // reminders nothing: D = 0, N = 0).
+    // reminders nothing: D = 0, N = 0). One tick per evaluation would leave Rizzo's tries
+    // waiting across evaluations (they take 33 s, not 120 s), skipping the mail step: Rizzo
+    // Off keeps them idle (3G).
+    sim.apply(Command::SetRizzo(false));
     let mut arrived = 0;
     for _ in 0..300 {
         sim.apply(Command::Elapsed { ms: u32::try_from(EVALUATION_MS).unwrap() });
@@ -63,8 +66,16 @@ fn a_qualifying_park_is_promoted_at_the_next_evaluation() {
 fn a_pending_terrain_hint_gets_one_mail_step_per_two_minutes_until_rizzo_clears_it() {
     // Known transient (docs/design/sim.md): without the Rizzo subsystem nothing clears the
     // hint, so the core makes an evaluation on every tick. The mail step runs on the first,
-    // then waits 120 s.
-    let mut sim = sim();
+    // then waits 120 s. Since 3G the registry has Rizzo, which clears the hint when the
+    // forced evaluation starts an appearance, so the guard is tested without it.
+    let mut sim = Sim::with_subsystems(table(), 7, || {
+        crate::weekly::registry().into_iter().filter(|s| s.name() != "rizzo").collect()
+    });
+    sim.apply(Command::NewPark {
+        name: "Test".into(),
+        difficulty: crate::Difficulty::Easy,
+        climate: crate::Climate::ContinentalWarm,
+    });
     sim.tick();
     for _ in 0..3 {
         sim.apply(Command::Place { object_type: LILY, tile: at(30, 30) });
@@ -91,6 +102,18 @@ fn a_pending_terrain_hint_gets_one_mail_step_per_two_minutes_until_rizzo_clears_
         sim.tick();
     }
     assert_eq!(sim.evaluation().count, count + 1);
+    // With Rizzo, the forced evaluation starts a try and clears the hint: one evaluation.
+    let mut sim = super::sim();
+    sim.tick();
+    for _ in 0..3 {
+        sim.apply(Command::Place { object_type: LILY, tile: at(30, 30) });
+    }
+    let count = sim.evaluation().count;
+    for _ in 0..100 {
+        sim.tick();
+    }
+    assert_eq!(sim.evaluation().count, count + 1);
+    assert_eq!(sim.terrain_hint_count(), 0);
 }
 
 #[test]

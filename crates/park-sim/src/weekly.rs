@@ -67,6 +67,7 @@ pub fn registry() -> Vec<Box<dyn Subsystem>> {
         Box::new(crate::animals::Animals::default()),
         Box::new(crate::hazards::Hazards::default()),
         Box::new(crate::events::Events::default()),
+        Box::new(crate::rizzo::Rizzo::default()),
     ]
 }
 
