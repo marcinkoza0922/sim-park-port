@@ -59,6 +59,21 @@ makes:
   rates 0–65,535, odd versions and fields; plus a wrong signature, truncation, compression,
   bad channel and sample sizes, length/frame mismatches, offsets inside the header or past the
   end.
+- **bmp**: 8-bit bitmaps uncompressed (padded and unpadded rows, bottom-up and top-down,
+  1 × 1 to the certificate's 476 × 282) and RLE8 (runs, odd and even literals, end of line,
+  delta, end of bitmap, clipped runs, no end marker); short palettes, a V5 header, a gap
+  before the pixels, trailing bytes; plus bad signature, truncation, OS/2 header, planes and
+  bit depths, zero or extreme sizes, too many colours, palette past the end, pixel offset
+  inside the palette or past the end, short pixel data, other compressions, top-down RLE8 and
+  truncated RLE8 streams (`docs/formats/bmp.md`).
+- **smacker**: videos from a small encoder in `src/seeds/smacker.rs` (balanced Huffman trees
+  over the values used, single-leaf trees that read no bits, absent trees): every block type,
+  run lengths up to the clipped 128-block run, SMK4's three full-block modes, palette chunks
+  with new, kept and copied entries, an audio chunk, keyframe bits, a ring frame, odd picture
+  sizes and the three frame-rate forms; plus a bad signature, short header, bad frame rate,
+  zero and oversize pictures, all trees absent, trees or frames past the end, block data that
+  runs out, a palette copy past entry 255 and an oversize audio chunk. Accepted means every
+  frame decodes.
 - **anim_def**, **call_text**, **email**, **encyclopedia**, **rizzo_script**: hand-written
   synthetic text in each format's shapes (`docs/formats/text-resources.md`: comments, inexact
   and unknown keys, CRLF and LF, markup, `|` breaks, whitespace around tokens) plus each
