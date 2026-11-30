@@ -121,6 +121,53 @@ Each spec gets a **spec review** (fresh implementation-role session) before it's
 
 ## Wave 2: the first playable slice (M4)
 
+**Status: done 2026-11-30.** Step 0, 2A–2E and three tasks added during the wave are
+merged:
+- 2F brought the merged sim and renderer in line with R5–R7;
+- 2G added `ref-driver` sound hygiene, `record`, interpolated `drag`, `burst`, focus and
+  `origin`;
+- 2H fixed the four differences O3a found.
+
+R5–R11 are reviewed and committed, O2 and O3a (the M4 side-by-side, a task added for the
+done condition) are written up, and the M4 scenario runs in `park-game` and in `sim-harness`
+(hash `0xaf94_1d4e_2d6e_c616`). R12, a research task that answers the wave's questions from
+implementation in place, was still running at close.
+
+Lessons for the next waves:
+- **Concurrent spec edits work if each task marks its hunks.**
+  - Several research tasks corrected the same shared specs at once. Requiring the Edit tool
+    (never whole-file rewrites) and a "(corrected …, cross-check with R*n*)" marker on every
+    hunk let the coordinator commit one task's reviewed hunks and leave the others'.
+  - Filter `git diff -U0` by marker and apply with `git apply --cached --unidiff-zero`.
+- **Contradictions go to one owner.** When two drafts contradicted each other (pause and tick
+  order between R6 and R7, the identification counter between R8 and R11), one task got both
+  sides and fixed whichever spec was wrong.
+- **Re-reviews go back to the same reviewer** with the fix list, and only check the diff.
+- **A side-by-side run of the slice is worth its cost.** O3a found four real bugs that unit
+  tests and per-screen comparisons had missed (one of them a week-late season change).
+  Plan one per wave.
+- **Every observation task should also measure what it doesn't look for.** O3a listed only
+  bottom-edge Rizzo peeks, which briefly looked like a spec contradiction.
+- **The reference-game lock is retired.** Since 2E each install root has its own pinned,
+  low-priority sound sink; at most two instances run at once.
+
+Follow-ups carried into wave 3:
+- 3E: fires animate one frame per sim tick (`hazards.md` §2); the renderer still times them
+  by `RenderTime`.
+- 3C: the "reserved" facility state (`visitors.md` §5) isn't in `InUse` yet.
+- 3D: `park-game` uses a local adapter for the email count; it needs a `park-sim` API.
+- `park-platform`: a cursor API and a PE resource reader for the original's cursors (cursor
+  modes exist but can't be shown), vetoing `CloseRequested`, minimising.
+- M8 (`.PRK` import):
+  - the original doesn't save the view origin, the layer mask, pause or free units
+    (`docs/formats/prk.md`);
+  - the Rizzo usage-record chunk's byte layout still needs documenting in `docs/formats/`.
+- Long observation runs that `ref-driver sample` now makes practical:
+  - O2's unreachable items (gift units, promotions, squirrel arrival, elm growth);
+  - events.md's mail odds;
+  - rizzo.md open question 4.
+- `cargo fmt` isn't enforced; `park-assets` and `park-render` have unformatted code.
+
 **Goal (M4 exit):** in `park-game`, start a new park (name, difficulty, climate, generated
 map), scroll around it, plant trees, place a bench and a path, bulldoze something, and watch
 the months and seasons pass with the date, money and seasonal sprites correct. The same

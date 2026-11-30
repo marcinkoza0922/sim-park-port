@@ -81,7 +81,7 @@ objects) gate M4; R5–R11 (plants, animals, visitors, events, hazards, Rizzo, P
 
 Meanwhile, observation tasks record the running original in `docs/research/observations/`.
 
-### M4 — Park view slice (L)
+### M4 — Park view slice (L) ✅ (2026-11-30, wave 2)
 Terrain and climate selection, isometric park renderer and map view, placing objects with
 costs, a headless sim skeleton (fixed tick, seeded RNG) with the clock from spec 1.
 Exit: start a new park, plant trees, watch the months pass.
@@ -113,6 +113,7 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
    the rest of M1 is listed above.
 4. ~~Run wave 1 of [`parallel-work.md`](parallel-work.md).~~ Done 2026-11-30: all of
    1A–1F and O1 merged; R1–R4 specs reviewed, reconciled with each other and committed.
-5. Wave 2 (M4): [`parallel-work.md`](parallel-work.md#wave-2-the-first-playable-slice-m4). First the
-   contract (`park-assets`, `park-sim`, `park-render` skeletons), then 2A–2E, O2 and research
-   R5–R11.
+5. ~~Wave 2 (M4)~~: done 2026-11-30 ([`parallel-work.md`](parallel-work.md#wave-2-the-first-playable-slice-m4)).
+   `park-game` starts a park, scrolls, places and bulldozes, and runs the calendar and money
+   against the reference game; R5–R11 specs are reviewed and committed.
+6. Wave 3 (M5–M7): [`parallel-work.md`](parallel-work.md#wave-3-simulation-and-interface-m5m7).
