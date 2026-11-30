@@ -417,9 +417,10 @@ leaving, vanishing and replacement).
 
 - With no Rizzo subsystem yet, a pending terrain hint (three refusals in a row) forces an
   evaluation on every running tick for as long as Rizzo is on, since nothing clears the
-  hint until an appearance starts. Harmless with no subsystem; once 3D is in and before 3G,
-  it would make a mail step every tick after such refusals. 3G clears the hint; until then
-  3D may want to guard against it, or the coordinator merges 3D and 3G together.
+  hint until an appearance starts. 3D guards its mail step (one at once, then one per
+  120 s while the hint stays pending; "Events and mail (3D)"), so the mailbox isn't flooded,
+  but the ratings still draw and the census (with *D*) is recomputed every tick until 3G
+  clears the hint.
 - ~~With no visitors subsystem, visitor arrivals are lost.~~ 3C places them.
 
 ### Plants (3A)
@@ -487,7 +488,8 @@ grazing keeps poles from growing or kills them. `tests/plants.rs` now accepts a 
 mature tree, alive or dead, for the isolated trees, an Ice Plant gone or standing dead, and
 counts elm saplings live or dead. 3C re-recorded it as `0xdd63_90a3_5676_4bf6`: the
 scenario has no structures, so no visitor ever arrives and the play is unchanged; only the
-new `visitors` save section is in the hash.)
+new `visitors` save section is in the hash. 3D re-recorded it as `0x0935_0f6b_4394_fa2a`:
+the events subsystem draws at its evaluations and mail arrives; the checks hold unchanged.)
 
 ### Animals (3B)
 
@@ -590,7 +592,9 @@ trajectory the cottontails breed but don't boom (at most 4; the deer still die o
 Across other map seeds and bench rows the boom happens in about one run in eight with or
 without visitors, so it was a lucky trajectory: `tests/animals.rs` now asks only that the
 cottontails breed (more than the 3 placed). A plausibility check that doesn't depend on one
-trajectory would be better; see the 3C hand-off.)
+trajectory would be better; see the 3C hand-off. 3D re-recorded it as
+`0x7212_ecd3_a953_3f69`: with the events subsystem's draws the cottontails die out before
+breeding, so the test now asks that some species bred; see "Events and mail (3D)".)
 
 ### Visitors (3C)
 
@@ -695,7 +699,8 @@ fallback, lost arrivals, the corner tile; rentals (bounds, Deer, 500 draws and t
 count); litter's ground rules, replacing a flower without a death, the draw rules, trash-can
 arithmetic, the 2 % rate, a can keeping the area clean, litter on water, Garbage's regain;
 remarks, ages and their save section, *V*. `sim-harness` runs `scripts/visitors.sim`
-(`tests/visitors.rs`, hash `0xecb8_63a9_951a_bddc`): an all-land park with a cross of
+(`tests/visitors.rs`, hash `0xecb8_63a9_951a_bddc`; 3D re-recorded it as
+`0xd103_1701_d18a_2e0f` for the events subsystem's draws and mail): an all-land park with a cross of
 paths, every shipped facility with its entrance on a path (MERRYMERRY for the
 Merry-Go-Round), a bridge over a dug pond, a trash can, a gazebo and a bench a week for half
 a year, to step 150. About 100 visits (11 of them to the Merry-Go-Round), 24–25 visitors
@@ -705,6 +710,101 @@ within 8 tiles of the can, and every visitor on free land or a covering.
 Open questions: none opened in `visitors.md`. The pending-sound slot is the shell's
 (`park-game`, `reactions::FacilitySound`: played when a facility of the type is in use with
 its anchor near the view, while the park view is up).
+
+### Events and mail (3D)
+
+`park-sim/src/events.rs` and `events/` (`events.md` R8; email money and gifts in
+`clock-and-money.md` R1, rentals in `visitors.md` §1b): the `Events` subsystem, after hazards'
+slot in the registry, and the public module `park_sim::events`.
+
+| Hook | Rule | Module |
+|---|---|---|
+| `evaluate(Census)` | the census into `Evaluation::census`: counted species (natural, live, available or a tree stage) per category and climate rating, *Y* on each type's own 50-year values, visitors (`visitors::count`), Gazebos, hydrants, trash cans, Dirt Paths, *X* = 0; adds the collapsed species to *D* | `census.rs` |
+| `evaluate(Rate)` | mail ratings in the sources' current order: promotion (`promotion_due`), boss reminders (coin), general mail (always during a disaster, else a coin), gazebo requests (`rand(12)` ≤ min(⌊*g*/4⌋ + 1, 10)), the two dead reminders 0 | `rate.rs` |
+| `evaluate(Mail)` | the mail step: each source rated above 0, in the list's current order, picks and delivers at the top; the promotion raises the class at once (`Event::Promoted`); the general mail takes and clears the disaster note | `pick.rs` |
+| `command(Mail)` | read-pay on the first close, Back/Leave/No read, Delete removes, Yes accepts (rental, gift, camping, nothing) and marks answered and read | `read.rs`, `entries.rs` |
+| `cheat("EMAIL")` | accepts every Yes/No message, unmarked | `read.rs` |
+
+Public API (`park_sim::events`): `asks(entry)`, `accept_of(entry)` (`Accept::{Rental,
+Gift, Camping, Nothing}`), `rental_terms(entry)` (`RentalTerms`), `read_pay(entry)`,
+`mail_date(calendar)` (`May. '00`), `deliver(world, entry)` (dated today, emits
+`MailArrived`), `promotion_due(census, class, I)` (for Rizzo's promotion rating, `None` at
+*N* = 0 or Elk), `is_counted(world, type)` (the census's counted species, for Rizzo's *Z*),
+`MAIL_ON` (800,000, general mail's value in `rizzo.md` §5.7) and `PROMOTION_ON`
+(1,000,000), and `Sim::deliver_mail(entry)` for tests and tools. Rizzo (3G) rates the same
+sources' Rizzo side in its own `Rate` stage, after this one, so it can read the mail ratings
+(general mail's Rizzo rating is drawn from its mail rating, `rizzo.md` §5.7).
+
+Decisions:
+- **Integer shares.** *G*/*N* ≥ 0.75, *I*/*N* < 0.33, *p* < 0.2 *V* and the like are
+  compared exactly in integers (100 *G* ≥ 75 *N*, 5 *p* < *V*), which equals the original's
+  floating-point test for every count that can occur.
+- **Stale ratings** (`events.md` question 1): with *N* = 0 the promotion's mail rating is
+  set to 0, and so is the gazebo requests' with no Gazebo, rather than kept from the last
+  evaluation.
+- **Yes only where it asks.** Yes on a message without Yes/No, or already answered (the
+  buttons are hidden in the original), just marks it read.
+- **Rentals** go through `visitors::rent_gazebo` (3C): the rental sound
+  (`Event::FacilitySound` for the Gazebo) is emitted first, even with no Gazebo; the fee is
+  paid on `Rental::Placed`; with no Gazebo the message still counts as answered; a failed
+  rental (500 draws) pays nothing and leaves the message unread and unanswered.
+- **EMAIL** goes on after a failed rental (`events.md` question 2).
+- **Money**: read-pay and rental fees go to Eco Awards and the money with no cap
+  (`World::set_money`, `MoneyChanged`), the camping fee to Park Revenue.
+- **The terrain-hint transient** (Known transients): while a terrain hint is still pending
+  at the mail step, the mail step runs the first time (the hint's extra chance of mail,
+  `events.md` §1) and then at most once per 120 s of session time. Once Rizzo clears the
+  hint when an appearance starts (in `Schedule`, before `Mail`), it is never pending at the
+  mail step and the guard does nothing. Its state (the time of that mail step) is session
+  state. `events/tests/flow.rs` shows both: an evaluation every tick, mail steps 960 ticks
+  apart.
+- **Draw order** where the spec leaves it open (sequences aren't reproduced): the general
+  mail coin isn't drawn during a disaster, `rand(12)` not without a Gazebo; a promotion pair
+  draws one coin, Duck → Owl none; the identification nag draws its second coin only when
+  its condition holds.
+- **Not here:** the voice clip of a boss message and the Yes/No buttons are the PDA's (it
+  asks `events::asks`); the certificate code is drawn by the shell's generator
+  (`parallel-work.md`, wave 3) and printing is wave 4, so nothing of §6 is in the sim.
+
+Shell (`park-game`): the PDA's adapter uses `events::asks` and `events::mail_date` in place
+of its local helpers; the new-mail flag (`park/extras.rs`) checks every 5 s only while it
+isn't flashing (a check that fell due during a flash runs as soon as it ends), and the size
+it last saw lives in `Common::mail_seen` for the program run, so a loaded park with more mail
+than the last mailbox flashes too (`events.md` §5).
+
+Tests: `events/tests/` on the core's synthetic table plus a species of each category (some
+with the retail numbers the mail conditions name), a fair and a poor flower, the Gazebo,
+trash can and hydrant: the census's counts and exclusions (cardless types, water forms, dead
+plants, structures), *Y* and *D* on written histories, the promotion criteria at every
+class and edge, the ratings' odds (boss ½, gazebo (*k* + 1)/12, general ½ or always), every
+pick and condition of groups A and B, the disaster notes, the mail step's order (the
+gazebo request on top, Rizzo's sort reversing it) and trimming, read-pay once by every
+route, every message type's Yes, rentals with visitors and deer, a rental without a Gazebo
+and one that finds no tile, EMAIL twice, `deliver_mail`, mail only at evaluations and about
+a third of them in an empty park, a promotion through the registry (with its unlock, its
+payment and the class saved), the hint transient, the session state, and a mid-run open.
+`park-game`'s `tests/pda.rs` delivers "Overnight camping" and answers Yes through the Email
+page. `sim-harness` runs `scripts/mail.sim` (`tests/mail.rs`, hash `0xf7c8_fb4a_6152_dd90`): four years on the
+M4 map with three good species per category and a Gazebo, then two to four more per
+category and ten identifications. The first evaluation promotes the park to Duck (26 or
+27, read for $2,500) and brings a camping permit and a rental request (both answered Yes:
+$80, 32 visitors around the Gazebo and its fee); the evaluation after the paused three
+minutes promotes it to Owl (29); ten evaluations bring thirteen messages (gifts, a rental
+request, general mail), never the dead reminders.
+
+Open questions: `events.md` "Questions from implementation" 1 (stale ratings) and 2 (EMAIL
+after a failed rental).
+
+Scenario checks moved by the events subsystem's draws (its ratings and picks draw at every
+evaluation, and mail answered Yes changes the park): M4, plants, animals and visitors hashes
+re-recorded (below and in their sections). Two plausibility checks held only on their old
+trajectory and were loosened, not re-tuned (`parallel-work.md`, Scenario checks): the
+animals scenario's cottontails die out before breeding on the new trajectory (before 3C,
+shifting 3B's trajectory by 0–5 draws at the first evaluation failed 3B's checks in four of
+six runs: the cottontail boom in three, the deer dying out in one), so `tests/animals.rs`
+asks that some species bred (a weekly count rising by two or more, which arrivals can't do); and the
+visitors unit test of a swingset in the full tick asks for at least three visits in 4000
+ticks instead of more than five.
 
 ## Decisions made without a spec
 
@@ -974,7 +1074,10 @@ registered (a `visitors` save section with the ages), and the bench's queued vis
 arrives (it was lost) and walks, drawing every tick; so the first year-end pays $10 park
 revenue (`expect money 19380`, was 19370, as the reference game paid in O3a's M4
 comparison), and by step 50 the visitor, an Eagle and a Vulture are in the park. The placed
-objects and dates are unchanged.
+objects and dates are unchanged. 3D re-recorded it (`0x31f9_4769_9215_f6a4`): the events
+subsystem rates its sources and makes the mail step at the three evaluations of the run
+(the first tick, 120 s and 240 s), drawing from the generator, and mail arrives in the
+mailbox; money (`expect money 19380`), the placed objects and dates are unchanged.
 
 ## Testing
 
