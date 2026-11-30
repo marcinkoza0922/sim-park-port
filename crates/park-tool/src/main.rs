@@ -4,6 +4,7 @@ mod encode;
 mod extract;
 mod list;
 mod sheet;
+mod smk;
 mod source;
 
 use std::io::{self, BufWriter, Write as _};
@@ -69,6 +70,19 @@ enum Command {
         /// Output .wav file
         out: PathBuf,
     },
+    /// Write a Smacker video's frames as PNG (or a BMP named .SMK, written as one image).
+    Smk {
+        /// Input .SMK file
+        input: PathBuf,
+        /// Output directory (one `frame_NNNN.png` per frame)
+        out: PathBuf,
+        /// First frame to write
+        #[arg(long)]
+        first: Option<u32>,
+        /// Last frame to write (inclusive)
+        #[arg(long)]
+        last: Option<u32>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -108,6 +122,9 @@ fn run(cli: Cli, out: &mut impl io::Write) -> anyhow::Result<()> {
             encode::write_wav(&path, &sound)?;
             writeln!(out, "{:.1} s -> {}", sound.duration(), path.display())?;
             Ok(())
+        }
+        Command::Smk { input, out: dir, first, last } => {
+            smk::run(out, &input, &dir, smk::Range { first, last })
         }
     }
 }
