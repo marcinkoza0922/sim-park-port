@@ -1,11 +1,12 @@
-//! Resolving archive arguments and palettes.
+//! Resolving archive arguments, the game data and palettes.
 
 use std::path::Path;
 
 use anyhow::{Context as _, bail};
 use park_formats::game_dir::{ArchiveName, GameDir};
 use park_formats::palette::Palette;
-use park_formats::spd::{Archive, ResourceType};
+use park_assets::GameData;
+use park_formats::spd::Archive;
 
 fn named(arg: &str) -> Option<ArchiveName> {
     Some(match arg.to_ascii_lowercase().as_str() {
@@ -62,13 +63,17 @@ pub fn open_many(game_dir: Option<&Path>, arg: &str) -> anyhow::Result<Vec<(Stri
     Ok(vec![(label, open(game_dir, arg)?)])
 }
 
-/// The palette for sprites: a 768-byte file if given, else the master palette.
+/// The game data (`park_assets::GameData`) of the game directory.
+pub fn game_data(game_dir: Option<&Path>) -> anyhow::Result<GameData> {
+    Ok(GameData::locate(game_dir)?)
+}
+
+/// The palette for sprites: a 768-byte palette file if given (used as is), else the screen
+/// palette the game draws with (the master palette with the Windows system colours).
 pub fn palette(game_dir: Option<&Path>, file: Option<&Path>) -> anyhow::Result<Palette> {
     if let Some(file) = file {
         let bytes = std::fs::read(file).with_context(|| file.display().to_string())?;
         return Ok(Palette::parse(&bytes)?);
     }
-    let main = open_named(game_dir, ArchiveName::Main)?;
-    let bytes = main.get(ResourceType::PALETTE, 0, 0).context("master palette missing")?;
-    Ok(Palette::parse(bytes)?)
+    Ok(game_data(game_dir)?.palette().clone())
 }

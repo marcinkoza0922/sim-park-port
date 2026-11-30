@@ -37,8 +37,8 @@ enum Command {
         #[arg(long)]
         entries: bool,
     },
-    /// Extract entries: sprites as PNG, sounds as WAV, text as UTF-8, palettes as .pal + PNG
-    /// swatch, anything else raw.
+    /// Extract entries: sprites as PNG (in the screen palette), sounds as WAV, text as UTF-8,
+    /// palettes (type 4) as .pal + PNG swatch, anything else raw.
     Extract {
         /// `main`, `sounds`, `pda`, `rizzo`, `all`, or a path to an .SPD file
         archive: String,
@@ -50,19 +50,18 @@ enum Command {
         /// Only the group with this ID
         #[arg(long)]
         group: Option<u32>,
-        /// 768-byte palette file for sprites [default: the master palette]
+        /// 768-byte palette file for sprites, used as is [default: the screen palette, i.e.
+        /// the master palette with the Windows system colours]
         #[arg(long)]
         palette: Option<PathBuf>,
     },
-    /// Draw all frames of a sprite group into one PNG.
+    /// Draw all frames of a sprite group (by flat ID, in any archive) into one PNG.
     Sheet {
-        /// `main`, `pda`, or a path to an .SPD file
-        archive: String,
-        /// Sprite group ID
+        /// Sprite group ID, e.g. 5000
         group: u32,
         /// Output PNG
         out: PathBuf,
-        /// 768-byte palette file [default: the master palette]
+        /// 768-byte palette file, used as is [default: the screen palette]
         #[arg(long)]
         palette: Option<PathBuf>,
     },
@@ -139,10 +138,15 @@ fn run(cli: Cli, out: &mut impl io::Write) -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Command::Sheet { archive, group, out: path, palette } => {
-            let palette = source::palette(game_dir, palette.as_deref())?;
-            let frames = sheet::run(&source::open(game_dir, &archive)?, group, &palette, &path)?;
-            writeln!(out, "{frames} frames -> {}", path.display())?;
+        Command::Sheet { group, out: path, palette } => {
+            let data = source::game_data(game_dir)?;
+            let frames = sheet::frames(&data, group)?;
+            let palette = match palette {
+                Some(file) => source::palette(game_dir, Some(&file))?,
+                None => data.palette().clone(),
+            };
+            sheet::write(&frames, &palette, &path)?;
+            writeln!(out, "{} frames -> {}", frames.len(), path.display())?;
             Ok(())
         }
         Command::Text { archive, kind, id, check } => {
