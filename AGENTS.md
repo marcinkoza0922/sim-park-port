@@ -33,7 +33,7 @@ text from them.
 
 ## Lints
 
-- `cargo qlint` runs clippy on all targets, short message format, warnings as errors. It must pass before a task is done. `cargo qcheck` and `cargo qtest` are the quiet check/test equivalents.
+- `cargo qlint` runs clippy on all targets, short message format, warnings as errors. `cargo qtest` runs the tests with cargo-nextest's `agent` profile (`.config/nextest.toml`: prints only failures, no retries, hung tests killed). Both must pass before a task is done. `cargo qcheck` is the quiet `cargo check`.
 - Lints are configured in the workspace `Cargo.toml` (`[workspace.lints.rust]`, `[workspace.lints.clippy]`); every crate opts in with `[lints] workspace = true`. `clippy.toml` allows unwrap/expect/dbg/print/indexing/panic in tests.
 - Fix lints rather than silence them. When a suppression is truly warranted, use
   `#[expect(clippy::lint_name, reason = "...")]`, not `#[allow]`, so stale suppressions get flagged.

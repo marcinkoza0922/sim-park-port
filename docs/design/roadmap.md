@@ -68,21 +68,13 @@ Remaining:
   scaling, palette changes, mouse input, audio device and mixer.
 - Exit: the logo sequence plays with sound, then the main-menu background is shown.
 
-### M3 — Research wave 1 (runs in parallel with M1–M2)
+### M3 — Research (runs in parallel with M1–M2, continues through M5)
 Research-role subagents, one subsystem each, producing reviewed behaviour specs in
-`docs/research/behaviour/`. Suggested order:
-1. Simulation clock: tick rate, calendar, seasons, money and budget flow.
-2. Plants: growth stages, aging, death, seasonal looks, what makes them thrive.
-3. Animals: arrival, attraction to plants and habitats, movement, leaving, populations.
-4. Visitors, buildings and income: fees, rides, concessions, happiness, rentals.
-5. Email and events: what triggers each message, the choices, and their consequences.
-6. Hazards and special events: fire, litter, aliens and the rest.
-7. User interface: screen flow (main menu, new-park setup), tool bar, cards, map, PDA screens
-   (species identifier, checklist, encyclopedia, email, money), ranger promotions.
-8. Rizzo: when he appears, how lip-sync scripts drive the head and body animation, voice lines.
+`docs/research/behaviour/`. The subsystems, their order and what each feeds are in
+[`parallel-work.md`](parallel-work.md): R1–R4 (clock and money, park rendering, interface,
+objects) gate M4; R5–R10 (plants, animals, visitors, events, hazards, Rizzo) gate M5–M7.
 
-Meanwhile, anyone can record observations of the running original in
-`docs/research/observations/`.
+Meanwhile, observation tasks record the running original in `docs/research/observations/`.
 
 ### M4 — Park view slice (L)
 Terrain and climate selection, isometric park renderer and map view, placing objects with
@@ -114,6 +106,5 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
 2. ~~Add `park-formats` and `park-tool`.~~ Done 2026-11-29.
 3. ~~Write `docs/formats/spd.md` and `sprite.md` and the matching parsers.~~ Done 2026-11-29;
    the rest of M1 is listed above.
-4. In parallel, launch research tasks 1 (clock) and 7 (UI flow): M4 needs both.
-5. Record a reference play session of the original (screenshots of each screen, a few
-   in-game years with notes) in `docs/research/observations/`.
+4. Run wave 1 of [`parallel-work.md`](parallel-work.md): the rest of M1, video, platform and
+   audio, the reference install (O1), and research R1–R4.

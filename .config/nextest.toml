@@ -1,0 +1,19 @@
+# Used via `cargo qtest` (alias for `cargo nextest run --workspace --profile agent`).
+
+[profile.agent]
+# Only print failures during the run to save tokens.
+status-level = "fail"
+# Avoid repeating failure summaries at the end when failure-output is "immediate".
+final-status-level = "none"
+# Emit stdout/stderr as soon as a test fails; never print output for passing tests.
+failure-output = "immediate"
+success-output = "never"
+# Run the full targeted set so the agent sees all failures in one pass (set true for fastest
+# single-error loops).
+fail-fast = false
+# Do not mask flaky tests behind retries during agent edits.
+retries = 0
+# Kill hung tests automatically so the agent shell never blocks indefinitely. The slowest test
+# today (decoding every entry of the player's game files) takes about 1 s.
+slow-timeout = { period = "30s", terminate-after = 2 }
+global-timeout = "5m"

@@ -2,4 +2,6 @@
 # Quiet, one-line-per-diagnostic output: less noise for humans and agents alike.
 qlint = "clippy --workspace --all-targets --all-features --quiet --message-format=short -- -D warnings"
 qcheck = "check --workspace --all-targets --all-features --quiet --message-format=short"
-qtest = "test --workspace --quiet"
+# Tests run under nextest's quiet `agent` profile (.config/nextest.toml). nextest doesn't run
+# doctests: add `cargo test --workspace --doc --quiet` if any appear.
+qtest = "nextest run --workspace --profile agent"
