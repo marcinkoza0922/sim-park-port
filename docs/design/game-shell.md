@@ -8,10 +8,9 @@ of `clock-and-money.md` (R1), §11–§12 of `park-rendering.md` (R2) and "Tools
 screen tour). This note records how the shell is built, the decisions taken where the specs
 are silent, and how each screen compares with the original.
 
-Status: wave 2 (task 2C). `park-sim` and `park-render` are contract stubs while this is
-written: the park view shows black, the map previews are blank, and the sim places nothing.
-The shell only consumes their public API; the coordinator wires the real implementations in
-when 2A and 2B merge.
+Status: wave 2 (task 2C), built on 2A's `park-sim` and the contract stub of `park-render`:
+until 2B merges the park view draws black and the map previews are blank. The shell only
+consumes their public API.
 
 ## Requirements
 
@@ -194,9 +193,7 @@ already gone. See the requests below.
 - Tool buttons: Park Map and Computer leave the active tool as it is (only the strip closes).
 - The PDA (task 3F fills it): the body, the welcome page with its text, the tab highlights and
   the page backgrounds that R3 names; clicking outside closes it (20022), tabs play 20029.
-- The card strip asks `Sim::cards`; while that is the contract stub returning nothing, a local
-  adapter lists the category's types with a card picture (natural types by name, People Stuff
-  in table order, the three ranger-class cards left out), at full price and rated good.
+- The card strip shows `Sim::cards` (availability, price with free units, rating).
 - Microphone: the shell plays 20010 when something is under the pointer, and 4003 on Kudzu;
   the spoken report is wave 3.
 

@@ -2,7 +2,7 @@
 //! local adapters for what the sim's API doesn't offer yet.
 
 use park_formats::object_table::{Category, SpecialKind};
-use park_sim::{Card, Event, Money, ObjectType, Rating, Refusal, Removal, Sim};
+use park_sim::{Card, Event, ObjectType, Refusal, Removal, Sim};
 
 use crate::sound::id;
 
@@ -59,35 +59,9 @@ pub fn footprint(sim: &Sim, t: ObjectType) -> u8 {
     }
 }
 
-/// The cards of a category. Uses `Sim::cards`; while that returns nothing (the wave 2
-/// contract stub), a local adapter builds them from the tables the way `objects.md` describes
-/// (types with a card picture, natural types sorted by name, People Stuff in table order),
-/// without free units, ranger-class gating or climate ratings.
+/// The cards of a category, in strip order.
 pub fn cards(sim: &Sim, category: Category) -> Vec<Card> {
-    let cards = sim.cards(category);
-    if !cards.is_empty() {
-        return cards;
-    }
-    let tables = sim.tables();
-    let mut records: Vec<_> = tables
-        .objects
-        .records()
-        .iter()
-        .filter(|r| r.category == category && tables.art(ObjectType(r.id)).card)
-        .filter(|r| !matches!(r.id, 181 | 203 | 204)) // ranger-class cards, Skink class
-        .collect();
-    if category != Category::PeopleStuff {
-        records.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
-    }
-    records
-        .into_iter()
-        .map(|r| Card {
-            object_type: ObjectType(r.id),
-            category,
-            price: Money(i32::from(r.price())),
-            rating: Rating::Good,
-        })
-        .collect()
+    sim.cards(category)
 }
 
 /// Ambient creature calls (`interface.md`, Ambient calls): every 10 s, up to 20 random

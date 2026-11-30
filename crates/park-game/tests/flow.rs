@@ -145,6 +145,12 @@ fn category_tools_strip_and_drag_repeat() {
     assert!(places.len() >= 3, "{places:?}");
     assert!(places.iter().all(|(t, _)| Some(*t) == selected));
     assert!(places.windows(2).all(|w| w[0].1 != w[1].1), "one per tile");
+    // The sim answers: planted (20023, money down) or refused for the ground (20065).
+    let log = h.shell.common.sounds.log();
+    assert!(log.contains(&20023) || log.contains(&20065), "{log:?}");
+    if log.contains(&20023) {
+        assert!(h.shell.common.sim.view().money.0 < 10_000);
+    }
     // The bulldozer repeats on every move, even within a tile.
     h.click(608, 193, 40);
     assert_eq!(park(&h).tool, Some(Tool::Bulldozer));
