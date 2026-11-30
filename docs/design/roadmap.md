@@ -39,7 +39,7 @@ Sizes are relative effort: **S** about a day or two, **M** about a week, **L** s
 Workspace, lint policy, `AGENTS.md`, clean-room policy and research log. Research task R0: a
 true-colour patch for the original (kept outside the repo) so it can be observed under Wine.
 
-### M1 — Asset access (S–M) — nearly done (wave 1, 2026-11-30)
+### M1 — Asset access (S–M) ✅ (2026-11-30)
 Done:
 - `park-formats`: `.SPD` reader (with a `Builder` for synthetic archives), sprite decoder,
   palettes, `.DWD` reader, Windows-1252 text, game-directory discovery (`--game-dir`,
@@ -62,10 +62,9 @@ Remaining:
 - ~~Palette selection~~: settled 2026-11-29. The master palette is stored BGR
   (`docs/formats/sprite.md#palettes`).
 - ~~Fuzz seed corpora~~: done 2026-11-29 (`fuzz/README.md`).
-- Exit: `park-tool` writes all sprites with correct colours. Two things are still left: the
-  768-byte sprites in groups 38251, 38351 and 38401 are still treated as palettes by
-  `park-tool extract` and `park-viewer`, and the system colours (entries 0–9, 246–255) are
-  not substituted yet.
+- ~~Exit: `park-tool` writes all sprites with correct colours.~~ Done 2026-11-30 (wave 2,
+  2E): the tools use `park-assets`'s screen palette with the system colours, and the three
+  768-byte sprites in groups 38251, 38351 and 38401 are drawn as sprites.
 
 ### M2 — Video, window, audio (M) — crates done in wave 1; the exit needs the game shell (2C)
 - `park-smacker` crate (LGPL-2.1-or-later, with `PROVENANCE.md`): Smacker decoder ported

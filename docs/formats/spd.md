@@ -42,7 +42,7 @@ the index, non-zero third entry fields, and duplicate (type, ID) pairs.
 
 | Type | Contents | Spec |
 |---|---|---|
-| 0 | sprites (one group per animated object or image set; entry index = frame); a few groups also hold a 768-byte palette entry | [sprite.md](sprite.md) |
+| 0 | sprites (one group per animated object or image set; entry index = frame). Three entries happen to be 768 bytes long (groups 38251, 38351, 38401) but are ordinary sprites, not palettes | [sprite.md](sprite.md) |
 | 1 | animation definitions (text), group ID = 30000 + 50 × object type; the sprites are found through the `BaseID` line | [text-resources.md](text-resources.md#animation-definitions-type-1) |
 | 2 | text: the credits, the species identifier trees and bird-call spellings ("weak-weak") | [text-resources.md](text-resources.md#type-2-call-text-credits-and-identifier-trees) |
 | 3 | object table: one binary record per object type (name, parameters) | [object-table.md](object-table.md) |

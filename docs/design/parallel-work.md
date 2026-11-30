@@ -230,8 +230,8 @@ in):
 ### Observation
 
 Each observation task uses its own reference install (`SIMPARK_REF=~/simpark-reference-<task>`,
-built by `ref-driver setup`). Until 2E makes the sound sink per-root, only one reference
-instance runs at a time.
+built by `ref-driver setup`). Since 2E, up to two instances run at once (see "Batches and
+limits").
 
 | ID | Task | Output | Size |
 |---|---|---|---|
@@ -259,7 +259,7 @@ reviewed specs, not just the policy.
 - **Machine budget:** 15 GB RAM shared with other projects, and `/tmp` is a 7.7 GB tmpfs.
   - At most **three** implementation worktrees building at once, with `CARGO_BUILD_JOBS=6`.
   - At most **four** research tasks running Ghidra, each with `MAXMEM=1536M`.
-  - At most **one** reference-game instance until 2E lands, then two.
+  - At most **two** reference-game instances (one until 2E landed).
 - **Reference-game lock** (retired by 2E): every install root (`SIMPARK_REF`) now has its
   own sound sink and session state, so instances under different roots run side by side with
   no lock, at most **two** at a time. Before `ref-driver start`, count the running ones with

@@ -158,8 +158,9 @@ cargo run -p park-viewer --release -- [--game-dir DIR] [options]
 
 Shows one archive at a time: the group list on the left, the selected sprite frame (or, for
 other groups, a summary with the entry as text or a hex dump) in the middle, frame details
-and the palette in the footer. Palettes: the master palette, every 768-byte palette entry in
-a sprite group, and a grey ramp. UI colours are the nearest entries of the palette shown.
+and the palette in the footer. Palettes: the screen palette (the default: the master
+palette with the system colours, from `park-assets`), the master palette as stored, any other
+type-4 entry, and a grey ramp. UI colours are the nearest entries of the palette shown.
 
 | Keys | Action |
 |---|---|
