@@ -19,9 +19,9 @@ with the game.
 | 35 | 1 | bits per sample |
 | 36 | 2 | peak absolute sample value |
 | 38 | 4 | data length in bytes |
-| 40 | 4 | sample frames |
-| 44 | 4 | absolute offset of the sample data |
-| 48 | … | unspecified, up to the data offset |
+| 42 | 4 | sample frames |
+| 46 | 4 | absolute offset of the sample data |
+| 50 | … | unspecified, up to the data offset |
 
 Samples are **signed** 8-bit (silence is 0, not 128).
 
