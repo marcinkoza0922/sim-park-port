@@ -15,7 +15,7 @@ const SCRIPT: &str = include_str!("../scripts/mail.sim");
 
 /// The state hash at the end of the mail scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const MAIL_HASH: u64 = 0xfc1a_7f1b_506a_f751;
+const MAIL_HASH: u64 = 0xb9f7_2558_67c9_599b;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {

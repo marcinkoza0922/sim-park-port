@@ -11,7 +11,7 @@ use sim_harness::{DumpMode, M4_SCRIPT, Options, run_source};
 
 /// The state hash at the end of the M4 scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const M4_HASH: u64 = 0x50ae_1a0a_0d96_142c;
+const M4_HASH: u64 = 0x9b55_22b7_de02_3f0d;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
@@ -36,6 +36,9 @@ fn m4_scenario_is_stable_and_replays() {
     let sim = first.sim.as_ref().unwrap();
     assert_eq!(sim.view().calendar.step, 50);
     assert!(first.output.contains("YearEnd"));
+    // $15,000 less the purchases, the $5,000 tax, and $10 if the bench's visitor was walking
+    // at the year-end (O3a's reference run: walking; on 3G's draws it sits on the bench).
+    assert!(matches!(sim.view().money.0, 19_370 | 19_380), "{:?}", sim.view().money);
     // The recorded log replays to the same state.
     let replay = run_source(&first.log, tables, &Options::default()).unwrap();
     assert_eq!(replay.hash, M4_HASH);
