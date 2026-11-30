@@ -357,7 +357,15 @@ no spec contradicted; plants.md question 3 opened). 3C merged 2026-11-30 (M4 has
 hint-forced mail steps to one per 120 s. 3E merged 2026-11-30 (M4 hash
 `0x50ae_1a0a_0d96_142c`, hazards scenario pinned). O3b merged 2026-11-30
 ([`ecology-comparison.md`](../research/observations/ecology-comparison.md): no port bugs, no
-unexplained differences; `prk.md`'s history rings corrected). 3G running.
+unexplained differences; `prk.md`'s history rings corrected). 3G merged 2026-11-30: every
+implementation task is in (M4 hash `0x9b55_22b7_de02_3f0d`; the M4 money check accepts
+19,370 or 19,380, depending on whether the bench's visitor is seated at the year-end). R13
+(answers to wave 3's questions) and O3c (hazards and mail side by side) running.
+
+Blocked 2026-11-30: the NVIDIA Vulkan driver fails `vkCreateDevice` for every program, so
+gamescope, and with it the reference game, can't start. 3G's comparison of a peek and an
+appearance with the reference game (follow-ups in `game-shell.md`, `rizzo.md` questions 3–4)
+and O3c wait for it.
 
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
