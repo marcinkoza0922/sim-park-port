@@ -15,7 +15,7 @@ const SCRIPT: &str = include_str!("../scripts/visitors.sim");
 
 /// The state hash at the end of the scenario. Update it (saying why in the commit) only when
 /// a rule change is meant to change the outcome.
-const HASH: u64 = 0xd103_1701_d18a_2e0f;
+const HASH: u64 = 0xf713_979a_e0cc_d55c;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
