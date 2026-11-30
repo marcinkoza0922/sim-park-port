@@ -2,8 +2,8 @@
 //! view, and its pages. Every page is rebuilt from the game state whenever it is shown; only
 //! Population Graphs follows the sim afterwards (once a game week). What lasts for the session
 //! (the page shown last, Identa-Species' place, the graph scale, the PDA's own random
-//! generator, the stand-ins of [`adapter`]) is a [`Session`], kept in [`Common`] so it
-//! survives new and opened parks.
+//! generator) is a [`Session`], kept in [`Common`] so it survives new and opened parks. Sim
+//! reads and writes all go through [`adapter`].
 //!
 //! Coordinates are the original's, absolute on the 640 × 480 panel: the body at (32, 2), every
 //! page in (69, 59)–(571, 458).
@@ -127,8 +127,6 @@ pub struct Session {
     /// The PDA's own generator (Identa-Species scans, Name That Song): the sim's sequence
     /// isn't touched (`parallel-work.md`, wave 3 step 0).
     pub rng: rng::Rng,
-    /// Stand-ins for sim state `park-sim` doesn't offer yet.
-    pub local: adapter::Local,
 }
 
 impl Session {
@@ -138,7 +136,6 @@ impl Session {
             identa: IdentaMemory::default(),
             years: Years::default(),
             rng: rng::Rng::new(seed),
-            local: adapter::Local::default(),
         }
     }
 }

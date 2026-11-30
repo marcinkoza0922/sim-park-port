@@ -6,7 +6,9 @@ use park_formats::email::Email as Text7;
 use park_formats::spd::ResourceType;
 use park_platform::Framebuffer;
 
-use super::adapter::{self, MailAction, Message};
+use park_sim::MailAction;
+
+use super::adapter::{self, Message};
 use super::list::{self, Hit, List, Style};
 use super::widgets::{self, ORIGIN, Text};
 use super::{Go, sound};

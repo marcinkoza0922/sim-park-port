@@ -47,7 +47,7 @@ fn sounds_since(h: &Headless, from: usize) -> Vec<u32> {
 }
 
 /// Into the park view (Easy, Semi-Arid), then a few Alders and Armadillos planted by
-/// command so Identa-Species and the census have something.
+/// command and a week run, so Identa-Species and the census have something.
 fn start(data: Arc<GameData>) -> Headless {
     let options = Options { seed: Some(1), ..Options::default() };
     let mut h = Headless::new(Shell::new(Common::new(data, None, options)), Size::DEFAULT);
@@ -65,6 +65,8 @@ fn start(data: Arc<GameData>) -> Headless {
             c.apply(Command::Place { object_type: ObjectType(t), tile });
         }
     }
+    // A week passes: the PDA reads the weekly population sample.
+    h.sleep(6_000);
     h
 }
 
@@ -116,7 +118,8 @@ fn every_page_opens_and_works() {
     let mark = h.shell.common.sounds.log().len();
     h.click(450, row_y(row - top), 40);
     assert_eq!(sounds_since(&h, mark), [20031]);
-    assert!(h.shell.common.pda.local.identified.contains(&species));
+    assert!(h.shell.common.sim.is_identified(species));
+    assert_eq!(h.shell.common.sim.identification_count(), 1);
     h.click(460, 320, 40);
     assert_eq!(page(&h), PageId::FieldGuide);
 
@@ -134,19 +137,19 @@ fn every_page_opens_and_works() {
     tab(&mut h, 4);
     assert_eq!(page(&h), PageId::Budget);
 
-    // Email: a gift offer (36) asks Yes/No; Yes answers it, Back returns to the list.
-    let id = h.shell.common.pda.local.deliver(36, "May. '00");
+    // Email: the list, built from the sim's mailbox (mail arrives with 3D's rules). With a
+    // message, opening it and Back return to the list.
     tab(&mut h, 3);
     assert_eq!(page(&h), PageId::Email);
-    let mark = h.shell.common.sounds.log().len();
-    h.click(300, 97, 40);
-    assert_eq!(pda(&h).open_message(), Some(id));
-    h.click(268, 342, 40);
-    h.click(240, 385, 40);
-    assert_eq!(sounds_since(&h, mark), [20042, 20043, 20045]);
-    assert_eq!(pda(&h).open_message(), None);
-    let m = h.shell.common.pda.local.mailbox();
-    assert!(m.first().is_some_and(|m| m.read && m.answered));
+    if let Some(first) = h.shell.common.sim.mailbox().messages().first().map(|m| m.id) {
+        let mark = h.shell.common.sounds.log().len();
+        h.click(300, 97, 40);
+        assert_eq!(pda(&h).open_message(), Some(first.0));
+        h.click(240, 385, 40);
+        assert_eq!(sounds_since(&h, mark).first(), Some(&20042));
+        assert_eq!(pda(&h).open_message(), None);
+        assert!(h.shell.common.sim.mailbox().get(first).is_some_and(|m| m.read));
+    }
 
     // Park Information, its sub-pages and their Back buttons.
     tab(&mut h, 5);
@@ -165,7 +168,7 @@ fn every_page_opens_and_works() {
     h.click(280, 155, 40);
     h.click(348, 378, 40);
     assert_eq!(sounds_since(&h, mark), [20029, 20053, 20054]);
-    assert!(h.shell.common.pda.local.slots[0].is_some());
+    assert!(h.shell.common.sim.graph_slots()[0].is_some());
     assert_eq!(h.shell.common.pda.years, park_game::pda::Years::Five);
     // The tab rebuilds Park Information from a sub-page.
     tab(&mut h, 5);

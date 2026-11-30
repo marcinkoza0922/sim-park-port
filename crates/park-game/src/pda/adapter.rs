@@ -1,27 +1,15 @@
-//! Local adapters: every read and write the PDA makes on the sim goes through this file.
-//!
-//! Wave 3's step 0 (task 3S) adds what the PDA needs to `park-sim`: the mailbox and its
-//! `Mail` command, identified marks and `Identify`, population histories (graph values and
-//! the graph population), the graph slots and `SetGraphSlots`, the cause tallies,
-//! `SetClimate` and `SetScreen`. Until it lands, these are stand-ins over today's
-//! [`park_sim::Sim`], with the state the sim will own kept in [`Local`] (in the session):
-//! - population: the live count, with a tree's stages and a land animal's water form added
-//!   (`pda.md`, Game state), instead of the last weekly sample;
-//! - graph values: that population as the newest value, zeros before it;
-//! - cause tallies: zero, so the census shows no warning marks;
-//! - identified marks, the identification count and the graph slots: kept locally;
-//! - the mailbox: a local list (empty unless a test fills it) whose flags follow
-//!   `events.md` §4.3, without the money and gifts;
-//! - Change Park Location sets the park's climate directly (not a recorded command);
-//! - `SetScreen`: nothing.
+//! The PDA's reads and writes on the sim, in one file: a snapshot of every type for the pages
+//! (`Catalogue`), the mailbox, and the commands (`Identify`, `Mail`, `SetGraphSlots`,
+//! `SetClimate`) of the wave 3 contract (`docs/design/sim.md`). Two helpers stand in for
+//! what `park-sim` doesn't say yet: [`asks`] (which entries ask Yes/No, 3D's) and
+//! [`mail_date`] (the date text of a message).
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use park_formats::object_table::{Category, SpecialKind};
-use park_sim::{Climate, ObjectType};
+use park_formats::object_table::Category;
+use park_sim::{Cause, Climate, Command, GraphYears, MailAction, MailId, ObjectType};
 
 use super::graphs::Years;
 use crate::common::Common;
+use crate::park::send;
 
 /// What the PDA knows about one object type when a page is built.
 #[derive(Debug, Clone, PartialEq)]
@@ -128,109 +116,31 @@ pub fn mail_date(calendar: park_sim::Calendar) -> String {
     crate::park::status::date_text(calendar).replacen(' ', ". ", 1)
 }
 
-/// How a message is left (`pda.md` §7, `events.md` §4.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MailAction {
-    /// Another tab, or the PDA closed.
-    Leave,
-    Back,
-    Delete,
-    Yes,
-    No,
-}
-
-/// The stand-ins' state (see the module notes).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Local {
-    pub identified: BTreeSet<ObjectType>,
-    /// The identification count *I* (`events.md` §2).
-    pub identifications: u32,
-    pub slots: [Option<ObjectType>; 5],
-    pub mail: Vec<LocalMessage>,
-}
-
-impl Local {
-    /// Delivers email `entry` dated `date` at the top of the stand-in mailbox; its id.
-    pub fn deliver(&mut self, entry: u16, date: &str) -> u32 {
-        let id = self.mail.iter().map(|m| m.message.id + 1).max().unwrap_or(1);
-        let message = Message { id, entry, date: date.to_owned(), read: false, answered: false };
-        self.mail.insert(0, LocalMessage { message, deleted: false });
-        id
-    }
-
-    /// Newest first, without deleted messages, at most 19 (`events.md` §4.2).
-    pub fn mailbox(&self) -> Vec<Message> {
-        self.mail.iter().filter(|m| !m.deleted).take(19).map(|m| m.message.clone()).collect()
-    }
-
-    /// The flags of `events.md` §4.3: every way out marks the message read, Delete deletes
-    /// it, and only Yes marks it answered (No leaves the question open).
-    pub fn mail(&mut self, id: u32, action: MailAction) {
-        let Some(m) = self.mail.iter_mut().find(|m| m.message.id == id) else { return };
-        match action {
-            MailAction::Leave | MailAction::Back | MailAction::No => m.message.read = true,
-            MailAction::Delete => m.deleted = true,
-            MailAction::Yes => {
-                m.message.answered = true;
-                m.message.read = true;
-            }
-        }
-    }
-}
-
-/// A stand-in mailbox entry.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalMessage {
-    pub message: Message,
-    pub deleted: bool,
-}
-
 /// Every object type as the pages see it now.
 pub fn catalogue(c: &Common) -> Catalogue {
     let sim = &c.sim;
-    let view = sim.view();
-    let mut own: BTreeMap<u16, u32> = BTreeMap::new();
-    for (_, o) in view.objects().filter(|(_, o)| !o.dead) {
-        *own.entry(o.object_type.0).or_default() += 1;
-    }
-    for (_, cr) in view.creatures() {
-        *own.entry(cr.object_type.0).or_default() += 1;
-    }
-    let records = sim.tables().objects.records();
-    let mut graph: BTreeMap<u16, u32> = BTreeMap::new();
-    for r in records {
-        let n = own.get(&r.id).copied().unwrap_or(0);
-        // A tree stage counts on its mature stage; a water form also on its land form.
-        let mut target = r.id;
-        for _ in 0..8 {
-            let next = sim.tables().record(ObjectType(target)).and_then(|t| t.body.growth());
-            match next.and_then(|g| u16::try_from(g.next_stage).ok()).filter(|&s| s != 0) {
-                Some(s) => target = s,
-                None => break,
-            }
-        }
-        *graph.entry(target).or_default() += n;
-        if r.special_kind() == SpecialKind::WaterForm
-            && let Some(land) = r.body.natural().and_then(|n| u16::try_from(n.offspring).ok())
-        {
-            *graph.entry(land).or_default() += n;
-        }
-    }
-    let local = &c.pda.local;
-    let species = records
+    let species = sim
+        .tables()
+        .objects
+        .records()
         .iter()
         .map(|r| {
             let t = ObjectType(r.id);
+            let tally = sim.tally(t);
             Species {
                 object_type: t,
                 name: r.name.clone(),
                 category: r.category,
                 available: sim.is_available(t),
-                identified: local.identified.contains(&t),
-                population: graph.get(&r.id).copied().unwrap_or(0),
-                live: own.get(&r.id).copied().unwrap_or(0),
+                identified: sim.is_identified(t),
+                population: sim.graph_population(t),
+                live: u32::try_from(sim.population(t)).unwrap_or(u32::MAX),
                 max_health: r.common.max_health,
-                tallies: Tallies::default(),
+                tallies: Tallies {
+                    total: tally.total,
+                    predation: tally.running(Cause::Predation),
+                    starvation: tally.running(Cause::Starvation),
+                },
                 has_call: c.data.sound(super::sound::CALL_BASE + u32::from(r.id)).is_some(),
             }
         })
@@ -240,62 +150,58 @@ pub fn catalogue(c: &Common) -> Catalogue {
 
 /// A right guess on Identa-Species: marks the type identified and counts it.
 pub fn identify(c: &mut Common, t: ObjectType) {
-    c.pda.local.identified.insert(t);
-    c.pda.local.identifications += 1;
+    send(c, Command::Identify(t));
 }
 
-/// The mailbox, newest first, trimmed (no deleted messages, at most 19).
+/// The mailbox, newest first (the sim keeps it trimmed).
 pub fn mailbox(c: &Common) -> Vec<Message> {
-    c.pda.local.mailbox()
+    c.sim
+        .mailbox()
+        .messages()
+        .iter()
+        .map(|m| Message {
+            id: m.id.0,
+            entry: m.entry,
+            date: mail_date(m.date),
+            read: m.read,
+            answered: m.answered,
+        })
+        .collect()
 }
 
-/// Leaves message `id` by `action` (the sim also pays, accepts gifts and rentals).
+/// Leaves message `id` by `action`.
 pub fn mail(c: &mut Common, id: u32, action: MailAction) {
-    c.pda.local.mail(id, action);
+    send(c, Command::Mail { id: MailId(id), action });
 }
 
 /// The 50 values of a type's Population Graph at a scale, newest first (`pda.md` §9).
-pub fn graph_values(c: &Common, t: ObjectType, _years: Years) -> [u32; 50] {
-    let mut v = [0; 50];
-    if let Some(first) = v.first_mut() {
-        *first = catalogue(c).get(u32::from(t.0)).map_or(0, |s| s.population);
-    }
-    v
+pub fn graph_values(c: &Common, t: ObjectType, years: Years) -> [u32; 50] {
+    let years = match years {
+        Years::One => GraphYears::One,
+        Years::Five => GraphYears::Five,
+        Years::Ten => GraphYears::Ten,
+        Years::Fifty => GraphYears::Fifty,
+        Years::Hundred => GraphYears::Hundred,
+    };
+    c.sim.graph_values(t, years)
 }
 
 pub fn graph_slots(c: &Common) -> [Option<ObjectType>; 5] {
-    c.pda.local.slots
+    c.sim.graph_slots()
 }
 
 pub fn set_graph_slots(c: &mut Common, slots: [Option<ObjectType>; 5]) {
-    c.pda.local.slots = slots;
+    send(c, Command::SetGraphSlots(slots));
 }
 
 /// Change Park Location's "OK, Change".
 pub fn set_climate(c: &mut Common, climate: Climate) {
-    c.sim.view_mut().climate = climate;
+    send(c, Command::SetClimate(climate));
 }
-
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn mailbox_flags_and_trimming() {
-        let mut l = Local::default();
-        let ids: Vec<u32> = (0..21).map(|e| l.deliver(e, "May. '00")).collect();
-        let shown = l.mailbox();
-        assert_eq!(shown.len(), 19, "at most 19");
-        assert_eq!(shown[0].id, ids[20], "newest first");
-        l.mail(ids[20], MailAction::No);
-        assert!(l.mailbox()[0].read && !l.mailbox()[0].answered, "No keeps the question open");
-        l.mail(ids[20], MailAction::Yes);
-        assert!(l.mailbox()[0].answered);
-        l.mail(ids[19], MailAction::Delete);
-        assert_eq!(l.mailbox()[1].id, ids[18]);
-        assert_eq!(l.mailbox().len(), 19, "an older one comes back into view");
-    }
 
     #[test]
     fn mail_dates() {

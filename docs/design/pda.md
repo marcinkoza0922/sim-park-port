@@ -20,7 +20,7 @@ in [`game-shell.md`](game-shell.md).
 | File | What |
 |---|---|
 | `pda.rs` | `Pda` (the open PDA: frame, tabs, the current `Page`, the weekly refresh), `PageId`, `Session` (in `Common::pda`), `Go` (what a page asks the frame), the sound numbers. |
-| `pda/adapter.rs` | Every sim read and write the pages make: `Species`/`Catalogue` (one snapshot of every type), the mailbox, `identify`, graph values and slots, `set_climate`, `set_screen`. Stand-ins until 3S (below). |
+| `pda/adapter.rs` | Every sim read and write the pages make: `Species`/`Catalogue` (one snapshot of every type), the mailbox, `identify`, graph values and slots, `set_climate`, over the wave 3 contract, and two helpers (below). |
 | `pda/widgets.rs` | PDA font numbers → the shell's fonts, `Text` (labels with word wrap and line spacing), the category bar, tooltips, the welcome page. |
 | `pda/list.rs` | The scrolling list: rows, stripes, hover, scroll bar with repeating arrows. |
 | `pda/rng.rs` | The PDA's generator and the random scan of `pda.md` §4. |
@@ -53,7 +53,8 @@ and tooltips to them. Each page is a struct with `press`, `draw` and, where need
   Guide's per-click draw isn't reproduced: with its own generator it has no effect.
 - **Sim state the PDA reads** comes from one `Catalogue` snapshot per page build (or per
   search), built by the adapter: per type, name, category, availability, identified mark,
-  graph population, own live count, max health, cause tallies, call.
+  graph population, own live count, max health, cause tallies, call. The email page drives
+  only the `Mail` commands; what a message does (money, gifts, rentals) is the sim's.
 - **Lists** (observed, see Comparison): rows are filled only where complete; the track between
   the arrows is filled in colour *A*; the thumb shows only when the list scrolls. Items
   alternate by item index, empty rows by row. The checklist's items start with *B*.
@@ -70,43 +71,24 @@ and tooltips to them. Each page is a struct with `press`, `draw` and, where need
   PDA, the park map nor the About box is up (`events.md` §5, `pda.md` §2). The mail flag's
   5 s check therefore runs at the first update after returning.
 
-## Local adapters (until 3S merges)
+## Sim API
 
-`pda/adapter.rs` is the only file that touches the sim for the PDA. Stand-ins today:
+`pda/adapter.rs` is the only file that touches the sim for the PDA, over the wave 3 contract
+(`sim.md`): `graph_population`, `population` (live), `tally` (*U*, predation, starvation),
+`is_identified`, `is_available`, `graph_values(t, GraphYears)`, `graph_slots`, `mailbox`, and
+the commands `Identify`, `Mail { id, action }`, `SetGraphSlots`, `SetClimate`. The park view
+sends `SetScreen` (`Pda` when the PDA opens, `ParkView` when it closes, `Other` while the
+About box is up and back to `Pda` or `ParkView` after).
 
-| Needs (wave 3 step 0) | Stand-in |
-|---|---|
-| graph population (last weekly sample, stage and form sums) | live count with the same sums |
-| graph values at a scale, 50 newest first | the population as the newest value, zeros |
-| cause tallies (*U*, predation, starvation) | zero: no census warning marks |
-| identified marks, `Identify(type)`, the identification count *I* | `Local::identified`, `identifications` (session) |
-| graph slots, `SetGraphSlots` | `Local::slots` (session, not saved) |
-| mailbox (id, entry, date, read, answered; asks Yes/No), `Mail { id, action }` | `Local::mail` with the flag rules of `events.md` §4.3; no money, gifts or rentals; `adapter::asks` has §4.4's Yes/No entries |
-| `SetClimate(climate)` | `sim.view_mut().climate` (not a recorded command) |
-| `SetScreen` | nothing |
+Two local helpers remain, for what `park-sim` doesn't say:
+- `adapter::asks(entry)`: which entries ask Yes/No (`events.md` §4.4: 0–8, 36, 38, 39, 41,
+  42, 44, 63, 72). It belongs with 3D's mail rules (e.g. an `asks` on `Message` or a
+  function by entry).
+- `adapter::mail_date(calendar)`: the "May. '00" text (the mailbox keeps the `Calendar`).
 
-The API the PDA needs from `park-sim` (to check against 3S):
-
-```rust
-// reads
-fn graph_population(&self, t: ObjectType) -> u32;          // A[0] with stage/form sums
-fn graph_values(&self, t: ObjectType, years: u32) -> [u32; 50]; // pda.md §9 table, sums
-fn tallies(&self, t: ObjectType) -> (f32 /*U*/, f32 /*predation*/, f32 /*starvation*/);
-fn is_identified(&self, t: ObjectType) -> bool;
-fn identifications(&self) -> u32;                          // I, events.md §2 (session)
-fn graph_slots(&self) -> [Option<ObjectType>; 5];
-fn mailbox(&self) -> Vec<Message>;  // newest first, trimmed: id, entry, date text, read,
-                                    // answered, asks (Yes/No per entry)
-// commands
-Command::Identify(ObjectType)
-Command::Mail { id: u32, action: MailAction /* Leave, Back, Delete, Yes, No */ }
-Command::SetClimate(Climate)        // the new-park climate set-up, nothing else reset
-Command::SetGraphSlots([Option<ObjectType>; 5])
-Command::SetScreen(..)              // PDA or About box up / park view back
-```
-
-The own live count per type, availability (`Sim::is_available`), names, categories, max
-health and calls are already available.
+Not reachable from outside the sim: delivering a message, so `tests/pda.rs` checks the open
+message view only when the sim's own mail has delivered one (after 3D); the message view's
+layout was compared with a scratch run (below).
 
 ## Testing
 
@@ -116,10 +98,11 @@ health and calls are already available.
   order, field guide index columns and previous/next wrapping, budget lines, Park Information
   values, census order and warning marks, graph scale, points, grid, axis labels and the
   picker, Name That Song's dealing (distinct birds, no repeated answers), costs, turns and
-  winner text, credits scrolling, wrapping and fading, the stand-in mailbox flags.
+  winner text, credits scrolling, wrapping and fading, the email date text.
 - `tests/pda.rs` (player's files): into a park, a few Alders and Armadillos, then every page
   from its tab or button: Identa-Species (wrong guess, Try Again, scrolling, right guess, the
-  book to the Field Guide), Field Guide next/previous, checklist, budget, Email (Yes, Back),
+  book to the Field Guide; `Identify` reaches the sim), Field Guide next/previous, checklist,
+  budget, Email (opening a message and Back, when the sim has mail),
   Park Information, Census, Population Graphs (picker, scale), Change Park Location (region,
   confirmation, a click outside the box, OK), Name That Song (a round won), closing and
   reopening on the last page, the About box (only OK closes it, the sim runs on). Sounds are
@@ -141,6 +124,7 @@ Results (2026-11-30):
 | Field Guide index (Trees, Mammals, Birds) | 1.9–2.5 % | entry positions exact |
 | Field Guide pages (Alder, Armadillo) | 3.8–4.3 % | positions exact; the reference wraps the paragraphs narrower |
 | Email list | 0.8 % | the reference park had a first message (`events.md`: may arrive within seconds) |
+| Email message ("Your Mother", entry 88), read list | 2.0 %, 0.5 % | header, body, buttons, tick in place; glyphs only |
 | Budget | 4.1 % | text glyphs (black 24 and 16 are wider in the reference) |
 | Park Information | 2.7 % | text glyphs |
 | Park Census | 2.3 % | layout, stripes and track exact; a skull in the reference (no tallies here) |
@@ -159,7 +143,7 @@ Identa's empty list, the budget balance's vertical centring, the graph x labels'
 alignment, the years frame under its number, the email header's word positions
 (91, 237, 391, 494; the original pads one label with spaces).
 
-Not compared yet (need states the tour doesn't reach): the Identa result boxes, an open email
+Not compared yet (need states the tour doesn't reach): the Identa result boxes, a Yes/No
 message, Name That Song's game-over page.
 
 ## Open questions
