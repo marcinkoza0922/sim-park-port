@@ -7,6 +7,6 @@ mod persistence;
 mod probe;
 mod shared;
 mod structures;
-mod support;
+pub(crate) mod support;
 mod terrain;
 mod week;

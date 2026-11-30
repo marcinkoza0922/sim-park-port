@@ -1,0 +1,146 @@
+# Visitors and structures (wave 3, task 3C; docs/design/sim.md, "Visitors (3C)"): an all-land
+# park with a cross of paths through its middle, every facility of the shipped data with its
+# entrance on a path, a pond with a bridge, a trash can, a gazebo, and a bench placed every
+# week for half a year to keep visitors coming (each placement queues one). Then three
+# year-ends: visitors walk the paths, use the facilities, drop litter away from the can, and
+# pay 10 each at the year-end.
+seed 3003
+newpark "Visitor Park" easy continental-warm
+cheat WARBUCKS
+
+# A pond across the east arm, dug to deep water before the path crosses it as a bridge.
+place "Water" 74 64
+place "Water" 74 64
+place "Water" 75 64             # already shallow from its deep neighbour
+
+# The cross: y = 64 from x = 50 to 78, x = 64 from y = 50 to 78.
+place "Dirt Path" 50 64
+place "Dirt Path" 51 64
+place "Dirt Path" 52 64
+place "Dirt Path" 53 64
+place "Dirt Path" 54 64
+place "Dirt Path" 55 64
+place "Dirt Path" 56 64
+place "Dirt Path" 57 64
+place "Dirt Path" 58 64
+place "Dirt Path" 59 64
+place "Dirt Path" 60 64
+place "Dirt Path" 61 64
+place "Dirt Path" 62 64
+place "Dirt Path" 63 64
+place "Dirt Path" 64 64
+place "Dirt Path" 65 64
+place "Dirt Path" 66 64
+place "Dirt Path" 67 64
+place "Dirt Path" 68 64
+place "Dirt Path" 69 64
+place "Dirt Path" 70 64
+place "Dirt Path" 71 64
+place "Dirt Path" 72 64
+place "Dirt Path" 73 64
+place "Dirt Path" 74 64
+place "Dirt Path" 75 64
+place "Dirt Path" 76 64
+place "Dirt Path" 77 64
+place "Dirt Path" 78 64
+place "Dirt Path" 64 50
+place "Dirt Path" 64 51
+place "Dirt Path" 64 52
+place "Dirt Path" 64 53
+place "Dirt Path" 64 54
+place "Dirt Path" 64 55
+place "Dirt Path" 64 56
+place "Dirt Path" 64 57
+place "Dirt Path" 64 58
+place "Dirt Path" 64 59
+place "Dirt Path" 64 60
+place "Dirt Path" 64 61
+place "Dirt Path" 64 62
+place "Dirt Path" 64 63
+place "Dirt Path" 64 65
+place "Dirt Path" 64 66
+place "Dirt Path" 64 67
+place "Dirt Path" 64 68
+place "Dirt Path" 64 69
+place "Dirt Path" 64 70
+place "Dirt Path" 64 71
+place "Dirt Path" 64 72
+place "Dirt Path" 64 73
+place "Dirt Path" 64 74
+place "Dirt Path" 64 75
+place "Dirt Path" 64 76
+place "Dirt Path" 64 77
+place "Dirt Path" 64 78
+
+# Facilities, each with its entrance on a path (placement tile: the footprint's largest x, y).
+place "Swingset" 56 63          # entrance (55, 64)
+place "Slide" 60 66             # entrance (60, 64), exit (60, 67)
+place "Outhouse" 70 63          # entrance (70, 64)
+cheat MERRYMERRY                # the Merry-Go-Round is gated until Wolf class
+place "Merry-Go-Round" 68 72    # entrance (64, 70)
+place "Hot Dog Stand" 65 58     # entrance (64, 58)
+place "Drinking Fountain" 65 55 # entrance (64, 55)
+place "Picnic Table" 65 60      # entrance (64, 60)
+place "Bench" 63 52             # entrance (64, 52)
+place "Tent" 63 77              # entrance (64, 76)
+place "Trash Can" 58 66
+place "Gazebo" 82 82
+
+# A bench a week for 26 weeks, in a row off the paths.
+place "Bench" 30 100
+week
+place "Bench" 32 100
+week
+place "Bench" 34 100
+week
+place "Bench" 36 100
+week
+place "Bench" 38 100
+week
+place "Bench" 40 100
+week
+place "Bench" 42 100
+week
+place "Bench" 44 100
+week
+place "Bench" 46 100
+week
+place "Bench" 48 100
+week
+place "Bench" 50 100
+week
+place "Bench" 52 100
+week
+place "Bench" 54 100
+week
+place "Bench" 56 100
+week
+place "Bench" 58 100
+week
+place "Bench" 60 100
+week
+place "Bench" 62 100
+week
+place "Bench" 64 100
+week
+place "Bench" 66 100
+week
+place "Bench" 68 100
+week
+place "Bench" 70 100
+week
+place "Bench" 72 100
+week
+place "Bench" 74 100
+week
+place "Bench" 76 100
+week
+place "Bench" 78 100
+week
+place "Bench" 80 100
+week
+
+# Three year-ends (steps 48, 96, 144) and on to step 150.
+until 150
+expect step 150
+dump

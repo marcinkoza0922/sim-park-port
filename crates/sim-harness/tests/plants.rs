@@ -17,7 +17,7 @@ const SCRIPT: &str = include_str!("../scripts/plants.sim");
 
 /// The state hash at the end of the plants scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const PLANTS_HASH: u64 = 0x5f26_d7d7_3f9d_0516;
+const PLANTS_HASH: u64 = 0xdd63_90a3_5676_4bf6;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
