@@ -1,0 +1,32 @@
+[package]
+name = "park-game"
+description = "The SimPark game: start-up, setup screens and the park view on park-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["sound"]
+# Real audio output through cpal. Without it the game runs silent (sounds are still chosen and
+# logged, which the tests and headless runs use).
+sound = ["park-audio/cpal"]
+
+[dependencies]
+park-assets.workspace = true
+park-audio = { path = "../park-audio" }
+park-formats.workspace = true
+park-platform.workspace = true
+park-render.workspace = true
+park-sim.workspace = true
+park-smacker.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+log.workspace = true
+swash.workspace = true
+
+[dev-dependencies]
+png.workspace = true
