@@ -1,0 +1,5 @@
+# Pinned stable toolchain. Bump deliberately, together with any new lints.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

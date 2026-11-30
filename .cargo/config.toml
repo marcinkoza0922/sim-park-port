@@ -1,0 +1,5 @@
+[alias]
+# Quiet, one-line-per-diagnostic output: less noise for humans and agents alike.
+qlint = "clippy --workspace --all-targets --all-features --quiet --message-format=short -- -D warnings"
+qcheck = "check --workspace --all-targets --all-features --quiet --message-format=short"
+qtest = "test --workspace --quiet"

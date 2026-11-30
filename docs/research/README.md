@@ -1,0 +1,65 @@
+# Research
+
+Knowledge about how the original game behaves, written so the implementation side can use it.
+The rules are in [`../design/goals-and-constraints.md`](../design/goals-and-constraints.md#clean-room-policy);
+read them before adding anything here.
+
+- `behaviour/`: **behaviour specs** produced by research-role tasks (which may study the
+  original executables). Plain-language descriptions only: no code, no internal names, no
+  addresses.
+- `observations/`: notes from **running the original game**: measured speeds, timings,
+  reactions, reference screenshots (described, or captured by the player and kept outside the
+  repo). Anyone may write these.
+
+Research scratch material (Ghidra projects, decompiler output, addresses, notebooks, patches to
+the original executable) never lives in this repository. It goes under
+`~/simpark-research/<subsystem>/`.
+
+## Research log
+
+Every research-role task gets a row, including ones that produced no spec.
+
+| Task | Subsystem | Binaries examined (version) | Date | Spec | Reviewed by |
+|---|---|---|---|---|---|
+| R0 | Display start-up (colour-depth check, palette setup); compatibility patch for the original, not a port spec | `SIMPARK.EXE` (Version 1.0000, 645,632 bytes) | 2026-11-29 | none (patcher and README in `~/simpark-research/display-patch/`) | n/a |
+
+## Behaviour spec template
+
+Copy into `behaviour/<subsystem>.md`.
+
+```markdown
+# <Subsystem>: behaviour spec
+
+> Provenance: research task <ID>; binaries <e.g. SIMPARK.EXE 1.0>; <date>.
+> Written under the clean-room policy: describes behaviour, contains no original code.
+> Review: <reviewer task ID, date> / pending.
+
+## Summary
+What this subsystem does, in two or three sentences.
+
+## Data it reads
+Archive resources (by file, type and ID), INI keys, saved-park fields, and how each is
+interpreted (units, ranges, defaults when absent).
+
+## Behaviour
+Rules, conditions, state machines (states, transitions, triggers), order of events and timing.
+Formulas in mathematical notation, with every term defined.
+
+## Constants
+| Meaning | Value | Hard-coded or data (location) | Confidence |
+|---|---|---|---|
+
+## Edge cases and quirks
+Behaviour worth reproducing even if it looks like a bug, with the conditions that trigger it.
+
+## How to verify
+Observable checks in the running game (or `docs/research/observations/`) that confirm the
+spec.
+
+## Confidence and open questions
+Per-claim confidence (high/medium/low) and what is still unknown.
+
+## Questions from implementation
+Added by implementation-role sessions; answered below each question by research, under the same
+rules.
+```

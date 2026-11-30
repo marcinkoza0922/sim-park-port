@@ -1,0 +1,127 @@
+[package]
+name = "sim-park-port"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[workspace]
+resolver = "3"
+# Library and tool crates go in crates/: switch this to ["crates/*"] when the first one lands
+# (an unmatched glob is an error). Each opts in to the lints with `[lints] workspace = true`.
+members = []
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+
+# Dev/test speed: optimized dependencies (decoders, image/audio crates). Debug info and debug
+# assertions (overflow checks included) stay on for our own code.
+[profile.dev.package."*"]
+opt-level = 3
+
+[workspace.lints.rust]
+unsafe_code = "deny"                      # opt in per site with #[expect(unsafe_code, reason = "...")]
+non_ascii_idents = "deny"
+missing_debug_implementations = "warn"    # everything should be dumpable while debugging
+elided_lifetimes_in_paths = "warn"
+let_underscore_drop = "warn"
+meta_variable_misuse = "warn"
+redundant_lifetimes = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unit_bindings = "warn"
+unused_import_braces = "warn"
+unused_lifetimes = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# Pedantic lints that cost more than they give here.
+cast_precision_loss = "allow"   # integer -> float is routine in game math
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+too_many_lines = "allow"        # AGENTS.md file-size rule covers this
+
+# Robustness: no hidden panics. Asset parsers must survive corrupt or hostile input.
+expect_used = "warn"
+get_unwrap = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+panic_in_result_fn = "warn"
+string_slice = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_in_result = "warn"
+unwrap_used = "warn"
+
+# Robustness: don't lose errors or their context.
+assertions_on_result_states = "warn"
+let_underscore_must_use = "warn"
+map_err_ignore = "warn"
+try_err = "warn"
+unused_result_ok = "warn"
+
+# Robustness: unsafe hygiene, determinism, footguns.
+as_underscore = "warn"
+clone_on_ref_ptr = "warn"
+create_dir = "warn"
+exit = "warn"
+float_cmp_const = "warn"
+fn_to_numeric_cast_any = "warn"
+infinite_loop = "warn"
+iter_over_hash_type = "warn"      # nondeterministic order breaks sim replays and diffable dumps
+large_include_file = "warn"
+lossy_float_literal = "warn"
+mem_forget = "warn"
+mixed_read_write_in_expression = "warn"
+multiple_unsafe_ops_per_block = "warn"
+rc_mutex = "warn"
+same_name_method = "warn"
+undocumented_unsafe_blocks = "warn"
+verbose_file_reads = "warn"
+
+# Output goes through explicit writers (handles broken pipes, testable); no debug leftovers.
+dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+
+# Less code to read: concise, no redundant noise.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+empty_structs_with_brackets = "warn"
+mod_module_files = "warn"         # foo.rs + foo/, never foo/mod.rs
+needless_raw_strings = "warn"
+redundant_clone = "warn"
+redundant_type_annotations = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+str_to_string = "warn"
+unneeded_field_pattern = "warn"
+use_self = "warn"
+
+# Selected nursery lints with a low false-positive rate.
+collection_is_never_read = "warn"
+debug_assert_with_mut_call = "warn"
+iter_on_single_items = "warn"
+needless_collect = "warn"
+needless_pass_by_ref_mut = "warn"
+or_fun_call = "warn"
+path_buf_push_overwrite = "warn"
+read_zero_byte_vec = "warn"
+set_contains_or_insert = "warn"
+trait_duplication_in_bounds = "warn"
+type_repetition_in_bounds = "warn"
+unused_peekable = "warn"
+useless_let_if_seq = "warn"
