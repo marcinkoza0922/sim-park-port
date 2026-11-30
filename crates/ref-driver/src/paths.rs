@@ -5,11 +5,16 @@
 //!   prefix/                       Wine prefix (WINEPREFIX)
 //!     drive_c/SIMPARK/            game copy, patched SIMPARK.EXE  (C:\SIMPARK)
 //!     drive_c/windows/simpark.ini INI with C:\SIMPARK paths and RunInWindow=1
-//!   logs/                         gamescope and Wine output of the last session
+//!   logs/                         the last session: gamescope and Wine output (session.log),
+//!                                 actions with times (actions.log), the sound guard
+//!                                 (guard.log), the background recorder (record.log)
 //!   shots/                        default place for screenshots
+//!   bursts/<unix ms>/             default place for `burst` series (burst.csv, NNNN.png)
+//!   recordings/<unix ms>.wav      default place for `record`
 //!   samples/<unix ms>/            default place for `sample` runs (samples.csv, NNNNNN.png)
 //!   font.txt                      glyph templates for `read`, learned with `learn`
 //!   session                       state of the running session (absent when stopped)
+//!   recording                     the background recording's pid and file (while it runs)
 //! ```
 //!
 //! Everything a session uses is per root: the Wine prefix (and with it the wineserver), the
@@ -71,6 +76,11 @@ impl Layout {
     /// Glyph templates learned from screenshots (game-derived; stays out of the repository).
     pub fn font(&self) -> PathBuf {
         self.root.join("font.txt")
+    }
+
+    /// Every action command of the current session with its start and end time.
+    pub fn actions_log(&self) -> PathBuf {
+        self.logs().join("actions.log")
     }
 
     pub fn session_file(&self) -> PathBuf {

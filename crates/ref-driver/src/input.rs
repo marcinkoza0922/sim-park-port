@@ -50,19 +50,18 @@ impl GameWindow {
         Ok(())
     }
 
-    /// Presses `button` at `from`, moves to `to` in a few steps, releases.
-    pub fn drag(&self, from: (u16, u16), to: (u16, u16), button: Button) -> Result<()> {
-        const STEPS: i32 = 8;
+    /// Presses `button` at `from`, moves to `to` along [`drag_path`] with `opts.delay` after
+    /// each step, releases.
+    pub fn drag(&self, from: (u16, u16), to: (u16, u16), opts: &Drag) -> Result<()> {
         self.move_to(from.0, from.1)?;
-        self.fake(BUTTON_PRESS_EVENT, button as u8, 0, 0)?;
-        for i in 1..=STEPS {
-            let lerp = |a: u16, b: u16| {
-                let v = i32::from(a) + (i32::from(b) - i32::from(a)) * i / STEPS;
-                u16::try_from(v).unwrap_or(a)
-            };
-            self.move_to(lerp(from.0, to.0), lerp(from.1, to.1))?;
+        self.fake(BUTTON_PRESS_EVENT, opts.button as u8, 0, 0)?;
+        for (x, y) in drag_path(from, to, opts.step) {
+            let (rx, ry) = self.to_root(x, y)?;
+            self.conn.xtest_fake_input(MOTION_NOTIFY_EVENT, 0, 0, self.root, rx, ry, 0)?;
+            self.conn.flush()?;
+            sleep(opts.delay);
         }
-        self.fake(BUTTON_RELEASE_EVENT, button as u8, 0, 0)
+        self.fake(BUTTON_RELEASE_EVENT, opts.button as u8, 0, 0)
     }
 
     /// Presses and releases a key chord such as `Return`, `a`, `F1` or `ctrl+s`.
@@ -110,6 +109,42 @@ impl GameWindow {
     }
 }
 
+/// How [`GameWindow::drag`] moves.
+#[derive(Debug, Clone, Copy)]
+pub struct Drag {
+    pub button: Button,
+    /// Longest move between two motion events, in game pixels (along the longer axis).
+    pub step: u16,
+    /// Pause after each motion event.
+    pub delay: Duration,
+}
+
+impl Default for Drag {
+    /// 4-pixel steps 20 ms apart: about 200 pixels a second, slow enough that the game sees
+    /// every tile a path drag crosses.
+    fn default() -> Self {
+        Self { button: Button::Left, step: 4, delay: Duration::from_millis(20) }
+    }
+}
+
+/// The points a drag from `from` to `to` passes after `from`, ending at `to`: evenly spaced,
+/// at most `step` pixels apart along each axis (a step of 0 counts as 1).
+pub fn drag_path(from: (u16, u16), to: (u16, u16), step: u16) -> Vec<(u16, u16)> {
+    let (dx, dy) = (i32::from(to.0) - i32::from(from.0), i32::from(to.1) - i32::from(from.1));
+    let longest = dx.abs().max(dy.abs());
+    let step = i32::from(step.max(1));
+    let n = (longest + step - 1) / step;
+    if n == 0 {
+        return vec![to];
+    }
+    let lerp = |a: u16, d: i32, i: i32| {
+        // Rounded to the nearest pixel.
+        let v = i32::from(a) + (2 * d * i + n * d.signum()) / (2 * n);
+        u16::try_from(v).unwrap_or(a)
+    };
+    (1..=n).map(|i| (lerp(from.0, dx, i), lerp(from.1, dy, i))).collect()
+}
+
 /// X keysym for a key name: a single printable ASCII character, or a name from the table.
 pub fn keysym(name: &str) -> Option<u32> {
     let mut chars = name.chars();
@@ -154,6 +189,24 @@ pub fn keysym(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_paths_take_small_even_steps() {
+        assert_eq!(drag_path((10, 10), (10, 10), 4), [(10, 10)]);
+        assert_eq!(drag_path((0, 0), (8, 2), 4), [(4, 1), (8, 2)]);
+        assert_eq!(drag_path((0, 0), (9, 0), 4), [(3, 0), (6, 0), (9, 0)]);
+        assert_eq!(drag_path((10, 5), (7, 5), 0), [(9, 5), (8, 5), (7, 5)]);
+        // Backwards with rounding, ending exactly at the target.
+        assert_eq!(drag_path((3, 3), (0, 0), 2), [(1, 1), (0, 0)]);
+        let across = drag_path((20, 240), (620, 300), 4);
+        assert_eq!(across.len(), 150);
+        assert_eq!(across.last(), Some(&(620, 300)));
+        let mut prev = (20_u16, 240_u16);
+        for &p in &across {
+            assert!(p.0.abs_diff(prev.0) <= 4 && p.1.abs_diff(prev.1) <= 4, "{prev:?} {p:?}");
+            prev = p;
+        }
+    }
 
     #[test]
     fn keysyms() {
