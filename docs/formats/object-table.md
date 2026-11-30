@@ -190,15 +190,11 @@ Points where the two differ in detail:
 
 ## Open questions
 
-- **Card frame colour.** `interface.md` says the card frame (3100 green, 3101 cyan, 3102
-  blue) is chosen by "a kind field in the object record, values 8, 16 and anything else". No
-  record field matches: the special kind never takes the value 16, and the category byte
-  (8 = people stuff, 16 = mammals) would make every bird, reptile and plant card blue.
-  `objects.md` gives every natural type a three-level climate rating shown on its card, which
-  fits three frames better; the 8 and 16 may be rating codes computed at run time rather than
-  a stored field. For R3/R4 to settle.
-- **Kind 7.** `interface.md` says People Stuff "of kind 7 modify the ground (paths and
-  similar)". In the data only Water has kind 7; Dirt Path is kind 1. `objects.md` agrees with
-  the data (kind 7 is the water tool, paths are footprint-1 structures).
+- ~~**Card frame colour.**~~ Answered by the R4 cross-check (2026-11-29): no stored field.
+  The frame shows the climate suitability rating, computed at run time: 8 good → 3100
+  green, 16 fair → 3101 cyan, anything else (32 poor) → 3102 blue. People Stuff is always 8.
+  `interface.md` and `objects.md` now agree.
+- ~~**Kind 7.**~~ Answered: only Water (175) is kind 7, and paths are kind 1, as the data shows.
+  `interface.md` has been corrected.
 - The trailing byte (+15) on Gazebo, Fountain and Fire Hydrant: `objects.md` says it is never
   read. Why only these three carry it is unknown (an authoring artefact, most likely).
