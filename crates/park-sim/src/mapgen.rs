@@ -8,12 +8,12 @@ const N: usize = 128;
 const DEEP_BELOW: u8 = 60;
 /// Below this (and not deep) a tile is shallow water.
 const SHALLOW_BELOW: u8 = 75;
-/// Land below this height has the soil bit.
-const SOIL_BELOW: u8 = 110;
+/// Land below this height starts moist (R2's "soil bit", `plants.md` §7).
+const MOIST_BELOW: u8 = 110;
 
 /// A new random map: midpoint-displacement heights, classified into land, shallow and deep
-/// water, with the stored edge masks (including the generator's row-wrap quirk). No tile is
-/// moist except water (`docs/design/sim.md`, New maps and moisture).
+/// water, with the stored edge masks (including the generator's row-wrap quirk). Water and
+/// land below height 110 start moist (`plants.md` §7).
 pub fn generate(rng: &mut Rng) -> Vec<Terrain> {
     let heights = heights(rng);
     classify(&heights)
@@ -72,7 +72,7 @@ fn refine(h: &mut [u8], rng: &mut Rng, x0: usize, y0: usize, x1: usize, y1: usiz
 /// order, so at x = 0 it is the last tile of the row above.
 pub fn classify(heights: &[u8]) -> Vec<Terrain> {
     let mut levels = vec![Level::Land; TILE_COUNT];
-    let mut soil = vec![false; TILE_COUNT];
+    let mut moist = vec![false; TILE_COUNT];
     for i in 0..TILE_COUNT {
         let height = heights.get(i).copied().unwrap_or(0);
         let prev = i.checked_sub(1);
@@ -82,7 +82,7 @@ pub fn classify(heights: &[u8]) -> Vec<Terrain> {
             for j in [prev, above].into_iter().flatten() {
                 if let Some(l) = levels.get_mut(j).filter(|l| **l == Level::Land) {
                     *l = Level::Shallow;
-                    if let Some(s) = soil.get_mut(j) {
+                    if let Some(s) = moist.get_mut(j) {
                         *s = true;
                     }
                 }
@@ -95,9 +95,9 @@ pub fn classify(heights: &[u8]) -> Vec<Terrain> {
         } else {
             Level::Land
         };
-        if let (Some(l), Some(s)) = (levels.get_mut(i), soil.get_mut(i)) {
+        if let (Some(l), Some(s)) = (levels.get_mut(i), moist.get_mut(i)) {
             *l = level;
-            *s = level != Level::Land || height < SOIL_BELOW;
+            *s = level != Level::Land || height < MOIST_BELOW;
         }
     }
     (0..TILE_COUNT)
@@ -106,8 +106,7 @@ pub fn classify(heights: &[u8]) -> Vec<Terrain> {
             Terrain {
                 level,
                 edges: generator_edges(&levels, i),
-                soil: soil.get(i).copied().unwrap_or(false),
-                moist: level.is_water(),
+                moist: moist.get(i).copied().unwrap_or(false),
             }
         })
         .collect()
@@ -198,25 +197,50 @@ mod tests {
     #[test]
     fn classification_thresholds_and_neighbour_rules() {
         let mut h = vec![200u8; TILE_COUNT];
-        h[0] = 100; // land with soil
+        h[0] = 100; // land below 110: moist
         h[1] = 70; // shallow
         h[3] = 50; // deep: its previous tile (2) and nothing above become shallow
         h[128 + 3] = 90; // land below deep → shallow
-        h[128 + 4] = 120; // land, previous is shallow → stays land
+        h[128 + 4] = 120; // land, previous is shallow → stays land, dry
+        h[128 + 6] = 109; // the last moist height
+        h[128 + 7] = 110; // the first dry one
         let t = classify(&h);
-        assert_eq!((t[0].level, t[0].soil), (Level::Land, true));
-        assert_eq!((t[1].level, t[1].soil), (Level::Shallow, true));
-        assert_eq!((t[2].level, t[2].soil), (Level::Shallow, true));
-        assert_eq!(t[3].level, Level::Deep);
+        assert_eq!((t[0].level, t[0].moist), (Level::Land, true));
+        assert_eq!((t[1].level, t[1].moist), (Level::Shallow, true));
+        assert_eq!((t[2].level, t[2].moist), (Level::Shallow, true), "high land made shallow");
+        assert_eq!((t[3].level, t[3].moist), (Level::Deep, true));
         assert_eq!(t[4].level, Level::Shallow, "next to deep");
         assert_eq!(t[128 + 3].level, Level::Shallow);
-        assert_eq!((t[128 + 4].level, t[128 + 4].soil), (Level::Land, false));
-        assert!(t[3].moist && !t[0].moist);
+        assert_eq!((t[128 + 4].level, t[128 + 4].moist), (Level::Land, false));
+        assert_eq!((t[128 + 6].level, t[128 + 6].moist), (Level::Land, true));
+        assert_eq!((t[128 + 7].level, t[128 + 7].moist), (Level::Land, false));
+        assert!(!t[5].moist, "height 200");
         // Deep at 3: NE off the map (never set); SE (4) shallow, SW (131) shallow, NW (2)
         // shallow.
         assert_eq!(t[3].edges, 2 | 4 | 8);
         // Shallow at 2: land on the SW side only (tile 1 is shallow, 130 is land).
         assert_eq!(t[2].edges, 4);
+    }
+
+    #[test]
+    fn generated_maps_are_moist_on_water_and_low_land() {
+        for seed in [3, 99, 2024] {
+            let h = heights(&mut Rng::new(seed));
+            let t = classify(&h);
+            let (mut moist_land, mut dry_land) = (0, 0);
+            for (terrain, &height) in t.iter().zip(&h) {
+                if terrain.level.is_water() {
+                    assert!(terrain.moist, "seed {seed}: water is moist");
+                } else if terrain.moist {
+                    assert!(height < 110, "seed {seed}: moist land at height {height}");
+                    moist_land += 1;
+                } else {
+                    assert!(height >= 110, "seed {seed}: dry land at height {height}");
+                    dry_land += 1;
+                }
+            }
+            assert!(moist_land > 0 && dry_land > 0, "seed {seed}: {moist_land} / {dry_land}");
+        }
     }
 
     #[test]

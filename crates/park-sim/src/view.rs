@@ -198,15 +198,16 @@ impl ParkView {
         Some(object)
     }
 
-    /// Occupied land: a land tile inside a structure's footprint (not a path). The
-    /// `is_structure` test is the object-table category (People Stuff) minus paths, which
+    /// Occupied land: a land tile inside a structure's footprint (not a ground covering:
+    /// Dirt Path, Packed Earth or Garbage, see [`ObjectType::is_ground_covering`]). The
+    /// `is_structure` test is the object-table category (People Stuff), which
     /// the sim knows; this helper takes it as a predicate so the view needs no tables.
     pub fn is_occupied(&self, tile: Tile, is_structure: impl Fn(ObjectType) -> bool) -> bool {
         self.level(tile) == Level::Land
             && self
                 .object_at(tile)
                 .and_then(|id| self.object(id))
-                .is_some_and(|o| o.object_type != ObjectType::PATH && is_structure(o.object_type))
+                .is_some_and(|o| !o.object_type.is_ground_covering() && is_structure(o.object_type))
     }
 
     // --- creatures ---
@@ -309,7 +310,9 @@ pub struct ObjectState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::object::{Facing, Motion, PROGRESS_CENTRE};
+    use crate::motion::Motion;
+    use crate::object::PROGRESS_CENTRE;
+    use crate::tile::Dir;
 
     fn tile(x: i32, y: i32) -> Tile {
         Tile::new(x, y).unwrap()
@@ -353,8 +356,7 @@ mod tests {
             object_type: ObjectType::VISITOR,
             tile: tile(x, 5),
             progress: PROGRESS_CENTRE,
-            facing: Facing(1),
-            motion: Motion::Standing,
+            motion: Motion::Walking(Dir::Se),
             colours: None,
         };
         let a = view.insert_creature(c(5));

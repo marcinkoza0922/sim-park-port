@@ -2,8 +2,8 @@
 
 use super::support::*;
 use crate::{
-    Axis, ColourSet, Command, Creature, Facing, InUse, LoadError, Motion, ObjectType,
-    PROGRESS_CENTRE, SAVE_VERSION, Sim, TICKS_PER_WEEK, fnv1a,
+    ColourSet, Command, Creature, Dir, InUse, LoadError, Motion, ObjectType, PROGRESS_CENTRE,
+    SAVE_VERSION, Sim, TICKS_PER_WEEK, TurnState, UsePhase, fnv1a,
 };
 
 /// A park with a bit of everything in it.
@@ -26,18 +26,25 @@ fn busy_park() -> Sim {
     place(&mut sim, WATER, land[30]);
     sim.view_mut().free_units.insert(ELM, 7);
     sim.apply(Command::Cheat("MERRYMERRY".into()));
-    // A visitor using the bench, and creatures whose tile lists aren't in ID order.
+    // A bench in use, a walking and a turning visitor, and creatures whose tile lists aren't
+    // in ID order.
     let bench = sim.view().objects().find(|(_, o)| o.object_type == BENCH).unwrap().0;
-    let visitor = sim.view_mut().insert_creature(Creature {
+    sim.view_mut().insert_creature(Creature {
         object_type: ObjectType::VISITOR,
         tile: land[0],
         progress: 3,
-        facing: Facing(6),
-        motion: Motion::Walking { axis: Axis::Y, toward: true },
-        colours: Some(ColourSet(12)),
+        motion: Motion::Walking(Dir::Sw),
+        colours: Some(ColourSet(107)),
+    });
+    sim.view_mut().insert_creature(Creature {
+        object_type: ObjectType::VISITOR,
+        tile: land[1],
+        progress: PROGRESS_CENTRE,
+        motion: Motion::Turning { state: TurnState::new(7).unwrap(), tick: 0 },
+        colours: Some(ColourSet(0)),
     });
     sim.view_mut().edit_object(bench, |s| {
-        s.in_use = Some(InUse { visitor, colours: ColourSet(12) });
+        s.in_use = Some(InUse { colours: ColourSet(12), phase: UsePhase::Using, frame: 3 });
     });
     let deer = sim.view().creatures().next().unwrap();
     let (id, mut moved) = (deer.0, deer.1.clone());
@@ -89,8 +96,8 @@ fn bad_saves_are_refused() {
     let tables = || sim.tables().clone();
     assert_eq!(Sim::load(tables(), b"NOPE").unwrap_err(), LoadError::BadMagic);
     let mut future = bytes.clone();
-    future[4] = 2;
-    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(2));
+    future[4] = 3;
+    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(3));
     for cut in [5, 20, 100, bytes.len() / 2, bytes.len() - 1] {
         assert!(Sim::load(tables(), &bytes[..cut]).is_err(), "cut at {cut}");
     }
@@ -108,17 +115,77 @@ fn bad_saves_are_refused() {
 }
 
 #[test]
-fn progress_constant_is_saved_as_given() {
+fn every_motion_and_use_phase_round_trips() {
     let mut sim = park();
-    let id = sim.view_mut().insert_creature(Creature {
-        object_type: DEER,
-        tile: tile(1, 1),
-        progress: PROGRESS_CENTRE,
-        facing: Facing(2),
-        motion: Motion::Turning,
-        colours: None,
-    });
+    let mut ids = Vec::new();
+    for (i, state) in TurnState::ALL.into_iter().enumerate() {
+        let tick = u8::try_from(i % 3).unwrap();
+        let motion = Motion::Turning { state, tick };
+        ids.push(sim.view_mut().insert_creature(Creature {
+            object_type: DEER,
+            tile: tile(1, 1),
+            progress: PROGRESS_CENTRE,
+            motion,
+            colours: None,
+        }));
+    }
+    for (i, dir) in Dir::ALL.into_iter().enumerate() {
+        ids.push(sim.view_mut().insert_creature(Creature {
+            object_type: DEER,
+            tile: tile(2, 1),
+            progress: [0, 17, 24, 48][i],
+            motion: Motion::Walking(dir),
+            colours: None,
+        }));
+    }
+    let mut objects = Vec::new();
+    for (i, phase) in
+        [UsePhase::Arriving, UsePhase::Using, UsePhase::Leaving].into_iter().enumerate()
+    {
+        let x = 10 + 3 * i32::try_from(i).unwrap();
+        let id = placed_id(&place(&mut sim, SWINGSET, tile(x, 10)));
+        let set = ColourSet(u8::try_from(50 * i).unwrap());
+        let frame = u8::try_from(i * 4).unwrap();
+        sim.view_mut().edit_object(id, |s| {
+            s.in_use = Some(InUse { colours: set, phase, frame });
+        });
+        objects.push(id);
+    }
     let loaded = Sim::load(sim.tables().clone(), &sim.save()).unwrap();
-    assert_eq!(loaded.view().creature(id), sim.view().creature(id));
+    for id in ids {
+        assert_eq!(loaded.view().creature(id), sim.view().creature(id));
+    }
+    for id in objects {
+        assert_eq!(loaded.view().object(id), sim.view().object(id));
+    }
     assert_eq!(loaded.view().next_id(), sim.view().next_id());
+}
+
+#[test]
+fn out_of_range_creature_state_is_refused() {
+    let mut sim = park();
+    sim.view_mut().insert_creature(Creature {
+        object_type: ObjectType::VISITOR,
+        tile: tile(1, 1),
+        progress: 5,
+        motion: Motion::Turning { state: TurnState::new(8).unwrap(), tick: 1 },
+        colours: Some(ColourSet(ColourSet::COUNT - 1)),
+    });
+    let bytes = sim.save();
+    // The creature is the last thing before the (empty) individual and subsystem counts:
+    // ... progress u8, motion u8, state u8, tick u8, has colours u8, colour set u8, then two
+    // u32 counts.
+    let end = bytes.len() - 8;
+    let (colour, state, kind, progress) = (end - 1, end - 4, end - 5, end - 6);
+    assert_eq!(bytes[colour], 107);
+    assert_eq!(bytes[state], 8);
+    Sim::load(sim.tables().clone(), &bytes).unwrap();
+    for (at, value) in [(colour, 108), (state, 9), (state, 0), (kind, 2), (progress, 49)] {
+        let mut b = bytes.clone();
+        b[at] = value;
+        assert!(
+            matches!(Sim::load(sim.tables().clone(), &b), Err(LoadError::Corrupt(_))),
+            "byte {at} = {value}"
+        );
+    }
 }

@@ -2,9 +2,11 @@
 //! as a list of [`Op`]s. Drawing runs the list forwards; picking runs it backwards, so both
 //! agree on what is in front.
 
-use park_sim::{Creature, Layers, ObjectId, ObjectType, ParkView, PlacedObject, Tile};
+use park_sim::{
+    Creature, Layers, Look, ObjectId, ObjectType, ParkView, PlacedObject, Tile, Vegetation,
+};
 
-use crate::anim::{self, Anim};
+use crate::anim::{self, CreatureFrame};
 use crate::art::{ArtTable, TypeArt};
 use crate::blit::Rect;
 use crate::camera::{Camera, HALF_TILE_H, HALF_TILE_W};
@@ -145,10 +147,11 @@ impl Scene<'_> {
         }
         let still = art.still(object.look(self.view.vegetation));
         match (&art.anim, object.in_use) {
-            (Some(anim), Some(use_)) if anim.building && !object.dead => {
+            // A visit in progress: the still (AltBase's frame 0 if it has one), then the
+            // phase's frame in the visitor's colours (`visitors.md` §5).
+            (Some(anim), Some(use_)) if !object.dead => {
                 out.push(op(anim.alt_still.unwrap_or(still), Remap::None));
-                let frames = anim.in_use_frames();
-                if let Some(frame) = anim::cycle(&frames, anim.speed, id, self.time) {
+                if let Some(frame) = anim.use_frame(use_) {
                     let remap = if art.is_fire() {
                         Remap::None
                     } else {
@@ -157,7 +160,9 @@ impl Scene<'_> {
                     out.push(op(frame, remap));
                 }
             }
-            (Some(anim), _) if !anim.building && !object.dead => {
+            // Animal-kind definitions on fixed objects (the fires): an idle loop on wall-clock
+            // time, which the specs leave to us.
+            (Some(anim), None) if !anim.building && !object.dead => {
                 out.push(op(still, Remap::None));
                 if let Some(frame) = anim::cycle(anim.idle_frames(), anim.speed, id, self.time) {
                     out.push(op(frame, Remap::None));
@@ -190,13 +195,10 @@ impl Scene<'_> {
         let Some(band) = band.map(|b| b.intersect(clip)).filter(|b| !b.is_empty()) else {
             return;
         };
-        let Some(sprite) = creature_sprite(art, creature, id, self.time) else { return };
+        let sprite = creature_sprite(art, creature, self.view.vegetation);
         let (dx, dy) = progress_offset(creature.progress);
         let remap = if visitor {
-            Remap::Visitor {
-                set: creature.colours.unwrap_or(park_sim::ColourSet(0)),
-                cheat: self.view.beauregard,
-            }
+            Remap::for_walker(creature.colours, self.view.beauregard)
         } else {
             Remap::None
         };
@@ -204,7 +206,7 @@ impl Scene<'_> {
             sprite,
             x: tx + dx,
             y: ty + dy,
-            mirrored: side == 1,
+            mirrored: creature.motion.mirrored(),
             clip: band,
             remap,
             owner: Owner::Creature { id, category_byte: art.category_byte, visitor },
@@ -269,17 +271,17 @@ pub fn band(rel: (i32, i32), side: u8) -> Option<(i32, i32)> {
     }
 }
 
-/// The creature's sprite: its animation frame, or the still image without a definition.
-fn creature_sprite(
-    art: &TypeArt,
-    creature: &Creature,
-    id: ObjectId,
-    time: RenderTime,
-) -> Option<u32> {
-    let always = art.kind == park_formats::object_table::SpecialKind::JumpingFish;
-    match &art.anim {
-        Some(anim) => Anim::creature_frame(anim, creature, id, time, always),
-        None => Some(art.still(park_sim::Look::Green)),
+/// The creature's sprite: its frame for its motion and progress (`animals.md` §6), or the
+/// season's still image without a definition or when the list it needs is empty.
+fn creature_sprite(art: &TypeArt, creature: &Creature, vegetation: Vegetation) -> u32 {
+    let look = match vegetation {
+        Vegetation::Green => Look::Green,
+        Vegetation::Autumn => Look::Autumn,
+        Vegetation::Winter => Look::Winter,
+    };
+    match art.anim.as_ref().map(|a| a.creature_frame(creature)) {
+        Some(CreatureFrame::Sprite(id)) => id,
+        Some(CreatureFrame::Still) | None => art.still(look),
     }
 }
 

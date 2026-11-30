@@ -191,9 +191,11 @@ pub const SQUIRREL: ObjectType = ObjectType(127);
 pub const MALLARD: ObjectType = ObjectType(134);
 pub const SNAPPER: ObjectType = ObjectType(172);
 pub const PATH: ObjectType = ObjectType(173);
+pub const PACKED_EARTH: ObjectType = ObjectType(174);
 pub const WATER: ObjectType = ObjectType(175);
 pub const SWINGSET: ObjectType = ObjectType(177);
 pub const BENCH: ObjectType = ObjectType(187);
+pub const GARBAGE: ObjectType = ObjectType(188);
 pub const DUMP: ObjectType = ObjectType(189);
 pub const FIRE: ObjectType = ObjectType(190);
 pub const MALLARD_WATER: ObjectType = ObjectType(197);
@@ -243,10 +245,12 @@ pub fn tables() -> Tables {
             false,
         )
         .structure(173, 1, "Dirt Path", 7, 50, 0, 0, (0, 0), true)
+        .structure(174, 0, "Packed Earth", LAND, 25, 0, 0, (0, 0), true)
         .structure(175, 7, "Water", LAND, 100, 0, 0, (0, 0), true)
         .structure(177, 0, "Swingset", LAND, 100, 2, 1, (0, 1), true)
         .structure(181, 0, "Merry-Go-Round", LAND, 200, 4, 1, (-1, -2), true)
         .structure(187, 0, "Bench", LAND, 100, 0, 1, (1, 0), true)
+        .structure(188, 8, "Garbage", LAND, 0, 0, 0, (0, 0), false)
         .structure(189, 2, "Garbage Dump", LAND, 0, 5, 0, (0, 0), false)
         .structure(190, 3, "Fire (ground)", LAND, 0, 0, 0, (0, 0), false)
         .structure(203, 9, "Ranger Award", LAND, 0, 0, 1, (0, 0), true)

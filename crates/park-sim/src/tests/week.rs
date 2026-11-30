@@ -6,8 +6,8 @@ use super::support::*;
 use crate::state::World;
 use crate::weekly::{Phase, Subsystem};
 use crate::{
-    Budget, Calendar, Climate, Command, Creature, Difficulty, Event, Facing, Money, Motion,
-    ObjectType, PROGRESS_CENTRE, START_STEP, Sim, TICKS_PER_WEEK, Vegetation,
+    Budget, Calendar, Climate, Command, Creature, Difficulty, Event, Money, Motion, ObjectType,
+    PROGRESS_CENTRE, START_STEP, Sim, TICKS_PER_WEEK, Vegetation,
 };
 
 fn week(sim: &mut Sim) -> Vec<Event> {
@@ -71,8 +71,7 @@ fn year_end_runs_when_the_step_reaches_a_multiple_of_48() {
             object_type: ObjectType::VISITOR,
             tile: tile(x, 0),
             progress: PROGRESS_CENTRE,
-            facing: Facing(1),
-            motion: Motion::Standing,
+            motion: Motion::Walking(crate::Dir::Se),
             colours: None,
         });
     }

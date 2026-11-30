@@ -20,8 +20,11 @@ fn natural_cards_sort_by_name_people_stuff_keeps_table_order() {
     assert_eq!(types(&sim.cards(Category::Tree)), [ELM], "stages without a card are absent");
     assert_eq!(types(&sim.cards(Category::Bird)), [MALLARD], "no card for water forms");
     // Skink class: no awards, no Merry-Go-Round.
-    assert_eq!(types(&sim.cards(Category::PeopleStuff)), [PATH, WATER, SWINGSET, BENCH]);
-    let bench = sim.cards(Category::PeopleStuff)[3].clone();
+    assert_eq!(
+        types(&sim.cards(Category::PeopleStuff)),
+        [PATH, PACKED_EARTH, WATER, SWINGSET, BENCH]
+    );
+    let bench = sim.cards(Category::PeopleStuff)[4].clone();
     assert_eq!(
         (bench.price, bench.rating, bench.category),
         (Money(100), Rating::Good, Category::PeopleStuff)
@@ -44,7 +47,10 @@ fn ranger_class_unlocks_the_gated_cards() {
         assert_eq!(unlocked(&sim), expected, "{class:?}");
     }
     let people = types(&sim.cards(Category::PeopleStuff));
-    assert_eq!(people, [PATH, WATER, SWINGSET, MERRY_GO_ROUND, BENCH, RANGER_AWARD, RIZZO_AWARD]);
+    assert_eq!(
+        people,
+        [PATH, PACKED_EARTH, WATER, SWINGSET, MERRY_GO_ROUND, BENCH, RANGER_AWARD, RIZZO_AWARD]
+    );
 }
 
 #[test]

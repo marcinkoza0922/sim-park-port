@@ -1,15 +1,15 @@
 //! A hand-built showcase park for examples and golden tests, until the sim's map generator
 //! lands: ponds with shallow and deep water, paths with a bridge and a joined entrance,
-//! plants of every category (some dead), structures (some in use), fires, animals walking,
-//! standing and turning, and visitors in several colour sets.
+//! plants of every category (some dead), structures in each phase of a visit, fires, animals
+//! and visitors walking and turning, and visitors in several colour sets (set 0 among them).
 //!
 //! Also the two terrain-and-path rules the showcase needs, written the way R2 §3 and R4
 //! describe them. The sim owns the real versions; these are for hand-built views.
 
 use park_assets::GameData;
 use park_sim::{
-    Axis, ColourSet, Creature, Dir, Facing, InUse, Level, Motion, ObjectId, ObjectType, ParkView,
-    PlacedObject, TILE_COUNT, Terrain, Tile,
+    ColourSet, Creature, Dir, InUse, Level, Motion, ObjectId, ObjectType, ParkView, PlacedObject,
+    TILE_COUNT, Terrain, Tile, TurnState, UsePhase,
 };
 
 /// The showcase is laid out around this tile.
@@ -102,19 +102,23 @@ fn place(view: &mut ParkView, data: &GameData, n: u16, u: i32, v: i32) -> Option
     view.insert_object(object).ok()
 }
 
-fn creature(n: u16, u: i32, v: i32, progress: u8, facing: u8, motion: Motion) -> Option<Creature> {
+fn creature(n: u16, u: i32, v: i32, progress: u8, motion: Motion) -> Option<Creature> {
     Some(Creature {
         object_type: ObjectType(n),
         tile: at(u, v)?,
         progress,
-        facing: Facing(facing),
         motion,
         colours: (n == 0).then_some(ColourSet(0)),
     })
 }
 
-const fn walk(axis: Axis, toward: bool) -> Motion {
-    Motion::Walking { axis, toward }
+const fn walk(dir: Dir) -> Motion {
+    Motion::Walking(dir)
+}
+
+fn turn(state: u8, tick: u8) -> Motion {
+    let state = TurnState::new(state).unwrap_or(TurnState::ALL[0]);
+    Motion::Turning { state, tick }
 }
 
 /// The showcase park. Seasons, cold level and layers are left at their defaults; set them
@@ -134,7 +138,7 @@ pub fn showcase(data: &GameData) -> ParkView {
     ] {
         for (u, v) in (u0..=u1).flat_map(|u| (v0..=v1).map(move |v| (u, v))) {
             if let Some(t) = at(u, v) {
-                view.set_terrain(t, Terrain { level, soil: true, moist: true, edges: 0 });
+                view.set_terrain(t, Terrain { level, moist: true, edges: 0 });
             }
         }
     }
@@ -150,11 +154,18 @@ pub fn showcase(data: &GameData) -> ParkView {
     let swings = place(&mut view, data, 177, 1, -2);
     let hot_dog = place(&mut view, data, 180, 5, -1);
     let carousel = place(&mut view, data, 181, 0, 5);
-    place(&mut view, data, 178, 6, 2);
+    let gazebo = place(&mut view, data, 178, 6, 2);
     place(&mut view, data, 187, -1, -2);
-    for (id, set) in [(swings, 7), (carousel, 40), (hot_dog, 61)] {
+    // Visits in each phase, one in a shirt from the sets past 65, and a rented gazebo (set
+    // 0, still substituted).
+    for (id, set, phase, frame) in [
+        (swings, 7, UsePhase::Using, 2),
+        (carousel, 94, UsePhase::Using, 5),
+        (hot_dog, 61, UsePhase::Arriving, 1),
+        (gazebo, 0, UsePhase::Leaving, 2),
+    ] {
         let Some(id) = id else { continue };
-        let use_ = InUse { visitor: ObjectId(0), colours: ColourSet(set) };
+        let use_ = InUse { colours: ColourSet(set), phase, frame };
         view.edit_object(id, |s| s.in_use = Some(use_));
     }
     // Fires and their aftermath.
@@ -182,24 +193,26 @@ pub fn showcase(data: &GameData) -> ParkView {
     place(&mut view, data, 100, -4, 2);
     compute_joins(&mut view, data);
     // Creatures: visitors on the paths, animals among the trees and in the pond.
+    // The first visitor has colour set 0, drawn without substitution.
     let creatures = [
-        creature(0, -3, 3, 30, 1, walk(Axis::Y, true)),
-        creature(0, -3, 6, 20, 5, walk(Axis::Y, false)),
-        creature(0, 0, -1, 10, 1, walk(Axis::X, true)),
-        creature(0, 3, -1, 24, 3, walk(Axis::X, false)),
-        creature(0, -2, -1, 24, 2, Motion::Standing),
-        creature(101, -4, -2, 24, 1, walk(Axis::X, true)),
-        creature(101, 0, -6, 40, 6, walk(Axis::Y, false)),
-        creature(110, 2, -4, 24, 3, Motion::Turning),
-        creature(123, -3, -3, 24, 7, Motion::Standing),
-        creature(130, -1, -5, 24, 1, walk(Axis::X, true)),
-        creature(144, 5, -6, 18, 6, walk(Axis::Y, true)),
-        creature(157, -5, 2, 24, 2, walk(Axis::X, false)),
-        creature(206, -2, 4, 24, 1, Motion::Standing),
-        creature(171, 7, 0, 24, 5, Motion::Standing),
+        creature(0, -3, 3, 30, walk(Dir::Sw)),
+        creature(0, -3, 6, 30, walk(Dir::Ne)),
+        creature(0, 0, -1, 9, walk(Dir::Se)),
+        creature(0, 3, -1, 24, walk(Dir::Nw)),
+        creature(0, -2, -1, 24, turn(2, 0)),
+        creature(101, -4, -2, 24, walk(Dir::Se)),
+        creature(101, 0, -6, 40, walk(Dir::Ne)),
+        creature(110, 2, -4, 24, turn(3, 1)),
+        creature(123, -3, -3, 24, turn(7, 0)),
+        creature(130, -1, -5, 24, walk(Dir::Se)),
+        creature(144, 5, -6, 30, walk(Dir::Sw)),
+        creature(157, -5, 2, 24, walk(Dir::Nw)),
+        creature(206, -2, 4, 34, walk(Dir::Ne)),
+        creature(171, 7, 0, 24, turn(5, 0)),
     ];
     for (i, c) in creatures.into_iter().flatten().enumerate() {
-        let colours = c.colours.map(|_| ColourSet(u8::try_from(i * 13 % 66).unwrap_or(0)));
+        let set = |_| ColourSet(u8::try_from(i * 25 % usize::from(ColourSet::COUNT)).unwrap_or(0));
+        let colours = c.colours.map(set);
         view.insert_creature(Creature { colours, ..c });
     }
     view

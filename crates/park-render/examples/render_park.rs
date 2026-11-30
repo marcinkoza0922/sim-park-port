@@ -22,8 +22,8 @@ use park_render::{
     RenderTime, demo, synthetic,
 };
 use park_sim::{
-    Axis, Climate, ColourSet, Command, Creature, Difficulty, Facing, Layers, Motion, ObjectType,
-    ParkView, PlacedObject, Sim, Tables, Tile, Vegetation,
+    Climate, ColourSet, Command, Creature, Difficulty, Dir, Layers, Motion, ObjectType, ParkView,
+    PlacedObject, Sim, Tables, Tile, Vegetation,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -153,12 +153,8 @@ fn dense_park() -> Result<ParkView, park_sim::PlaceError> {
             object_type: ObjectType(animal),
             tile: anchor,
             progress: u8::try_from(i % 49).unwrap_or(24),
-            facing: Facing(u8::try_from(i % 8 + 1).unwrap_or(1)),
-            motion: Motion::Walking {
-                axis: if i % 2 == 0 { Axis::X } else { Axis::Y },
-                toward: true,
-            },
-            colours: Some(ColourSet(u8::try_from(i % 66).unwrap_or(0))),
+            motion: Motion::Walking(Dir::ALL.get(i % 4).copied().unwrap_or(Dir::Se)),
+            colours: Some(ColourSet(u8::try_from(i % usize::from(ColourSet::COUNT)).unwrap_or(0))),
         });
     }
     Ok(view)

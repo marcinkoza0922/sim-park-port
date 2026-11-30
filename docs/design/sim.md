@@ -2,14 +2,17 @@
 
 How the port runs a park: a headless, deterministic simulation driven by commands and fixed
 ticks. Behaviour comes from the reviewed specs in `docs/research/behaviour/`
-(`clock-and-money.md` R1, `park-rendering.md` §3, §11 and §13 R2, `objects.md` R4); this note
-records the decisions the port makes on top of them.
+(`clock-and-money.md` R1, `park-rendering.md` §3, §11 and §13 R2, `objects.md` R4,
+`plants.md` R5, `animals.md` R6, `visitors.md` R7); this note records the decisions the port
+makes on top of them.
 
-Status: wave 2 task 2A. Calendar and climate, money, placement and removal for every
+Status: wave 2 tasks 2A and 2F. Calendar and climate, money, placement and removal for every
 category, terrain changes, path joins, card availability and ratings, the arrival queue's
-enqueue rules, random maps, saves and the `sim-harness` binary are in. The weekly ecology
-(health, feeding, reproduction, growth, arrivals) is wave 3 (3A–3E), against later specs;
-the hook it plugs into is in place.
+enqueue rules, random maps, saves and the `sim-harness` binary are in. 2F brought them in
+line with R5–R7 and added the creature and facility state the renderer draws from (turning
+states, use phases). The weekly ecology (health, feeding, reproduction, growth, arrivals)
+and the per-tick movement of animals, visitors and facility animations are wave 3 (3A–3E);
+the hooks they plug into are in place.
 
 ## Decisions fixed by the contract
 
@@ -47,9 +50,12 @@ These are fixed for the wave. Changing them needs the coordinator.
 
 ### Who owns what
 
-- The sim owns creature tile, progress, facing, motion and "in use" states.
-- The renderer owns idle and looping animation frames, driven by its `RenderTime`, so the
-  sim has no frame counters for decoration.
+- The sim owns creature tile, progress and motion (walking direction, or turning state 1–8
+  and the tick within the turn), and a facility's use state (phase and frame position).
+  These are movement state in the original too (`animals.md` §2, `visitors.md` §5), and the
+  renderer picks walking, turning and in-use frames from them alone.
+- The renderer owns only the idle animation the specs leave open (the fires' loop), driven
+  by its `RenderTime`, so the sim has no frame counters for decoration.
 - The layer mask is sim state (`Command::SetLayers`) because it's saved with the park. The
   map window's own layer choice is the shell's until the window closes.
 - Picking is the renderer's: commands that act on "the topmost visible thing under the
@@ -70,6 +76,16 @@ These are fixed for the wave. Changing them needs the coordinator.
   `fnv1a`; `Climate::temperature`, `Vegetation::for_temperature`, `Budget::new_game`,
   `ParkView::creature_tiles`; constants `CHEAT_MONEY`, `MONEY_CAP`, `QUEUE_LEN`,
   `HINT_AFTER`, `SAVE_VERSION`, the gated card numbers.
+- Changed by 2F (R5–R7):
+  - added: `TurnState` (1–8 with `from`, `to`, `group`, `mirrored`, `between`), `UsePhase`,
+    `Motion::side`, `mirrored` and `heading`, `ObjectType::PACKED_EARTH`, `GARBAGE` and
+    `is_ground_covering` (inside the crate, `World::start_motion` for wave 3's births and
+    arrivals, and `arrivals::take_next`);
+  - breaking: `Motion` is `Walking(Dir)` or `Turning { state, tick }` (no `Standing`;
+    `Axis` and `Facing` are gone, and so is `Creature::facing`); `InUse` is
+    `{ colours, phase, frame }` (no visitor handle); `Terrain` has no `soil` (it was the
+    moist bit), nor has `TileState`; `ColourSet::COUNT` is 108; `Sim::arrival_queue` lists
+    newest first; `SAVE_VERSION` is 2.
 - `Tables` holds the object table, per-type art flags (card, autumn, winter, dead images) and
   animation definitions; `Tables::from_game_data` builds it from `park_assets::GameData`, and
   tests build it by hand.
@@ -91,10 +107,11 @@ These are fixed for the wave. Changing them needs the coordinator.
 | `terrain.rs` | level changes with cascades, edge masks and removal of what can't stand |
 | `paths.rs` | entrances and path join masks |
 | `cards.rs` | availability, price, rating, free units, the card strip |
-| `arrivals.rs` | the arrival queue's enqueue rules |
+| `arrivals.rs` | the arrival queue's enqueue rules (a stack, newest first) |
+| `motion.rs` | creature motion: walking directions, the turning states 1–8 and their turn groups |
 | `weekly.rs` | the week's order, the climate update, the year-end, and the subsystem registry |
 | `mapgen.rs` | random terrain and the start origin |
-| `save.rs`, `save/codec.rs` | the save format |
+| `save.rs`, `save/codec.rs`, `save/motion.rs` | the save format |
 | `clock.rs`, `money.rs`, `object.rs`, `tile.rs`, `view.rs`, `tables.rs`, `command.rs`, `rng.rs` | contract types and their formulas |
 | `tests.rs`, `tests/` | rule tests on synthetic tables (`tests/support.rs` builds them) |
 
@@ -137,6 +154,32 @@ pub fn registry() -> Vec<Box<dyn Subsystem>> {
   event list, plus the shared rules (`remove_object`, `remove_creature`, `add_individual`,
   `on_added` for the arrival queue, `change_level`, `population`, `accepts`).
 
+## Creatures and facilities
+
+What the renderer draws from (2F; the rules that change it are wave 3's):
+
+- **`Creature`**: type, tile, progress *v* (0–48, 24 the centre), `Motion` and, for
+  visitors, a `ColourSet` (0–107). There is no standing state: animals and visitors are
+  always walking or turning (`animals.md` §2, `visitors.md` §3).
+- **`Motion::Walking(Dir)`**: NE (−*y*), SE (+*x*), SW (+*y*) or NW (−*x*). The frame is
+  ⌊*p* / *S*⌋ into `Toward` or `Away` (`animals.md` §6), so the progress is the walking
+  animation; nothing else counts.
+- **`Motion::Turning { state, tick }`**: the turning state 1–8 of `animals.md` §5 (R2's
+  "facing values"), from one direction to a perpendicular one, and the ticks spent in the
+  turn from 0. A turn lasts max(*m*, 1) ticks, *m* = ⌊`Turn` entries / 4⌋; the movement
+  rules that advance it are 3B's and 3C's. `TurnState` carries R6's table: `from`, `to`,
+  the turn `group` (0, 1, 2, 3, 3, 0, 1, 2) and `mirrored` (5–8).
+- **New animals** (placement here; births and arrivals in wave 3) start at the centre, turn
+  tick 0, walking in a random direction (`animals.md` §8): birds without an `Away` list SE
+  or SW, birds with one and the jumping fish NE or NW, everything else any of the four. One
+  draw.
+- **`InUse { colours, phase, frame }`** on a facility (`visitors.md` §5): `UsePhase`
+  `Arriving` (`Toward`), `Using` (`Loop`) or `Leaving` (`Away`), and the entry of that list
+  shown now, advancing one per tick. The visitor inside isn't a creature while it lasts, so
+  there is no visitor handle; the facility keeps its colour set. "Free" is `None`. R7's
+  "reserved" state (a visitor walking in from the entrance, still drawn as the still) is left
+  to 3C, which will add it alongside the walking rules.
+
 ## Decisions made without a spec
 
 Each of these is a reasonable reading where a spec is silent or ambiguous; the ones worth
@@ -150,11 +193,9 @@ checking against the original are repeated under [Open questions](#open-question
   the current terrain (all land if no map was generated), resets everything else, and sets
   the temperature for the start step. The vegetation stays green and the cold level 0 until
   the first weekly update, as R1 says.
-- **New maps and moisture:** only water tiles start moist (R4 leaves it open, R5 is asked to
-  settle it). This is also the literal reading of "water, or water since it was generated".
-- **Moisture survives saving.** R4 says moist means "water since generated *or loaded*",
-  which suggests the original resets it on load. Our saves keep it, so a load is exact and
-  the state hash is meaningful. `.PRK` import (M8) may reset it.
+- **Moisture** (settled by `plants.md` §7): new maps start moist on water and on land
+  below height 110 (R2's "soil bit" is the moist bit, so `Terrain` has one flag). Making a
+  tile water sets it, nothing clears it, and it is saved and loaded with the park.
 
 **Placement**
 
@@ -172,7 +213,10 @@ checking against the original are repeated under [Open questions](#open-question
 - **Structures:** footprint tiles off the map or holding a fixed object give `Occupied`;
   otherwise a tile whose level the type doesn't allow gives `Terrain`. Both are silent.
 - Structures remove the animals and visitors on their **land** footprint tiles (cause
-  `Terrain`). **Paths don't** remove anything: creatures stand and walk on paths.
+  `Terrain`). **Ground coverings** (Dirt Path, Packed Earth, Garbage; settled by
+  `objects.md`, People Stuff step 4) remove nothing and make land developed but not
+  occupied. They are recognised by type number (173, 174, 188), as the spec names them:
+  Packed Earth is plain People Stuff in the table.
 - **Water tool:** charges its $100 price to People Stuff when it changes the tile; on deep
   water it does nothing (refused `Terrain`) and charges nothing.
 - **People Stuff free units** (never granted in the shipped game): treated like natural
@@ -180,9 +224,9 @@ checking against the original are repeated under [Open questions](#open-question
   success, or the full price charged without an affordability check) is not reproduced,
   so money can't go negative.
 - Free-unit entries are removed from `ParkView::free_units` when they reach 0.
-- A new animal stands at its tile's centre (`PROGRESS_CENTRE`), `Standing`, with a random
-  facing 1–8 (one generator draw). Plants and animals get an `Individual` at full health
-  (*h*<sub>max</sub>) and age 0; structures get none.
+- A new animal starts walking from its tile's centre as `animals.md` §8 says (see
+  [Creatures and facilities](#creatures-and-facilities)). Plants and animals get an
+  `Individual` at full health (*h*<sub>max</sub>) and age 0; structures get none.
 - The attracts rule uses the **placed** type (the sapling for a tree card), as "its type"
   reads in R4.
 
@@ -194,8 +238,8 @@ checking against the original are repeated under [Open questions](#open-question
   Water tool and every cascaded change; objects removed by a level change report `Terrain`.
 - **Edge masks after edits** use the true edge neighbours (sides off the map never set).
   The generator's row-wrap quirk (R2 §3) only exists on freshly generated maps.
-- Visitors aren't in the object table; terrain changes never remove them. The Net ignores
-  them.
+- Visitors aren't in the object table. Their built-in type is land only (`visitors.md`
+  §7), so a tile turning to water removes them like a land animal. The Net ignores them.
 
 **Money, cards and cheats**
 
@@ -205,10 +249,16 @@ checking against the original are repeated under [Open questions](#open-question
   table price ($200 too).
 - Cheat words match ignoring case and only with a park open. WARBUCKS, MERRYMERRY and
   BEAUREGARD act and emit `Event::Cheat(word)`; the other words (R9's) are ignored for now.
-- The year-end visitor count is the number of visitor creatures in the park.
-- Pass B visits trees ("one plant category", R1; R5 is asked to confirm).
+- The year-end visitor count is the number of visitor creatures in the park; visitors
+  inside facilities aren't creatures, so they aren't counted, as `visitors.md` §10 says.
+- Pass B visits trees (confirmed by R5; `clock-and-money.md` is corrected).
 
-## Save format (version 1)
+**The arrival queue** (settled by `objects.md` and `visitors.md` §1): a stack of at most
+20 types, each at most once. `State::arrivals` is stored newest first: a new type goes in at
+the front, the weekly arrival (wave 3) takes the front, and adding to a full queue first
+drops the oldest entry at the back. A type already queued stays where it is.
+
+## Save format (version 2)
 
 Little-endian throughout; counts are u32; strings are a u32 length and UTF-8 bytes. Enums are
 stored as their index in declaration order (`Difficulty`, `Climate` in setup-screen order,
@@ -216,21 +266,22 @@ stored as their index in declaration order (`Difficulty`, `Climate` in setup-scr
 
 | Part | Contents |
 |---|---|
-| header | `SPRK`, version u32 = 1 |
+| header | `SPRK`, version u32 = 2 |
 | sim | seed u32, generator state u32, tick in week u32, park open u8, MERRYMERRY u8 |
-| hint | has-last u8, last tile state (level u8, edges u8, soil, moist, developed, occupied u8 each), count u32 |
-| arrivals | count, type u16 each |
+| hint | has-last u8, last tile state (level u8, edges u8, moist, developed, occupied u8 each), count u32 |
+| arrivals | count, type u16 each, newest (next to arrive) first |
 | park | name, difficulty u8, climate u8, step u32, temperature i32, vegetation u8, cold level u8, money i32, the 7 budget lines i32 (panel order), ranger class u8, free units (count, type u16 + units u16), layers u8, BEAUREGARD u8, paused u8, start origin 2 × i32 |
-| terrain | 16 384 bytes, row-major: bits 0–1 level, bit 2 soil, bit 3 moist, bits 4–7 edge mask |
-| objects | next handle u32; count; per object in handle order: handle u32, type u16, anchor x u8 y u8, footprint u8, dead u8, joins u8, in-use u8, visitor handle u32, colour set u8 |
-| creatures | count; per creature grouped by tile (row-major) in arrival order: handle u32, type u16, tile x u8 y u8, progress u8, facing u8, motion u8 (0 standing, 1 turning, 2 walking), axis u8 (0 x, 1 y), toward u8, has colours u8, colour set u8 |
+| terrain | 16 384 bytes, row-major: bits 0–1 level, bit 2 clear, bit 3 moist, bits 4–7 edge mask |
+| objects | next handle u32; count; per object in handle order: handle u32, type u16, anchor x u8 y u8, footprint u8, dead u8, joins u8, in-use u8, colour set u8, phase u8 (0 arriving, 1 in use, 2 leaving), frame u8 (the last three 0 when free) |
+| creatures | count; per creature grouped by tile (row-major) in arrival order: handle u32, type u16, tile x u8 y u8, progress u8 (0–48), motion u8 (0 walking, 1 turning), direction u8 (walking: 0 NE, 1 SE, 2 SW, 3 NW) or turning state u8 (1–8), turn tick u8 (0 when walking), has colours u8, colour set u8 (0–107) |
 | individuals | count; handle u32, health u8, age u32 |
 | subsystems | count; per subsystem: name, length u32, its bytes |
 
 Loading checks the magic and version, every enum and flag, tiles on the map, footprints free
 and handles unique and below the next handle, and refuses trailing bytes or a subsystem
 section no registered subsystem claims. A later version bumps `SAVE_VERSION` and either
-converts or refuses older saves.
+converts or refuses older saves. Version 2 (2F) refuses version 1 saves: there is no
+converter, since version 1 only existed during wave 2.
 
 ## sim-harness
 
@@ -287,14 +338,18 @@ Easy Continental Warm park, three trees, a bench with a three-tile path from its
 two daisies, a pond tile dug and filled in, the maple bulldozed a month later, then on past
 the first year-end to step 50. `tests/m4.rs` runs it twice, checks the output and hash are
 identical and equal to the recorded hash, and replays its log. A rule change that changes
-the scenario updates the recorded hash in the same commit, saying why.
+the scenario updates the recorded hash in the same commit, saying why. 2F re-recorded it
+(`0xe3a8_74fb_8730_7abd`): save version 2, moist low land on the generated map, and the
+queue stored newest first.
 
 ## Testing
 
 - Unit tests on synthetic tables (`src/tests/`): every placement, removal and terrain rule,
   path joins, free units and the hint counter, cards and ratings, cheats, the week's order
   and the subsystem phases (with a probe subsystem), the year-end, map generation and the
-  start origin, save round trips and corrupt saves.
+  start origin and moist land, the arrival stack, ground coverings, new animals' directions,
+  turning states and their groups, save round trips of every motion and use phase, and
+  corrupt saves.
 - `tests/game_data.rs` over the player's files (skipped without them): card counts per
   category and class, every card placeable on suitable terrain, real placements (elm
   sapling, Mallard's water form, Swingset entrance joining a path), Tropical ratings.
@@ -314,12 +369,23 @@ Questions for research (also in the 2A hand-off):
    Water tool reset it?
 4. **Edge masks after edits** at x = 0 and x = 127: does the original's edit code use the
    row-wrap neighbours like the generator?
-5. **Paths and creatures.** Does placing a path remove the animals and visitors on its tile,
-   as R4's structure rule reads literally?
+5. ~~**Paths and creatures.**~~ Answered (`objects.md`, People Stuff step 4): Dirt Path,
+   Packed Earth and Garbage are ground coverings and remove nothing.
 6. **MERRYMERRY.** Does it persist across new parks in a session, and is it saved?
-7. **Moisture** on new maps (R5 already has it) and whether loading a park resets it.
-8. **Rating, moist case.** "Classes shifted one step drier": confirmed as the plant's
-   classes shifted down one bit (wet → moderate, moderate → dry)?
-9. **New animals:** initial facing and sub-tile position at placement (R6).
+7. ~~**Moisture.**~~ Answered (`plants.md` §7): water and land below height 110 start moist;
+   it is saved and loaded, never cleared.
+8. ~~**Rating, moist case.**~~ Answered (`plants.md` §7): wet → moderate, moderate → dry.
+9. ~~**New animals.**~~ Answered (`animals.md` §8): at the centre, walking in a random
+   direction chosen by species.
 10. **Temperature before the first weekly update** of a new park: what does the original
     hold (it matters only for displays)?
+
+Questions from 2F (the sync with R5–R7):
+
+11. **Reserved facilities.** `visitors.md` §5's "reserved" state (from a visitor setting
+    off from the entrance until it enters) isn't in `InUse` yet; 3C adds it, either as a
+    fourth phase that draws no frame or as its own flag. Both fit the save layout's phase
+    byte.
+12. **Speed before a definition is read** (`animals.md` §7, `visitors.md` §6): the port
+    reads every definition at load, so species move at their real `Speed` from the start,
+    as both specs allow. Worth remembering when comparing walks with the reference game.

@@ -3,7 +3,7 @@
 use park_platform::{Framebuffer, Size};
 use park_sim::{Layers, Level, Motion, ParkView};
 
-use super::{T, camera, creature, object, renderer, set_level, tile};
+use super::{T, WALK_SE, camera, creature, object, renderer, set_level, tile};
 use crate::overview::colour;
 use crate::{Camera, OVERVIEW_SIZE, Rect, RenderTime};
 
@@ -31,7 +31,7 @@ fn picks_the_frontmost_opaque_pixel() {
 fn picking_tests_only_drawn_things_on_the_asked_layers() {
     let mut view = ParkView::new();
     let tree = view.insert_object(object(3, T.0, T.1)).unwrap();
-    let visitor = view.insert_creature(creature(0, T, 24, 1, Motion::Standing));
+    let visitor = view.insert_creature(creature(0, T, 24, WALK_SE));
     let r = renderer();
     let cam = camera();
     let (x, y) = cam.anchor(T.0, T.1);
@@ -49,8 +49,8 @@ fn picking_tests_only_drawn_things_on_the_asked_layers() {
 #[test]
 fn creature_strips_are_picked_too() {
     let mut view = ParkView::new();
-    let walk = Motion::Walking { axis: park_sim::Axis::X, toward: true };
-    let animal = view.insert_creature(creature(101, T, 24, 1, walk));
+    let walk = Motion::Walking(park_sim::Dir::Se);
+    let animal = view.insert_creature(creature(101, T, 24, walk));
     let r = renderer();
     let cam = camera();
     let (x, y) = cam.anchor(T.0, T.1);
@@ -74,16 +74,20 @@ fn off_map_pixels_have_no_tile() {
 #[test]
 fn picking_uses_the_last_drawn_frame() {
     let mut view = ParkView::new();
-    let fish = view.insert_creature(creature(206, T, 24, 1, Motion::Standing));
+    let fish = view.insert_creature(creature(206, T, 24, Motion::Walking(park_sim::Dir::Ne)));
+    let fire = view.insert_object(object(190, T.0 + 3, T.1)).unwrap();
     let mut r = renderer();
     let cam = camera();
     let mut fb = Framebuffer::new(Size::new(640, 480));
     // Every synthetic frame is the same shape, so the hit doesn't depend on the frame; this
-    // checks that picking after a draw at another time still works.
+    // checks that picking after a draw at another time still works. The fish's frame comes
+    // from its progress, the fire's from the time.
     let (x, y) = cam.anchor(T.0, T.1);
+    let (fx, fy) = cam.anchor(T.0 + 3, T.1);
     for ms in [0, 250, 5000] {
         r.draw(&mut fb, &view, &cam, RenderTime(ms));
         assert_eq!(r.pick(&view, &cam, x, y - 30, Layers::ALL).creature, Some(fish));
+        assert_eq!(r.pick(&view, &cam, fx, fy - 21, Layers::ALL).object, Some(fire));
     }
 }
 
@@ -103,13 +107,13 @@ fn overview_colours_follow_the_priority_rules() {
         view.insert_object(object(n, x, 5)).unwrap();
     }
     view.insert_object(object(177, 20, 5)).unwrap();
-    view.insert_creature(creature(0, (30, 5), 24, 1, Motion::Standing));
-    view.insert_creature(creature(101, (31, 5), 24, 1, Motion::Standing));
-    view.insert_creature(creature(130, (32, 5), 24, 1, Motion::Standing));
-    view.insert_creature(creature(157, (33, 5), 24, 1, Motion::Standing));
+    view.insert_creature(creature(0, (30, 5), 24, WALK_SE));
+    view.insert_creature(creature(101, (31, 5), 24, WALK_SE));
+    view.insert_creature(creature(130, (32, 5), 24, WALK_SE));
+    view.insert_creature(creature(157, (33, 5), 24, WALK_SE));
     // A mammal arrived first on the tree's tile, then a visitor.
-    view.insert_creature(creature(101, (10, 5), 24, 1, Motion::Standing));
-    view.insert_creature(creature(0, (10, 5), 24, 1, Motion::Standing));
+    view.insert_creature(creature(101, (10, 5), 24, WALK_SE));
+    view.insert_creature(creature(0, (10, 5), 24, WALK_SE));
     let r = renderer();
     let image = r.overview(&view, Layers::ALL, 93);
     assert_eq!(image.len(), OVERVIEW_SIZE * OVERVIEW_SIZE);

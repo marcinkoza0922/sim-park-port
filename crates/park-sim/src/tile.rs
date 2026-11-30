@@ -144,9 +144,9 @@ pub struct Terrain {
     /// shallow water, sides whose neighbour is land. Always 0 on land. Stored, not
     /// recomputed when drawing, because of the generator's row-wrap quirk (§3).
     pub edges: u8,
-    /// The soil attribute (terrain byte bit 3), used by placement rules.
-    pub soil: bool,
-    /// Water now, or water at some point since the map was generated or loaded.
+    /// Moist (terrain byte bit 3, R2's "soil bit"; `plants.md` §7): water, low-lying land of
+    /// a generated map (height below 110), or water at any time since the map was generated.
+    /// Making a tile water sets it; nothing clears it. Saved with the park.
     pub moist: bool,
 }
 

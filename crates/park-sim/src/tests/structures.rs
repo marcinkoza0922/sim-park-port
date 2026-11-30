@@ -3,8 +3,8 @@
 
 use super::support::*;
 use crate::{
-    Command, Creature, Dir, Event, Facing, Level, Money, Motion, ObjectType, PROGRESS_CENTRE,
-    PlacedObject, Refusal, Removal,
+    Command, Creature, Dir, Event, Level, Money, Motion, ObjectType, PROGRESS_CENTRE, PlacedObject,
+    Refusal, Removal,
 };
 
 fn joins(sim: &crate::Sim, x: i32, y: i32) -> u8 {
@@ -54,8 +54,7 @@ fn structures_clear_creatures_from_their_land_tiles() {
         object_type: ObjectType::VISITOR,
         tile: tile(10, 10),
         progress: PROGRESS_CENTRE,
-        facing: Facing(1),
-        motion: Motion::Standing,
+        motion: Motion::Walking(Dir::Nw),
         colours: None,
     });
     let ev = place(&mut sim, SWINGSET, tile(10, 10));
@@ -65,10 +64,42 @@ fn structures_clear_creatures_from_their_land_tiles() {
         object_type: ObjectType::VISITOR,
         cause: Removal::Terrain
     }));
-    // A path doesn't clear the tile.
-    let deer = placed_id(&place(&mut sim, DEER, tile(30, 30)));
-    placed_id(&place(&mut sim, PATH, tile(30, 30)));
-    assert!(sim.view().creature(deer).is_some());
+}
+
+#[test]
+fn ground_coverings_develop_land_without_occupying_or_clearing_it() {
+    // Garbage has no card (litter places it); give it one to place it here.
+    let mut tables = tables();
+    tables.art.insert(GARBAGE, crate::Art { card: true, ..crate::Art::default() });
+    let mut sim = park_with(tables);
+    for (x, covering) in [(30, PATH), (32, PACKED_EARTH), (34, GARBAGE)] {
+        let t = tile(x, 30);
+        let deer = placed_id(&place(&mut sim, DEER, t));
+        let visitor = sim.view_mut().insert_creature(Creature {
+            object_type: ObjectType::VISITOR,
+            tile: t,
+            progress: PROGRESS_CENTRE,
+            motion: Motion::Walking(Dir::Se),
+            colours: None,
+        });
+        let ev = place(&mut sim, covering, t);
+        let id = placed_id(&ev);
+        assert!(!ev.iter().any(|e| matches!(e, Event::Removed { .. })), "{covering:?}: {ev:?}");
+        assert!(sim.view().creature(deer).is_some() && sim.view().creature(visitor).is_some());
+        assert!(sim.is_developed(t), "{covering:?}");
+        assert!(!sim.is_occupied(t), "{covering:?}");
+        // Animals may still be placed there; plants may not (a fixed object is there).
+        placed_id(&place(&mut sim, DEER, t));
+        let ev = place(&mut sim, BLUEBELL, t);
+        assert_eq!(ev, [Event::Refused { object_type: Some(BLUEBELL), reason: Refusal::Occupied }]);
+        assert_eq!(sim.view().object_at(t), Some(id));
+    }
+    // Any other structure, even a 1 × 1 one, occupies its tile.
+    let t = tile(36, 30);
+    placed_id(&place(&mut sim, BENCH, t));
+    assert!(sim.is_occupied(t) && sim.is_developed(t));
+    let ev = place(&mut sim, DEER, t);
+    assert_eq!(ev, [Event::Refused { object_type: Some(DEER), reason: Refusal::Occupied }]);
 }
 
 #[test]

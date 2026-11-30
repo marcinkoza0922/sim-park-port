@@ -1,8 +1,9 @@
-//! Our own save format (roadmap D5), version 1. Layout: `docs/design/sim.md`, Save format.
+//! Our own save format (roadmap D5), version 2. Layout: `docs/design/sim.md`, Save format.
 //! It covers the whole sim state, so `Sim::state_hash` (FNV-1a over these bytes) is a hash
 //! of the state.
 
 mod codec;
+mod motion;
 
 use std::collections::BTreeMap;
 
@@ -11,16 +12,14 @@ pub use codec::{Reader, Writer};
 use crate::LoadError;
 use crate::clock::{Calendar, Climate, Vegetation};
 use crate::money::{Budget, Difficulty, Money, RangerClass};
-use crate::object::{
-    Axis, ColourSet, Creature, Facing, InUse, Motion, ObjectId, ObjectType, PlacedObject,
-};
+use crate::object::{Creature, ObjectId, ObjectType, PROGRESS_MAX, PlacedObject};
 use crate::state::{HintCounter, Individual, State, TileState};
 use crate::tile::{Level, TILE_COUNT, Terrain, Tile};
 use crate::view::{Layers, ParkView};
 use crate::weekly::Subsystem;
 
 pub const MAGIC: &[u8; 4] = b"SPRK";
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 fn corrupt(what: impl Into<String>) -> LoadError {
     LoadError::Corrupt(what.into())
@@ -43,13 +42,16 @@ fn level_from(code: u8) -> Result<Level, LoadError> {
     }
 }
 
-/// One byte per tile: bits 0–1 level, bit 2 soil, bit 3 moist, bits 4–7 edge mask.
+/// One byte per tile: bits 0–1 level, bit 2 clear, bit 3 moist, bits 4–7 edge mask.
 fn pack_terrain(t: Terrain) -> u8 {
-    level_code(t.level) | u8::from(t.soil) << 2 | u8::from(t.moist) << 3 | (t.edges & 0x0F) << 4
+    level_code(t.level) | u8::from(t.moist) << 3 | (t.edges & 0x0F) << 4
 }
 
 fn unpack_terrain(b: u8) -> Result<Terrain, LoadError> {
-    Ok(Terrain { level: level_from(b & 3)?, soil: b & 4 != 0, moist: b & 8 != 0, edges: b >> 4 })
+    if b & 4 != 0 {
+        return Err(corrupt(format!("terrain byte {b:#04x}")));
+    }
+    Ok(Terrain { level: level_from(b & 3)?, moist: b & 8 != 0, edges: b >> 4 })
 }
 
 fn tile(w: &mut Writer, t: Tile) {
@@ -86,14 +88,13 @@ pub fn save(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
     let h = state.hint.last.unwrap_or(TileState {
         level: Level::Land,
         edges: 0,
-        soil: false,
         moist: false,
         developed: false,
         occupied: false,
     });
     w.u8(level_code(h.level));
     w.u8(h.edges);
-    for flag in [h.soil, h.moist, h.developed, h.occupied] {
+    for flag in [h.moist, h.developed, h.occupied] {
         w.bool(flag);
     }
     w.u32(state.hint.count);
@@ -164,10 +165,7 @@ fn save_view(w: &mut Writer, v: &ParkView) {
         w.u8(o.footprint);
         w.bool(o.dead);
         w.u8(o.joins);
-        w.bool(o.in_use.is_some());
-        let u = o.in_use.unwrap_or(InUse { visitor: ObjectId(0), colours: ColourSet(0) });
-        w.u32(u.visitor.0);
-        w.u8(u.colours.0);
+        motion::write_in_use(w, o.in_use);
     }
     // Creatures grouped by tile in arrival order, so loading rebuilds the per-tile lists.
     w.len(v.creatures().count());
@@ -178,16 +176,7 @@ fn save_view(w: &mut Writer, v: &ParkView) {
             w.u16(c.object_type.0);
             tile(w, c.tile);
             w.u8(c.progress);
-            w.u8(c.facing.0);
-            let (motion, axis, toward) = match c.motion {
-                Motion::Standing => (0, 0, false),
-                Motion::Turning => (1, 0, false),
-                Motion::Walking { axis: Axis::X, toward } => (2, 0, toward),
-                Motion::Walking { axis: Axis::Y, toward } => (2, 1, toward),
-            };
-            w.u8(motion);
-            w.u8(axis);
-            w.bool(toward);
+            motion::write_motion(w, c.motion);
             w.bool(c.colours.is_some());
             w.u8(c.colours.map_or(0, |s| s.0));
         }
@@ -211,7 +200,6 @@ pub fn load(bytes: &[u8], subsystems: &mut [Box<dyn Subsystem>]) -> Result<State
     let hint = TileState {
         level: level_from(r.u8()?)?,
         edges: r.u8()?,
-        soil: r.bool()?,
         moist: r.bool()?,
         developed: r.bool()?,
         occupied: r.bool()?,
@@ -282,7 +270,7 @@ fn load_view(r: &mut Reader<'_>) -> Result<ParkView, LoadError> {
         v.set_terrain(t, unpack_terrain(b)?);
     }
     let next_id = ObjectId(r.u32()?);
-    for _ in 0..r.len(16)? {
+    for _ in 0..r.len(15)? {
         let id = ObjectId(r.u32()?);
         let object = PlacedObject {
             object_type: ObjectType(r.u16()?),
@@ -290,38 +278,29 @@ fn load_view(r: &mut Reader<'_>) -> Result<ParkView, LoadError> {
             footprint: r.u8()?,
             dead: r.bool()?,
             joins: r.u8()?,
-            in_use: None,
+            in_use: motion::read_in_use(r)?,
         };
-        let in_use = r.bool()?;
-        let visitor = ObjectId(r.u32()?);
-        let colours = ColourSet(r.u8()?);
-        let object =
-            PlacedObject { in_use: in_use.then_some(InUse { visitor, colours }), ..object };
         if id >= next_id || v.object(id).is_some() {
             return Err(corrupt(format!("object handle {}", id.0)));
         }
         v.restore_object(id, object).map_err(|e| corrupt(format!("object {}: {e}", id.0)))?;
     }
-    for _ in 0..r.len(15)? {
+    for _ in 0..r.len(14)? {
         let id = ObjectId(r.u32()?);
         let object_type = ObjectType(r.u16()?);
         let tile = read_tile(r)?;
-        let (progress, facing) = (r.u8()?, Facing(r.u8()?));
-        let (motion, axis, toward) = (r.u8()?, r.u8()?, r.bool()?);
-        let motion = match (motion, axis) {
-            (0, _) => Motion::Standing,
-            (1, _) => Motion::Turning,
-            (2, 0) => Motion::Walking { axis: Axis::X, toward },
-            (2, 1) => Motion::Walking { axis: Axis::Y, toward },
-            _ => return Err(corrupt(format!("creature motion {motion}/{axis}"))),
-        };
+        let progress = r.u8()?;
+        if progress > PROGRESS_MAX {
+            return Err(corrupt(format!("creature progress {progress}")));
+        }
+        let motion = motion::read_motion(r)?;
         let has_colours = r.bool()?;
-        let colours = ColourSet(r.u8()?);
+        let colours = motion::read_colours(r)?;
         let colours = has_colours.then_some(colours);
         if id >= next_id || v.creature(id).is_some() || v.object(id).is_some() {
             return Err(corrupt(format!("creature handle {}", id.0)));
         }
-        v.restore_creature(id, Creature { object_type, tile, progress, facing, motion, colours });
+        v.restore_creature(id, Creature { object_type, tile, progress, motion, colours });
     }
     v.set_next_id(next_id);
     Ok(v)

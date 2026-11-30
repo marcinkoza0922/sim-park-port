@@ -74,9 +74,9 @@ pub struct Def {
     pub frames: usize,
 }
 
-/// The synthetic definitions: a visitor, strip-drawn and simple animals, the path, four
-/// kinds of structure use, fires and a jumping fish.
-pub const DEFS: [Def; 12] = [
+/// The synthetic definitions: a visitor, strip-drawn and simple animals (with 8- and 12-entry
+/// `Turn` lists), the path, four kinds of structure use, fires and a jumping fish.
+pub const DEFS: [Def; 13] = [
     Def {
         object_type: 0,
         text: "Animal\nBaseID 30000\nSimple 1\nSpeed 3\nToward 1..8\nAway 9..16\n",
@@ -88,6 +88,13 @@ pub const DEFS: [Def; 12] = [
         text: "Animal\nBaseID 35050\nSpeed 3\nToward 1..4\nAway 5..8\nTurn 9,9,10,10,11,11,12,12\n",
         group: 35051,
         frames: 12,
+    },
+    Def {
+        object_type: 110,
+        text: "Animal\nBaseID 35500\nSpeed 2\nToward 1..3\nAway 4..6\n\
+               Turn 7,7,8,9,9,10,11,11,12,13,13,14\n",
+        group: 35501,
+        frames: 14,
     },
     Def {
         object_type: 130,

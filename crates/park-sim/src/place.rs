@@ -6,11 +6,10 @@ use park_formats::object_table::{Category, ObjectRecord, SpecialKind, Structure}
 use crate::cards::{available, price, use_free_unit};
 use crate::command::{Event, Refusal, Removal};
 use crate::money::Money;
-use crate::object::{
-    Creature, Facing, Motion, ObjectId, ObjectType, PROGRESS_CENTRE, PlacedObject,
-};
+use crate::motion::Motion;
+use crate::object::{Creature, ObjectId, ObjectType, PROGRESS_CENTRE, PlacedObject};
 use crate::state::{HintCounter, World, resolve};
-use crate::tile::{Level, Tile};
+use crate::tile::{Dir, Level, Tile};
 
 /// The invalid-terrain hint fires on this many consecutive attempts.
 pub const HINT_AFTER: u32 = 3;
@@ -101,18 +100,41 @@ impl World<'_> {
                 Err(_) => return self.refuse(c, Refusal::Occupied),
             }
         } else {
-            let facing = Facing(1 + u8::try_from(self.state.rng.below(8)).unwrap_or(0));
+            let motion = self.start_motion(record);
             self.state.view.insert_creature(Creature {
                 object_type: placed,
                 tile,
                 progress: PROGRESS_CENTRE,
-                facing,
-                motion: Motion::Standing,
+                motion,
                 colours: None,
             })
         };
         self.add_individual(id, placed);
         self.placed(id, placed, card.category, cost);
+    }
+
+    /// A new animal's motion (`animals.md` §8): walking from its tile's centre in a random
+    /// direction. Birds without an `Away` list start down the screen (SE or SW), birds with one
+    /// and the jumping fish up it (NE or NW), and every other animal in any of the four
+    /// directions. One draw.
+    pub fn start_motion(&mut self, record: &ObjectRecord) -> Motion {
+        let has_away = self
+            .tables
+            .anim(ObjectType(record.id))
+            .and_then(|d| d.away.as_ref())
+            .is_some_and(|f| !f.is_empty());
+        let choices: &[Dir] = if record.special_kind() == SpecialKind::JumpingFish
+            || (record.category == Category::Bird && has_away)
+        {
+            &[Dir::Ne, Dir::Nw]
+        } else if record.category == Category::Bird {
+            &[Dir::Se, Dir::Sw]
+        } else {
+            &Dir::ALL
+        };
+        let n = u32::try_from(choices.len()).unwrap_or(1);
+        let i = usize::try_from(self.state.rng.below(n)).unwrap_or(0);
+        Motion::Walking(choices.get(i).copied().unwrap_or(Dir::Se))
     }
 
     /// The common end of every successful placement.
@@ -183,10 +205,9 @@ impl World<'_> {
         let Ok(id) = self.state.view.insert_object(object) else {
             return self.refuse(c, Refusal::Occupied);
         };
-        let path = card.special_kind() == SpecialKind::DirtPath;
-        if !path {
-            // A structure clears the animals and visitors off its land tiles. Paths don't:
-            // creatures walk on them (`docs/design/sim.md`).
+        if !c.is_ground_covering() {
+            // A structure clears the animals and visitors off its land tiles. Ground
+            // coverings (Dirt Path, Packed Earth, Garbage) don't: creatures walk on them.
             for &t in &tiles {
                 if self.state.view.level(t) != Level::Land {
                     continue;

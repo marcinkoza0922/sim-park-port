@@ -14,6 +14,7 @@ mod clock;
 mod command;
 mod mapgen;
 mod money;
+mod motion;
 mod object;
 mod paths;
 mod place;
@@ -43,9 +44,10 @@ pub use mapgen::{edge_mask, generate as generate_map};
 pub use money::{
     Budget, CHEAT_MONEY, Difficulty, MONEY_CAP, Money, REVENUE_PER_VISITOR, RangerClass, year_end,
 };
+pub use motion::{Motion, TurnState};
 pub use object::{
-    Axis, ColourSet, Creature, Facing, InUse, Look, Motion, ObjectId, ObjectType, PROGRESS_CENTRE,
-    PROGRESS_MAX, PlacedObject,
+    ColourSet, Creature, InUse, Look, ObjectId, ObjectType, PROGRESS_CENTRE, PROGRESS_MAX,
+    PlacedObject, UsePhase,
 };
 pub use place::HINT_AFTER;
 pub use rng::Rng;
@@ -123,7 +125,8 @@ impl Sim {
         self.state.individuals.get(&id).copied()
     }
 
-    /// Types waiting to arrive, oldest first.
+    /// Types waiting to arrive, newest first: the queue is a stack, and the weekly arrival
+    /// takes the first entry (`objects.md`, Attraction and arrivals).
     pub fn arrival_queue(&self) -> &[ObjectType] {
         &self.state.arrivals
     }
@@ -153,7 +156,7 @@ impl Sim {
         paths::entrance_of(&self.tables, self.state.view.object(id)?)
     }
 
-    /// Occupied land: a land tile inside a structure's footprint (not a path).
+    /// Occupied land: a land tile inside a structure's footprint (not a ground covering).
     pub fn is_occupied(&self, tile: Tile) -> bool {
         let tables = &self.tables;
         self.state.view.is_occupied(tile, |t| state::is_structure(tables, t))
