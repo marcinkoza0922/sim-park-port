@@ -1,0 +1,38 @@
+[package]
+name = "sim-park-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Standalone: excluded from the root workspace so stable builds never see libfuzzer-sys.
+# Run with: cargo +nightly fuzz run <target>   (from this directory)
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+park-formats = { path = "../crates/park-formats" }
+
+[[bin]]
+name = "spd"
+path = "fuzz_targets/spd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sprite"
+path = "fuzz_targets/sprite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dwd"
+path = "fuzz_targets/dwd.rs"
+test = false
+doc = false
+bench = false

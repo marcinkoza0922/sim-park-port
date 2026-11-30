@@ -1,0 +1,117 @@
+//! Inspect and extract SimPark's original data files.
+
+mod encode;
+mod extract;
+mod list;
+mod sheet;
+mod source;
+
+use std::io::{self, BufWriter, Write as _};
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(about, version)]
+struct Cli {
+    #[arg(long, global = true, help = "Game directory [default: $SIMPARK_DIR, then ./SIMPARK]")]
+    game_dir: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// List an archive's groups.
+    Ls {
+        /// `main`, `sounds`, `pda`, `rizzo`, or a path to an .SPD file
+        archive: String,
+        /// Only groups of this resource type number
+        #[arg(long)]
+        kind: Option<u32>,
+        /// Also list each entry's size
+        #[arg(long)]
+        entries: bool,
+    },
+    /// Extract entries: sprites as PNG, sounds as WAV, text as UTF-8, palettes as .pal + PNG
+    /// swatch, anything else raw.
+    Extract {
+        /// `main`, `sounds`, `pda`, `rizzo`, `all`, or a path to an .SPD file
+        archive: String,
+        /// Output directory (one subdirectory per archive and group)
+        out: PathBuf,
+        /// Only groups of this resource type number
+        #[arg(long)]
+        kind: Option<u32>,
+        /// Only the group with this ID
+        #[arg(long)]
+        group: Option<u32>,
+        /// 768-byte palette file for sprites [default: the master palette]
+        #[arg(long)]
+        palette: Option<PathBuf>,
+    },
+    /// Draw all frames of a sprite group into one PNG.
+    Sheet {
+        /// `main`, `pda`, or a path to an .SPD file
+        archive: String,
+        /// Sprite group ID
+        group: u32,
+        /// Output PNG
+        out: PathBuf,
+        /// 768-byte palette file [default: the master palette]
+        #[arg(long)]
+        palette: Option<PathBuf>,
+    },
+    /// Convert a .DWD sound file to WAV.
+    Wav {
+        /// Input .DWD file (e.g. BACKGND.DWD)
+        input: PathBuf,
+        /// Output .wav file
+        out: PathBuf,
+    },
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let mut out = BufWriter::new(io::stdout().lock());
+    let result = run(cli, &mut out).and_then(|()| Ok(out.flush()?));
+    match result {
+        Err(e) if is_broken_pipe(&e) => Ok(()),
+        other => other,
+    }
+}
+
+fn run(cli: Cli, out: &mut impl io::Write) -> anyhow::Result<()> {
+    let game_dir = cli.game_dir.as_deref();
+    match cli.command {
+        Command::Ls { archive, kind, entries } => {
+            list::run(out, &source::open(game_dir, &archive)?, kind, entries)
+        }
+        Command::Extract { archive, out: dir, kind, group, palette } => {
+            let filter = extract::Filter { kind, group };
+            let palette = source::palette(game_dir, palette.as_deref())?;
+            for (name, archive) in source::open_many(game_dir, &archive)? {
+                let summary = extract::run(&archive, &dir.join(&name), &filter, &palette)?;
+                writeln!(out, "{name}: {summary}")?;
+            }
+            Ok(())
+        }
+        Command::Sheet { archive, group, out: path, palette } => {
+            let palette = source::palette(game_dir, palette.as_deref())?;
+            let frames = sheet::run(&source::open(game_dir, &archive)?, group, &palette, &path)?;
+            writeln!(out, "{frames} frames -> {}", path.display())?;
+            Ok(())
+        }
+        Command::Wav { input, out: path } => {
+            let file = std::fs::read(&input)?;
+            let sound = park_formats::dwd::Dwd::parse(&file)?;
+            encode::write_wav(&path, &sound)?;
+            writeln!(out, "{:.1} s -> {}", sound.duration(), path.display())?;
+            Ok(())
+        }
+    }
+}
+
+fn is_broken_pipe(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
+}

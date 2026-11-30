@@ -39,28 +39,27 @@ Sizes are relative effort: **S** about a day or two, **M** about a week, **L** s
 Workspace, lint policy, `AGENTS.md`, clean-room policy and research log. Research task R0: a
 true-colour patch for the original (kept outside the repo) so it can be observed under Wine.
 
-### M1 — Asset access (S–M)
-- `park-formats` crate, written from the data files alone:
-  - `.SPD` archive reader: typed resource groups and entries (sprites, text, the object table,
-    palette, sounds, lip-sync scripts).
-  - Sprite decoder (per-row RLE with key-colour transparency) and palette loading.
-  - `.DWD` sound reader (DiamondWare header, 8-bit PCM).
-  - Text resources: animation definitions, encyclopedia, email, bird calls, lip-sync scripts.
-  - `SIMPARK.INI` reader.
-- Byte-level specs in `docs/formats/` (`spd.md`, `sprite.md`, `dwd.md`, `text-resources.md`),
-  in the same change as each parser.
-- Game-data discovery: CLI flag, `SIMPARK_DIR`, then `./SIMPARK`. Data location must stay
-  configurable (Android).
-- `park-tool`: `spd ls`, `spd extract`, `sprite png` (single sprites and contact sheets),
-  `sound wav`.
-- Tests over the player's data (skipped when absent): every entry of all four archives parses
-  and decodes. Committed fixtures are synthetic.
-- Fuzz target for the `.SPD` and sprite parsers.
-- Open question: palette selection. Sprites rendered with the master palette come out
-  blue-tinted, so some resources use other palettes or cycled ranges (seasons, water). Settle
-  it by observing the original and from the data; record it in `sprite.md`.
-- Exit: `park-tool` writes all 2,319 sprites as PNG with correct colours and every sound as
-  WAV.
+### M1 — Asset access (S–M) — in progress
+Done:
+- `park-formats`: `.SPD` reader (with a `Builder` for synthetic archives), sprite decoder,
+  palettes, `.DWD` reader, Windows-1252 text, game-directory discovery (`--game-dir`,
+  `SIMPARK_DIR`, then `./SIMPARK`) with case-insensitive lookup.
+- Specs: `docs/formats/spd.md`, `sprite.md`, `dwd.md`.
+- `park-tool`: `ls`, `extract` (sprites as PNG, sounds as WAV, text as UTF-8, palettes as `.pal`
+  plus a swatch PNG), `sheet`, `wav`.
+- Tests over the player's data: every entry of all four archives decodes (2,319 sprites, 4
+  palettes, 653 sounds, 628 texts) plus `BACKGND.DWD`.
+- Fuzz targets for the `.SPD`, sprite and `.DWD` parsers (unseeded so far).
+
+Remaining:
+- Structured text parsers with specs: animation definitions (type 1), encyclopedia (6), email
+  (7), Rizzo scripts (8, 9), credits/bird calls (2). `docs/formats/text-resources.md`.
+- The object table (type 3): record layout and field meanings, as far as the data shows.
+- `SIMPARK.INI` reader.
+- Palette selection: settle the blue/cyan tint of some sprite groups (see
+  `docs/formats/sprite.md#palettes`) by observing the running original.
+- Fuzz seed corpora generated from `spd::Builder` and small synthetic sprites.
+- Exit: `park-tool` writes all sprites with correct colours (palette question settled).
 
 ### M2 — Video, window, audio (M)
 - `park-smacker` crate (LGPL-2.1-or-later, with `PROVENANCE.md`): Smacker decoder ported
@@ -112,10 +111,9 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
 ## First steps
 
 1. ~~Settle D1–D4.~~ Done 2026-11-29.
-2. Turn `members = []` in `Cargo.toml` into `["crates/*"]` and add `park-formats` and
-   `park-tool` (M1).
-3. Write `docs/formats/spd.md` and `sprite.md` and the matching parsers, with tests over the
-   player's data.
+2. ~~Add `park-formats` and `park-tool`.~~ Done 2026-11-29.
+3. ~~Write `docs/formats/spd.md` and `sprite.md` and the matching parsers.~~ Done 2026-11-29;
+   the rest of M1 is listed above.
 4. In parallel, launch research tasks 1 (clock) and 7 (UI flow): M4 needs both.
 5. Record a reference play session of the original (screenshots of each screen, a few
    in-game years with notes) in `docs/research/observations/`.
