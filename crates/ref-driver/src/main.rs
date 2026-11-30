@@ -13,7 +13,7 @@ use ref_driver::image::Rgb;
 use ref_driver::input::Button;
 use ref_driver::paths::Layout;
 use ref_driver::session::{self, Mode, Session, StartOptions};
-use ref_driver::{capture, readout, setup};
+use ref_driver::{capture, readout, sample, setup};
 
 #[derive(Debug, Parser)]
 #[command(about, version)]
@@ -111,6 +111,25 @@ enum Cmd {
         #[arg(long, conflicts_with_all = ["image", "date", "money"])]
         labels: Option<PathBuf>,
     },
+    /// For long runs: a screenshot plus the date and money every `--every` seconds, logged as
+    /// CSV to `<out>/samples.csv` [default out: samples/<unix ms>/].
+    Sample {
+        /// Seconds between samples
+        #[arg(long, default_value_t = 15.0)]
+        every: f64,
+        /// Stop after this many samples
+        #[arg(long)]
+        count: Option<u64>,
+        /// Stop after this many seconds [default: run until the game exits or Ctrl+C]
+        #[arg(long)]
+        duration: Option<f64>,
+        /// Keep every screenshot as <out>/NNNNNN.png (default: log only)
+        #[arg(long)]
+        shots: bool,
+        /// Output directory
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Wait a number of milliseconds (handy in scripts).
     Sleep { ms: u64 },
     /// Wait until the screen stops changing for `quiet` ms (or `timeout` ms passes).
@@ -149,6 +168,7 @@ fn main() -> Result<()> {
             Some(s) if !s.alive() => writeln!(out, "dead session (pid {}); run stop", s.pid)?,
             Some(s) => {
                 write!(out, "running: {:?}, pid {}, display {}", s.mode, s.pid, s.display)?;
+                write!(out, ", sink {}", s.sink.as_deref().unwrap_or("none"))?;
                 match s.window() {
                     Ok(w) => writeln!(
                         out,
@@ -221,6 +241,28 @@ fn main() -> Result<()> {
                 font.glyphs.len(),
                 layout.font().display()
             )?;
+        }
+        Cmd::Sample { every, count, duration, shots, out: dir } => {
+            let seconds = |s: f64, what: &str| {
+                Duration::try_from_secs_f64(s).with_context(|| format!("bad {what}: {s}"))
+            };
+            let session = Session::require(&layout)?;
+            let font = Font::load(&layout.font())?;
+            let mut err = io::stderr().lock();
+            if font.glyphs.is_empty() {
+                let path = layout.font();
+                writeln!(err, "no glyphs in {}; dates and money stay empty", path.display())?;
+            }
+            let opts = sample::Options {
+                interval: seconds(every, "--every")?,
+                count,
+                duration: duration.map(|d| seconds(d, "--duration")).transpose()?,
+                out: dir.unwrap_or_else(|| layout.samples().join(unix_millis().to_string())),
+                keep_shots: shots,
+            };
+            let (rows, end) = sample::run(&session, &font, &opts, &mut out)?;
+            let log = opts.out.join("samples.csv");
+            writeln!(err, "{rows} samples in {} ({end:?})", log.display())?;
         }
         Cmd::Sleep { ms } => sleep(Duration::from_millis(ms)),
         Cmd::Settle { quiet, timeout } => {

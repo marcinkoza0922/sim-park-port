@@ -7,9 +7,14 @@
 //!     drive_c/windows/simpark.ini INI with C:\SIMPARK paths and RunInWindow=1
 //!   logs/                         gamescope and Wine output of the last session
 //!   shots/                        default place for screenshots
+//!   samples/<unix ms>/            default place for `sample` runs (samples.csv, NNNNNN.png)
 //!   font.txt                      glyph templates for `read`, learned with `learn`
 //!   session                       state of the running session (absent when stopped)
 //! ```
+//!
+//! Everything a session uses is per root: the Wine prefix (and with it the wineserver), the
+//! session file, the logs, the sound sink ([`Layout::sink_name`]) and, headless, gamescope's
+//! own X display. So installs under different roots can run at the same time.
 
 use std::env;
 use std::path::PathBuf;
@@ -59,6 +64,10 @@ impl Layout {
         self.root.join("shots")
     }
 
+    pub fn samples(&self) -> PathBuf {
+        self.root.join("samples")
+    }
+
     /// Glyph templates learned from screenshots (game-derived; stays out of the repository).
     pub fn font(&self) -> PathBuf {
         self.root.join("font.txt")
@@ -66,5 +75,10 @@ impl Layout {
 
     pub fn session_file(&self) -> PathBuf {
         self.root.join("session")
+    }
+
+    /// The `PulseAudio` null sink this install's sessions play into, unique per root.
+    pub fn sink_name(&self) -> String {
+        crate::audio::sink_name(&self.root)
     }
 }
