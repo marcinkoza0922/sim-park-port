@@ -189,6 +189,8 @@ impl Sim {
             Command::NewPark { name, difficulty, climate } => {
                 new_park(world.state, name, difficulty, climate);
                 world.emit(Event::ParkStarted);
+                // The first week starts with the park: its climate update runs now.
+                weekly::climate_update(&mut world);
             }
             Command::Place { object_type, tile } => world.place(object_type, tile),
             Command::Bulldoze { tile, target } => world.bulldoze(tile, target),
@@ -215,7 +217,8 @@ impl Sim {
     }
 
     /// Advances one 125 ms tick. Nothing happens while paused or before a park is open. On
-    /// a week's last tick the week's work runs and the step advances.
+    /// a week's last tick the rest of the week's work runs, the step advances, and the next
+    /// week's climate update runs.
     pub fn tick(&mut self) -> Vec<Event> {
         if !self.state.park_open || self.state.view.paused {
             return Vec::new();
@@ -271,9 +274,8 @@ fn reset_park(state: &mut State, view: ParkView) {
     state.merry = false;
 }
 
-/// Starts a park on the current terrain: R1's starting money and budget, the start step, the
-/// temperature for that step (the vegetation stays green and the cold level 0 until the
-/// first weekly update), and R2's start origin.
+/// Starts a park on the current terrain: R1's starting money and budget, the start step, and
+/// R2's start origin. The caller then runs the first week's climate update.
 fn new_park(state: &mut State, name: String, difficulty: Difficulty, climate: Climate) {
     let mut view = ParkView::new();
     for t in Tile::all() {
@@ -284,7 +286,6 @@ fn new_park(state: &mut State, name: String, difficulty: Difficulty, climate: Cl
     view.climate = climate;
     view.money = difficulty.starting_money();
     view.budget = Budget::new_game(difficulty);
-    view.temperature = climate.temperature(view.calendar.t());
     view.start_origin = mapgen::start_origin(&mut state.rng, |t| view.level(t));
     reset_park(state, view);
     state.park_open = true;

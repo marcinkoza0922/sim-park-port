@@ -70,7 +70,7 @@ down and leaving it starts it again (R3, "Sound system around the menus").
 ### Time
 
 - One `Game::update` is 25 ms of shell time (`Pacing::fixed(40.0)`). Every timer is in shell
-  milliseconds: the 2 s logo, video frames, the 100 ms compass steps, the 125 ms sim tick, the
+  milliseconds: the 2 s logo, video frames, the 125 ms compass steps, the 125 ms sim tick, the
   5 s mail check and 500 ms flashes, the 10 s ambient calls.
 - The sim ticks when 125 ms of shell time have passed in the park view, unless the park is
   paused (`Command::SetPaused`) or a message box is up (Windows message boxes are
@@ -205,6 +205,12 @@ already gone. See the requests below.
   temperatures from x 555); "Rain" and "in/yr" centred on x 517, "Temp" on 552, "°F" on 544,
   rows 182 and 276. Values from R1's climate table.
 - "New map" is top-aligned in its rectangle (observed; R3 gives only the right alignment).
+- The park map's visible-area rectangle is clipped to the park view, not to the map image:
+  near the map's corners it hangs past the image, over the panel (or above it), and the
+  layer buttons are drawn over it, its lines showing only through their see-through pixels
+  (observed by O2 and O3a: `m4-comparison.md`, difference D; `park-rendering.md` §12).
+- The compass scrolls one step per 125 ms frame, 8 a second, with the first step on the
+  press: observed twice (O2, O3a), against the specs' 100 ms (see the observations below).
 - Tool buttons: Park Map and Computer drop the active tool as well as closing the strip
   (observed: the arrow cursor after closing them, and the next category click opens its
   strip).
@@ -229,9 +235,22 @@ already gone. See the requests below.
   the logo skipping the intro; category tools, the strip, paging, card selection, planting by
   dragging (one `Place` per tile) and the bulldozer (one `Bulldoze` per move); a held compass,
   the eye, the map window moving the view and closing with `SetLayers`, WARBUCKS, and Park >
-  Exit in the first week.
-- `park-game --script FILE --out DIR [--trace]` runs a script headless and writes the `shot`
-  frames (format in `headless.rs`).
+  Exit in the first week; the map rectangle at the bottom scroll limit, past the image and
+  under the layer buttons.
+- `park-game --script FILE --out DIR [--trace] [--trace-every MS]` runs a script headless and
+  writes the `shot` frames (format in `headless.rs`). Trace lines (a `trace [LABEL]` script
+  line, or one every MS of shell time) print the shell time, the screen, and with a park
+  open the date with its step and week, the money, the vegetation and cold level, then the
+  sim events (with their shell times) and the sounds started since the previous line, so a
+  comparison with the original needn't read glyphs from frames:
+
+  ```
+  95.025s park  Sep '00 s35 w3  $9,900  Winter cold 0  events: 94.800s DateChanged(Calendar { step: 35 }); 94.800s VegetationChanged(Winter)
+  ```
+
+  Headless runs keep every sim event with its shell time (`Options::log_events`,
+  `Common::event_log`). `--trace` prints the final screen and the whole sound log at the
+  end.
 
 ## Comparison with the original
 
@@ -281,6 +300,13 @@ Observations that settle or contradict a spec or the screen tour:
 - **Compass timing**: holding "down" 500 ms moved the view 5 steps, holding "up" 300 ms 2
   steps, which fits a first step after 100 ms better than R2's immediate first step. `ref-driver`
   adds its own latency, so this is a question, not a change: the port keeps R2's rule.
+- **Compass speed** (settled by 2H): later runs read the origin from the park map's
+  rectangle and found **8 steps per second**, not the specs' 10: 1000 ms held gave 8 steps
+  (three times), 2000 ms 16 and 500 ms 4 (O2, `verify-wave1.md` R2 item 4; O3a,
+  `m4-comparison.md` difference C). That is one step per 125 ms frame, so the port steps
+  every 125 ms (`compass::STEP_MS`), still with the first step on the press: 4 steps in
+  500 ms and 8 in 1000 ms fit that exactly (`park-rendering.md` Q (k), `interface.md`
+  question 15).
 - **Date and money**: the reference draws them heavier and about 1 px taller than Arial
   semibold 12, and their right edges don't line up the same way for different strings ("May
   '00" ends on x 98, "Jul '01" on 101, both amounts on 100). The port keeps R3's right
@@ -322,7 +348,8 @@ Observations that settle or contradict a spec or the screen tour:
    reference puts them below (pushed up). Which controls use "above", if any?
 4. Park Map and Computer buttons: do they drop the active tool? (The reference shows the arrow
    after closing them.)
-5. Compass: is the first scroll step taken on the press, or after 100 ms?
+5. Compass: is the first scroll step taken on the press, or one frame (125 ms) later? The
+   port steps once per 125 ms frame from the press (8 a second, as observed).
 6. Date and money: alignment of the two lines (right edge, centred, or a fixed pen position)
    and the font's real weight and size.
 7. "New map": the label is top-aligned in the reference; R3 gives right alignment only.

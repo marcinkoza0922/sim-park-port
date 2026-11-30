@@ -44,7 +44,7 @@ fn climate_events_follow_continental_cool() {
     for _ in 0..49 {
         for e in week(&mut sim) {
             match e {
-                Event::VegetationChanged(v) => seen.push((sim.view().calendar.step - 1, v)),
+                Event::VegetationChanged(v) => seen.push((sim.view().calendar.step, v)),
                 Event::ColdLevelChanged(_)
                 | Event::DateChanged(_)
                 | Event::YearEnd(_)
@@ -53,13 +53,57 @@ fn climate_events_follow_continental_cool() {
             }
         }
     }
-    // Updates run for the step before the increment: autumn at t = 30, winter at 35, green
-    // at 17 (R1 verify item 10).
+    // Each step's look shows with that step's date: autumn at t = 30 (Aug week 2), winter at
+    // 35 (Sep week 3), green at 17 (R1 verify item 10; the M4 comparison, difference B).
     assert_eq!(
         seen,
         [(30, Vegetation::Autumn), (35, Vegetation::Winter), (48 + 17, Vegetation::Green)]
     );
-    assert_eq!(sim.view().temperature, Climate::ContinentalCool.temperature(17));
+    assert_eq!(sim.view().temperature, Climate::ContinentalCool.temperature(48 + 17 + 1));
+}
+
+#[test]
+fn the_climate_update_runs_at_the_start_of_each_week() {
+    // A new park has its first climate update at once: Mountain (20 … 120) is still bare at
+    // t = 17 (T = 90), though without snow.
+    let mut sim = Sim::new(tables(), 3);
+    let ev = sim.apply(Command::NewPark {
+        name: "W".into(),
+        difficulty: Difficulty::Easy,
+        climate: Climate::Mountain,
+    });
+    assert_eq!(ev, [Event::ParkStarted, Event::VegetationChanged(Vegetation::Winter)]);
+    assert_eq!(sim.view().temperature, 90);
+    // At the week's end, the date changes and then the new week's climate update runs, so the
+    // state always matches the step on screen.
+    for _ in 0..60 {
+        week(&mut sim);
+        let v = sim.view();
+        let t = v.calendar.t();
+        let temperature = Climate::Mountain.temperature(t);
+        assert_eq!(v.temperature, temperature, "t = {t}");
+        assert_eq!(v.vegetation, Vegetation::for_temperature(t, temperature), "t = {t}");
+        assert_eq!(v.cold_level, crate::cold_level(temperature), "t = {t}");
+    }
+    // The year-end comes before January's first climate update.
+    let mut sim = start(Climate::ContinentalCool, Difficulty::Easy);
+    while sim.view().calendar.step < 47 {
+        week(&mut sim);
+    }
+    // January's cold level equals December's here; a stale one makes the update visible.
+    sim.view_mut().cold_level = 0;
+    let ev = week(&mut sim);
+    let kinds: Vec<_> = ev
+        .iter()
+        .map(|e| match e {
+            Event::DateChanged(_) => "date",
+            Event::YearEnd(_) => "year-end",
+            Event::MoneyChanged(_) => "money",
+            Event::ColdLevelChanged(_) => "cold",
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect();
+    assert_eq!(kinds, ["date", "year-end", "money", "cold"]);
 }
 
 #[test]

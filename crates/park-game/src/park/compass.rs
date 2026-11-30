@@ -5,8 +5,10 @@
 pub const EYE_RADIUS: i32 = 12;
 /// Distance from the centre at or beyond which a held scroll pauses (2 × 42).
 pub const RING_LIMIT: i32 = 84;
-/// One step every this many milliseconds while held; the first comes on the press.
-pub const STEP_MS: u64 = 100;
+/// One step every this many milliseconds while held, one per 125 ms frame (8 a second, as
+/// observed by O2 and O3a; the specs' 100 ms is their open question); the first comes on the
+/// press.
+pub const STEP_MS: u64 = 125;
 /// The lit centre eye.
 pub const EYE_SPRITE: u32 = 9;
 
@@ -193,21 +195,37 @@ mod tests {
     }
 
     #[test]
-    fn held_scroll_steps_every_100_ms_from_the_press() {
+    fn held_scroll_steps_once_per_frame_from_the_press() {
         let map = (128, 128);
         let mut origin = (60, 60);
         let mut s = Scroll::start(1000, 0, -30);
         s.advance(1000, &mut origin, map);
         assert_eq!(origin, (59, 59), "first step on the press");
-        s.advance(1099, &mut origin, map);
+        s.advance(1124, &mut origin, map);
         assert_eq!(origin, (59, 59));
-        s.advance(1300, &mut origin, map);
+        s.advance(1375, &mut origin, map);
         assert_eq!(origin, (56, 56));
         s.steer(0, 5);
-        s.advance(1500, &mut origin, map);
+        s.advance(1625, &mut origin, map);
         assert_eq!(origin, (56, 56), "paused in the eye");
         s.steer(30, 0);
-        s.advance(1600, &mut origin, map);
+        s.advance(1750, &mut origin, map);
         assert_eq!(origin, (57, 55));
+    }
+
+    #[test]
+    fn a_held_second_is_eight_steps() {
+        // O2 and O3a: 8 steps in a 1000 ms hold, 4 in 500 ms, 16 in 2000 ms.
+        for (hold, steps) in [(500, 4), (1000, 8), (2000, 16)] {
+            let mut origin = (60, 60);
+            let mut s = Scroll::start(0, 0, 30);
+            // The shell advances every frame while held; the release comes at `hold`.
+            let mut now = 0;
+            while now < hold {
+                s.advance(now, &mut origin, (128, 128));
+                now += 40;
+            }
+            assert_eq!(origin, (60 + steps, 60 + steps), "{hold} ms");
+        }
     }
 }

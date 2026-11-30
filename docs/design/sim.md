@@ -6,11 +6,12 @@ ticks. Behaviour comes from the reviewed specs in `docs/research/behaviour/`
 `plants.md` R5, `animals.md` R6, `visitors.md` R7); this note records the decisions the port
 makes on top of them.
 
-Status: wave 2 tasks 2A and 2F. Calendar and climate, money, placement and removal for every
+Status: wave 2 tasks 2A, 2F and 2H. Calendar and climate, money, placement and removal for every
 category, terrain changes, path joins, card availability and ratings, the arrival queue's
 enqueue rules, random maps, saves and the `sim-harness` binary are in. 2F brought them in
 line with R5–R7 and added the creature and facility state the renderer draws from (turning
-states, use phases). The weekly ecology (health, feeding, reproduction, growth, arrivals)
+states, use phases). 2H moved the climate update to the start of the week and made occupied
+land a terrain refusal (the M4 comparison's differences A and B). The weekly ecology (health, feeding, reproduction, growth, arrivals)
 and the per-tick movement of animals, visitors and facility animations are wave 3 (3A–3E);
 the hooks they plug into are in place.
 
@@ -22,9 +23,21 @@ These are fixed for the wave. Changing them needs the coordinator.
 
 - One sim tick is one 125 ms frame (8 Hz), as in R1. The shell calls `Sim::tick` once per
   frame while the park view is open and the park isn't paused.
-- A week is 40 ticks (5 s). The whole week's work runs at once on the week's last tick, and
-  the date changes then. The original's work batching, its 0–5 s start-up jitter and the
-  date change landing ~4.5 s into the week are not reproduced (R1 says a port need not).
+- A week is 40 ticks (5 s). The week's work runs at once, in R1's order, split at the date
+  change so that what's on screen matches the original:
+  - on the week's last tick: R1 steps 3–6 of the week (the species passes, the park-wide
+    updates, the final pass, the step increment and the year-end if due), then at once R1
+    step 2 of the *next* week, its climate update (temperature, vegetation, cold level);
+  - a new park runs its first climate update when it starts (`Command::NewPark`).
+
+  So the vegetation and snow for step *t* show with *t*'s date, as in the original, where
+  the climate update runs about half a second after the date change (O3a, the M4
+  comparison's difference B: Continental Cool trees go bare in Sep '00 in both games). The
+  year-end still runs before January's climate update. The season icon is a function of the
+  date alone and is unaffected (it changes 10 s after the month in both games).
+- The original's work batching, its 0–5 s start-up jitter and the date change landing ~4.5 s
+  into the week are not reproduced (R1 says a port need not). A save holds the climate of
+  the step it was saved in, so loading needs no climate update.
 - Pause (`Command::SetPaused`) stops ticks. There is no speed control, as in the original;
   `sim-harness` may run ticks as fast as it likes.
 
@@ -117,15 +130,19 @@ These are fixed for the wave. Changing them needs the coordinator.
 
 ## The week and the subsystem registry
 
-`weekly::run_week` follows R1's order:
+A week follows R1's order:
 
 1. climate update for the current *t*: temperature, vegetation state, cold level
-   (`VegetationChanged`, `ColdLevelChanged` when they change);
+   (`VegetationChanged`, `ColdLevelChanged` when they change). `weekly::climate_update`,
+   run when the week starts: at the end of the previous week's `run_week`, or by `NewPark`;
 2. per-species passes A (all), B (trees only), C (only when *w* = 0) and D (all);
 3. park-wide updates 1 and 2;
 4. the final per-species pass;
 5. *s* + 1 (`DateChanged`); if *s* is now a multiple of 48, the year-end budget in R1's
    order (`YearEnd`, then `MoneyChanged`).
+
+`weekly::run_week` runs 2–5 on the week's last tick, then step 1 of the next week (see
+"Tick and week").
 
 A per-species pass visits the species present in the park (any fixed object or creature of
 the type, dead plants included; visitors aren't species) in a fresh random order: pick a
@@ -190,9 +207,11 @@ checking against the original are repeated under [Open questions](#open-question
 - `Sim::new` has no park: placement and the bulldozer are refused (`NotAllowed`), cheats
   are ignored and ticks do nothing until `NewPark` (or a load of a saved park).
 - `NewMap` replaces the whole park with a fresh map and closes any open park. `NewPark` keeps
-  the current terrain (all land if no map was generated), resets everything else, and sets
-  the temperature for the start step. The vegetation stays green and the cold level 0 until
-  the first weekly update, as R1 says.
+  the current terrain (all land if no map was generated), resets everything else, and runs
+  the first week's climate update at once (temperature, vegetation and cold level for the
+  start step), since the port starts the first week when the park starts. The original
+  shows whatever the previous park left (`prk.md`) for the 0–5 s before its first week
+  starts; the port doesn't reproduce that artefact.
 - **Moisture** (settled by `plants.md` §7): new maps start moist on water and on land
   below height 110 (R2's "soil bit" is the moist bit, so `Terrain` has one flag). Making a
   tile water sets it, nothing clears it, and it is saved and loaded with the park.
@@ -203,8 +222,12 @@ checking against the original are repeated under [Open questions](#open-question
   else is refused `NotAllowed`.
 - The four water-form species are found from the data: a card whose offspring type is a
   different type of special kind 6.
-- Validity of natural species: terrain first (refusal `Terrain`, counted for the hint), then
-  occupied land and, for plants, any fixed object (refusal `Occupied`, silent, not counted).
+- Validity of natural species: the tile must *accept* the card (`objects.md`, "Terrain and
+  tile states"): its level allowed and not occupied land. Failing that is refusal `Terrain`
+  (sound 20065, counted for the hint), for plants and animals alike, so an elm on a bench's
+  tile plays 20065 as in the original (M4 comparison, difference A). Then, for plants only,
+  any fixed object on the tile (another plant, a path or other ground covering) gives
+  `Occupied`, silent and not counted.
 - **Hint counter:** counted only for attempts on land tiles; attempts on water neither count
   nor reset it. The hint fires when the count reaches exactly 3; the count keeps rising, so
   there is no second hint until the tile state changes or a placement succeeds. Any
@@ -340,7 +363,8 @@ the first year-end to step 50. `tests/m4.rs` runs it twice, checks the output an
 identical and equal to the recorded hash, and replays its log. A rule change that changes
 the scenario updates the recorded hash in the same commit, saying why. 2F re-recorded it
 (`0xe3a8_74fb_8730_7abd`): save version 2, moist low land on the generated map, and the
-queue stored newest first.
+queue stored newest first. 2H re-recorded it (`0xaf94_1d4e_2d6e_c616`): the climate update
+moved to the start of the week, so the final state holds step 50's climate, not step 49's.
 
 ## Testing
 
@@ -377,8 +401,9 @@ Questions for research (also in the 2A hand-off):
 8. ~~**Rating, moist case.**~~ Answered (`plants.md` §7): wet → moderate, moderate → dry.
 9. ~~**New animals.**~~ Answered (`animals.md` §8): at the centre, walking in a random
    direction chosen by species.
-10. **Temperature before the first weekly update** of a new park: what does the original
-    hold (it matters only for displays)?
+10. ~~**Temperature before the first weekly update.**~~ Moot since 2H: the port runs the
+    first climate update when the park starts. (The original keeps the previous park's
+    values until then, `prk.md`.)
 
 Questions from 2F (the sync with R5–R7):
 

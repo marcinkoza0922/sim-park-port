@@ -128,7 +128,7 @@ fn cards_shown_use_one_unit_each() {
 fn terrain_hint_on_the_third_same_state_attempt() {
     let mut sim = park();
     let hints = |ev: &[Event]| ev.iter().filter(|e| matches!(e, Event::TerrainHint { .. })).count();
-    placed_id(&place(&mut sim, SWINGSET, tile(30, 30)));
+    placed_id(&place(&mut sim, BLUEBELL, tile(40, 40)));
     // Lily (deep only) on land, three times on tiles with the same state.
     assert_eq!(hints(&place(&mut sim, LILY, tile(1, 1))), 0);
     assert_eq!(hints(&place(&mut sim, CATTAIL, tile(2, 1))), 0, "any species counts");
@@ -140,8 +140,9 @@ fn terrain_hint_on_the_third_same_state_attempt() {
     assert_eq!(hints(&place(&mut sim, LILY, tile(9, 9))), 0);
     assert_eq!(hints(&place(&mut sim, LILY, tile(1, 1))), 0);
     assert_eq!(hints(&place(&mut sim, LILY, tile(1, 1))), 0);
-    // An occupied tile on acceptable terrain fails silently and leaves the count alone.
-    assert_eq!(hints(&place(&mut sim, ELM, tile(30, 30))), 0);
+    // A fixed object on an accepting tile fails silently and leaves the count alone.
+    let ev = place(&mut sim, ELM, tile(40, 40));
+    assert_eq!(ev, [Event::Refused { object_type: Some(ELM), reason: Refusal::Occupied }]);
     assert_eq!(hints(&place(&mut sim, LILY, tile(1, 1))), 1);
     // A success resets the count.
     placed_id(&place(&mut sim, BLUEBELL, tile(6, 6)));
@@ -156,15 +157,24 @@ fn terrain_hint_on_the_third_same_state_attempt() {
 }
 
 #[test]
-fn occupied_land_refuses_plants_and_animals_silently() {
+fn occupied_land_is_a_terrain_refusal_for_plants_and_animals() {
     let mut sim = park();
     placed_id(&place(&mut sim, SWINGSET, tile(10, 10)));
-    for t in [ELM, DEER] {
-        let ev = place(&mut sim, t, tile(9, 9));
-        assert_eq!(ev, [Event::Refused { object_type: Some(t), reason: Refusal::Occupied }]);
-    }
     assert!(sim.is_occupied(tile(9, 9)) && sim.is_developed(tile(9, 9)));
-    // A path is developed but not occupied: animals may stand on it, plants may not.
+    // The tile doesn't accept them: sound 20065 (the shell's), no charge, and the hint count.
+    let hint = Event::TerrainHint { species: DEER };
+    for (t, hinted) in [(ELM, false), (DEER, false), (DEER, true)] {
+        let ev = place(&mut sim, t, tile(9, 9));
+        assert_eq!(ev[0], Event::Refused { object_type: Some(t), reason: Refusal::Terrain });
+        assert_eq!(ev.contains(&hint), hinted, "{ev:?}");
+    }
+    assert_eq!(sim.view().money, Money(15_000 - sim.price(SWINGSET).0));
+    // A bench (1 × 1) occupies its tile too.
+    placed_id(&place(&mut sim, BENCH, tile(30, 30)));
+    let ev = place(&mut sim, ELM, tile(30, 30));
+    assert_eq!(ev, [Event::Refused { object_type: Some(ELM), reason: Refusal::Terrain }]);
+    // A path is developed but not occupied: animals may stand on it; plants may not, and
+    // are refused silently (a fixed object on an accepting tile).
     placed_id(&place(&mut sim, PATH, tile(20, 20)));
     assert!(!sim.is_occupied(tile(20, 20)) && sim.is_developed(tile(20, 20)));
     placed_id(&place(&mut sim, DEER, tile(20, 20)));

@@ -358,7 +358,7 @@ impl ParkScreen {
         while now >= self.next_tick {
             self.next_tick += u64::from(TICK_MS);
             if !c.sim.view().paused {
-                let events = c.sim.tick();
+                let events = c.tick();
                 if !events.is_empty()
                     && let Overlay::Map(m) = &mut self.overlay
                 {

@@ -58,9 +58,11 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Refusal {
     CantAfford,
-    /// The terrain doesn't accept the type.
+    /// The tile doesn't accept the type: its level isn't allowed, or (for a plant or an
+    /// animal) it is occupied land inside a structure's footprint.
     Terrain,
-    /// The tile or footprint is taken, or off the map.
+    /// The tile or footprint is taken (a plant on a plant or a ground covering, a structure
+    /// on any object), or off the map.
     Occupied,
     /// Fire and the Garbage Dump can't be bulldozed.
     NotRemovable,

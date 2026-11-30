@@ -44,6 +44,8 @@ pub struct Options {
     pub load: Option<PathBuf>,
     /// The park view's size in pixels; `None` fills the framebuffer (640 × 480 this wave).
     pub view_size: Option<Size>,
+    /// Keep every sim event with its shell time in [`Common::event_log`] (headless traces).
+    pub log_events: bool,
 }
 
 #[derive(Debug)]
@@ -67,6 +69,9 @@ pub struct Common {
     pub quit: bool,
     /// Every command sent to the sim, in order (traces, tests, replays).
     pub commands: Vec<Command>,
+    /// Every sim event with the shell time it happened at, when [`Options::log_events`] is
+    /// set (headless traces).
+    pub event_log: Option<Vec<(u64, Event)>>,
     /// Set when a tool, card or PDA tab was chosen: the tooltip hides until the pointer
     /// reaches another control.
     pub dismiss_tip: bool,
@@ -76,13 +81,29 @@ impl Common {
     /// Sends a command to the sim, keeping it in [`Self::commands`].
     pub fn apply(&mut self, command: Command) -> Vec<Event> {
         self.commands.push(command.clone());
-        self.sim.apply(command)
+        let events = self.sim.apply(command);
+        self.log(&events);
+        events
+    }
+
+    /// Advances the sim one tick.
+    pub fn tick(&mut self) -> Vec<Event> {
+        let events = self.sim.tick();
+        self.log(&events);
+        events
+    }
+
+    fn log(&mut self, events: &[Event]) {
+        if let Some(log) = &mut self.event_log {
+            log.extend(events.iter().map(|e| (self.now, e.clone())));
+        }
     }
 
     pub fn new(data: Arc<GameData>, output: Option<Output>, options: Options) -> Self {
         let ini =
             data.dir().and_then(|d| d.resolve("SIMPARK.INI")).and_then(|p| Ini::open(&p).ok());
         let seed = options.seed.unwrap_or_else(clock_seed);
+        let log_events = options.log_events;
         let sim = Sim::new(Tables::from_game_data(&data), seed);
         let palette = *data.palette().colors();
         Self {
@@ -99,6 +120,7 @@ impl Common {
             palette,
             quit: false,
             commands: Vec::new(),
+            event_log: log_events.then(Vec::new),
             dismiss_tip: false,
             data,
         }

@@ -1,12 +1,16 @@
 //! The week's work, in `clock-and-money.md`'s order, and the registry of wave-3 subsystems.
 //!
-//! One week (run at once on the week's last tick):
-//! 1. climate update: temperature, vegetation state, cold level;
-//! 2. per-species passes A (all), B (trees only), C (first week of the month only) and D
-//!    (all), each over the species present in the park in a fresh random order;
-//! 3. the two park-wide updates;
-//! 4. the final per-species pass;
-//! 5. the step advances; on a multiple of 48, the year-end budget.
+//! One week of R1's order: (1) the climate update for the week's step, then (2) the
+//! per-species passes A (all), B (trees only), C (first week of the month only) and D (all),
+//! each over the species present in the park in a fresh random order, (3) the two park-wide
+//! updates, (4) the final per-species pass, and (5) the step advance and, on a multiple of
+//! 48, the year-end budget.
+//!
+//! In the original the climate update runs at the start of the week, about half a second
+//! after the date change, and the rest at its end. The port runs (2)–(5) at once on the
+//! week's last tick and then, straight away, the *next* week's climate update (1); a new
+//! park runs its first climate update when it starts. So the vegetation and snow for a step
+//! show with that step's date, as in the original.
 //!
 //! A subsystem (plants, animals, visitors, events, hazards) implements [`Subsystem`] in its
 //! own module directory and adds one line to [`registry`]. Subsystems run in registry order
@@ -92,7 +96,8 @@ pub fn registry() -> Vec<Box<dyn Subsystem>> {
     Vec::new()
 }
 
-/// The climate update at the start of the week: emits the vegetation and cold-level changes.
+/// The climate update at the start of the week (for the current step): emits the vegetation
+/// and cold-level changes.
 pub fn climate_update(world: &mut World<'_>) {
     let view = &mut world.state.view;
     let t = view.calendar.t();
@@ -140,9 +145,9 @@ fn species_pass(world: &mut World<'_>, subsystems: &mut [Box<dyn Subsystem>], ph
     }
 }
 
-/// Runs one week's work and advances the step.
+/// Runs the rest of one week's work (its climate update ran when the week started), advances
+/// the step, applies the year-end if due, and runs the new week's climate update.
 pub fn run_week(world: &mut World<'_>, subsystems: &mut [Box<dyn Subsystem>]) {
-    climate_update(world);
     let monthly = world.state.view.calendar.week() == 0;
     for phase in [Phase::A, Phase::B, Phase::C, Phase::D] {
         if phase != Phase::C || monthly {
@@ -169,4 +174,6 @@ pub fn run_week(world: &mut World<'_>, subsystems: &mut [Box<dyn Subsystem>]) {
         world.emit(Event::YearEnd(budget));
         world.set_money(money);
     }
+    // The new week starts now: its climate update (after any year-end, R1).
+    climate_update(world);
 }
