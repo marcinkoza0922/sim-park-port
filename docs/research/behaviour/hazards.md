@@ -293,7 +293,8 @@ state changes. Kudzu, the dump and the aliens do not change the ambience. (confi
 for when; medium for "on top of the music")
 
 While any fire exists, Rizzo does not appear: his appearance cycle is held in its idle state
-for as long as a fire burns (R10 owns Rizzo). (confidence: medium)
+for as long as a fire burns (R10 owns Rizzo). (confidence: medium; confirmed 2026-11-30 by
+R10, high: `rizzo.md` §1)
 
 Animals forage away from fires ([`animals.md`](animals.md) "Local foraging"). (R6)
 
@@ -414,7 +415,7 @@ none is recorded, and none shows a message unless stated.
 | Word | Effect | Confidence |
 |---|---|---|
 | WARBUCKS | Money set to exactly $100,000 (`clock-and-money.md`). The text "Wow! So much money!" exists but goes only to a disabled debug channel: nothing is shown, no sound. | high |
-| RIZME | Rizzo appears at once, with a line chosen by his normal selection (R10). | low |
+| RIZME | Rizzo appears at once, with lines chosen by his normal selection after an immediate re-rating of the sources; no peek, always from the bottom; works even during a fire or with Rizzo Off; nothing if no line is eligible (`rizzo.md` §11). (corrected 2026-11-30, cross-check with R10) | high |
 | EMAIL | Accepts the mailbox's Yes/No messages at once, without marking them; repeatable. R8 owns the details: see [`events.md`](events.md#edge-cases-and-quirks). | see `events.md` |
 | HIALIENS | Starts the alien invasion with a picture from entries 10–25 (section 5); nothing if an Alien Tile exists. | high |
 | CATSNDOGS | Sound 4003, then 2,500 tries: each draws a type rand(171) + 1 (types 1–171: trees through reptiles; type 172, the Snapping Turtle, is never dropped, a quirk), then a column rand(128) and a row rand(128) (128 being the map size); the type is placed there if its terrain mask includes the tile's level, the tile is not occupied land, and, for a plant, the tile has no fixed object (animals ignore the fixed object). A placed animal is a new individual ([`animals.md`](animals.md#8-new-individuals) §8) and makes its direction draw right after this try's three draws, before the next try's; a placed plant makes no draw. Free. | high |
@@ -559,6 +560,9 @@ Open:
   half the time, so the note normally arrives at the next evaluation; the alien note makes that
   one pick send nothing and is cleared. `events.md` §3.3.)
 - The exact Rizzo behaviour while a fire burns, and what RIZME shows (R10).
+  *Answered (2026-11-30, R10):* `rizzo.md` §1 and §11. While any fire exists his try state is
+  forced to idle on every pass (no peeks; an appearance falling due is lost); evaluations and
+  mail go on. RIZME ignores fires.
 - Not yet observed in the running game.
 
 ## Questions from implementation

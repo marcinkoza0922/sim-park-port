@@ -466,6 +466,10 @@ by R10).
 Open questions:
 
 - How the microphone turns the cause tallies into lines (R10).
+  *Answered (2026-11-30, R10):* `rizzo.md` §10. Live plants: content lines 2913/2915 (+ *b*,
+  coin) at health ≥ 60%, otherwise the same problem lines as animals; dead plants: "He is
+  dead" (3030 + *b*, sometimes after humming 3023), then the qualifying causes, with climate
+  needing to pass the threshold.
 - ~~How local grazing picks the plant to eat, and how the per-block insect values are used
   (R6).~~ Answered by R6 (2026-11-30): `animals.md` §9 and §10.
 - The other three disasters' pressures and the fall-through between two of their cases

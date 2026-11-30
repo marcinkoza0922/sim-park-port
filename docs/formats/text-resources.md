@@ -231,26 +231,34 @@ R0,R1,W1,R4,W1,R3,E
 - Type 9 (inferred to drive the body): `S0`–`S5`, `R1` only, and `W` with 1–32, 37, 70, 99;
   2–35 tokens before `E`. `R1` is followed by `W` 390 times, by `S` 11 times, by `E` 5 times.
 - Token count against voice length: type 8 has 1.7–8.6 tokens per second of voice (median
-  6.9), so tokens are not a fixed time step; the timing unit is unknown.
+  6.9), so tokens are not a fixed time step; the timing unit is unknown. (answered 2026-11-30,
+  R10: `R` takes one 125 ms tick and `W`*n* takes *n* ticks; the summed ticks match the voice
+  lengths, median ratio 1.01; see open question 1.)
 
 ## Open questions
 
 1. **Rizzo tokens.** What `R`, `W`, `S` and their numbers mean in each script type, and what time
    unit `W` counts (R10 should answer). Is `R` in type 8 a mouth shape index (0–14) and `W` a
    hold? Is `R1 W n` in type 9 "repeat/rest for *n*"?
+   *Answered (2026-11-30, R10; `rizzo.md` §8):* both scripts advance in 125 ms ticks. Type 8:
+   `R`*n* shows `RIZHEAD` frame *n* (from 0) for one tick; `W`*n* waits *n* ticks. Type 9:
+   `R` (any number) shows the rest frame 0 of `RIZBOD` for one tick; `W`*n* waits *n* ticks;
+   `S`*n* plays one of six built-in gestures (frame runs of 2 or 4, lasting 3 or 5 ticks).
+   `E` ends; the mouth script's end ends the line. So `R1 W n` in type 9 is "rest for
+   *n* + 1 ticks".
 2. **Identifier marks.** What distinguishes `X` from `x`. In most nodes `X` marks the phrase
    added by the latest answer, but not in all (`@01` of the tree group: the new phrase is `x`).
    Is the trailing `/` variant meaningful?
+   *Answered (2026-11-30, R11; `pda.md` §4):* neither matters. `X` and `x` are displayed and
+   behave the same; the level is read as a number, so a trailing `/` is ignored. A mark with a
+   nonzero level is clickable on the Identa-Species statement line and returns to the question
+   at depth *level* − 1 (the question the phrase answers).
 3. **`Turn` lists.** 8 or 12 entries: one per direction pair? What does 0 mean, "no frame"?
    (`objects.md` gives medium confidence for `Turn`.)
    *Answered (R6, 2026-11-30; `animals.md` §5–§7):* the list is four equal blocks of
    ⌊*n*/4⌋ frames (2 or 3), one block per kind of quarter turn. In order the blocks pass
    through facing east, sweep south, face west and sweep north. The eight turning states use
    them as blocks 0, 1, 2, 3, 3, 0, 1, 2, mirrored for states 5–8. A turn shows one block
-   *Answered (2026-11-30, R11; `pda.md` §4):* neither matters. `X` and `x` are displayed and
-   behave the same; the level is read as a number, so a trailing `/` is ignored. A mark with a
-   nonzero level is clickable on the Identa-Species statement line and returns to the question
-   at depth *level* − 1 (the question the phrase answers).
    entry per tick. `Turn` and `Loop` fill the same list. Frame 0 is `BaseID` + 0 like any
    other frame: it shows nothing when that sprite does not exist. It means "no frame" only
    with `BaseID 0`.
@@ -265,19 +273,19 @@ R0,R1,W1,R4,W1,R3,E
    *Answered (R6):* only zero versus nonzero matters (nonzero = drawn whole).
 7. **Encyclopedia section 4** carries different content for plants and animals; whether the
    field guide shows it differently isn't known (field guide not yet specified).
-8. **Email group 1** (the test message): does the game ever send it?
-9. **Credits** layout: how the about screen scrolls and styles headings (`interface.md` lists
-   the screen as not studied).
    *Answered (2026-11-30, R11; `pda.md` §6):* no. Section 4 is drawn exactly like section 3
    (font, colour, wrapping) for plants and animals alike; only the Trees pages place sections
    3–5 differently, beside the tree picture. The field guide reads one line for each of
    sections 1–4, and for section 5 the heading line plus item lines up to the next `*` or blank
    line, shown as "  ·item" lines.
+8. **Email group 1** (the test message): does the game ever send it?
    *Answered (2026-11-30, R8; `events.md`):* no. Every message the game creates is an entry of
    group 16000; nothing picks group 1, and no cheat creates messages. Only a saved park that
    names it could show it, which the port need not support. The game also ignores the `*`/`?`
    marker line: whether a message offers Yes/No is fixed per entry in the executable (e.g.
    entry 72 is `*` but asks Yes/No; 43, 59, 60, 65 and 67 are `?` but don't).
+9. **Credits** layout: how the about screen scrolls and styles headings (`interface.md` lists
+   the screen as not studied).
    *Answered (2026-11-30, R11; `pda.md` §11):* headings get no special styling. Every line
    (split at CR, the LF skipped) is centred in the credits panel in Arial 12, black, starting
    at the top of the panel (the 7 leading blank lines push the title down); the text scrolls up

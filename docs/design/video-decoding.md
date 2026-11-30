@@ -71,7 +71,17 @@ animal and visitor clips, and the intro and boss screens. Format notes: [`../for
   decode once and cache the pictures (the files are small: 192 × 312 × 1,176 ≈ 70 MB at worst
   for `10_1FR`, so caching that one needs thought). To settle with the Rizzo behaviour spec
   (R10).
+  *Answered (2026-11-30, R10):* `RIZHEAD` and `RIZBOD` are shown out of order: each 125 ms
+  tick shows any of their 15 and 16 frames (`rizzo.md` §8), so decode them once and cache
+  (15 × 96 × 64 and 16 × 192 × 312 bytes). Every other video the game uses plays straight
+  through once. `10_1FR.SMK` is not used by the game, nor are `FLYCAT.SMK`, `JMPDIR01.SMK`,
+  `JMPINS01.SMK`, `JUMPDIS.SMK` and `PICTEE01.SMK` (the executable names only `RIZHEAD`,
+  `RIZBOD`, `BHEAVE01`, `JIN`, `JOUT`, `JUMPDIS1`, `WAVBOT1`, `WAVESI01`, `HEDAPS01`, `PICTEE`,
+  `CATFLY01`, `INTRO`, `BOSS` and the `SIMPARK.SMK` bitmap).
 - How the original presents each video (position, transparency of index 0, whether the video
   palette replaces the game's): for the renderer and game shell, from observation.
+  *Answered for Rizzo's videos (2026-11-30, R10):* `rizzo.md` "Videos" gives every position;
+  the colours are mapped onto the game palette (the palette is not replaced), and pixels that
+  land on palette entry 253 (the magenta background) are transparent, not index 0.
 - `INTRO.SMK` and `BOSS.SMK` are blank single frames in this copy of the game; the real ones
   may differ (larger, with audio).

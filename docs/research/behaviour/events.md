@@ -66,6 +66,12 @@ answer 4); a **coin flip** is one draw with even odds.
   minutes after the actual one). While paused nothing is tested; after unpausing, the first
   running pass evaluates at once if *E* has passed, even if no simulation work has run since.
   (confidence: high)
+  Exception: with Rizzo on, a pending **terrain hint** (three refused placements, `objects.md`)
+  makes an evaluation at once, whatever *E* says, and sets *E* to that time + 120 s like any
+  other evaluation. If Rizzo is idle then, that evaluation also runs the mail step, so the hint
+  gives an extra chance of mail; if he is part-way through a try, it is repeated on every
+  running pass until the try ends, without the mail step (`rizzo.md` §1). (added 2026-11-30,
+  cross-check with R10)
 - **First evaluation.** *E* starts at 0 when the program starts, so the first evaluation is
   made on the first running pass of the first park: in a new park that is before the first
   week's work (R1: that work starts 0–5 s after the park view opens), so it sees the park as
@@ -80,13 +86,12 @@ answer 4); a **coin flip** is one draw with even odds.
 - At each evaluation, in this order: the census is brought up to date ([section 2](#2-the-census)),
   every event source rates itself (for Rizzo and for mail), and then the mail step runs
   ([section 3](#3-the-mail-step)). The mail step is skipped only while Rizzo is part-way through
-  an appearance he started at an earlier evaluation (he waits at most about 36 s for a place to
-  appear, so in practice the mail step runs at every evaluation; more precisely, the wait is up
-  to six peeks about 6 s apart for the player to click, and the only skips come from the extra
-  evaluations a pending terrain hint makes, `rizzo.md` §1; corrected 2026-11-30, cross-check
-  with R10). When Rizzo is switched off
-  the mail step always runs. (confidence: high for the order; medium for the Rizzo wait bound,
-  which belongs to R10)
+  an appearance he started at an earlier evaluation. An appearance's try lasts at most about
+  33 s (six peeks starting about 6 s apart, waiting for the player to click one), far less
+  than the 120 s interval, so a regular evaluation never finds him part-way; the only skips
+  come from the extra evaluations a pending terrain hint makes while a try is running
+  (`rizzo.md` §1; corrected 2026-11-30, cross-check with R10). When Rizzo is switched off
+  the mail step always runs. (confidence: high)
 
 ### 2. The census
 
@@ -165,7 +170,9 @@ disaster notes. (confidence: high)
 **Random draws.** Only the distributions below matter; a port need not reproduce the order of
 draws from the shared generator (R1, "Questions from implementation" answer 4). For reference:
 all eleven sources (the four above, the two dead reminder sources and five Rizzo-only ones)
-rate themselves first, in one fixed order, and some draw numbers for their Rizzo rating as well;
+rate themselves first, in one fixed order (the list order, which each Rizzo appearance
+re-sorts, so rating follows the re-sorted order too; corrected 2026-11-30, cross-check with
+R10), and some draw numbers for their Rizzo rating as well;
 then the mail step makes the picks. Of the mail ratings: the general-mail coin is **not** drawn
 while a disaster is in progress, `rand(12)` for gazebo requests is not drawn when *g* = 0, and
 the dead 1-in-5 for entries 34/35 is never drawn. (confidence: high)

@@ -130,7 +130,12 @@ confirm. (confidence: high for the formula, low for the meaning)
     corrected 2026-11-30, cross-check with R5) or 3 (all others). *k* is the catch-up factor: *k* = ⌈*d* / 125⌉, where *d* is
     the whole number of milliseconds past the frame's 125 ms deadline at the moment the work
     runs. Work only runs once the deadline has passed, so *d* ≥ 1 and *k* ≥ 1. *k* is 1
-    normally (*d* ≤ 125) and larger after a slow frame or a stall.
+    normally (*d* ≤ 125) and larger after a slow frame or a stall. (corrected 2026-11-30,
+    cross-check with R10: *k* > 1 only when the frame's own work and redraw run past its
+    deadline. A stall elsewhere in the main loop, after the frame's work was done (Rizzo's
+    peeks and appearances; probably other blocking loops too), is followed by a pass that only
+    re-arms the deadline at now + 125 ms, so the stalled time is lost, not caught up;
+    `rizzo.md` §12.)
   - **Rate updates.** *W* and *r* are recomputed on a free-running 5-second cycle that starts
     when the program starts. At a recompute when the clock is **not** running (paused, or no park
     open), *r* is set to 0. See [Starting and resuming the clock](#starting-and-resuming-the-clock).
@@ -367,7 +372,9 @@ cross-check with R9) (confidence: high)
 #### Low money
 
 There is no game-over, loan or debt. When *M* < 100, Rizzo becomes eligible to give one of two
-hint lines (`RIZZO.SPD`, script group 2400, entries 6 and 8; R10 to describe). Beyond that,
+hint lines (`RIZZO.SPD`, script group 2400, entries 6 and 8; R10 to describe; answered
+2026-11-30, R10: `rizzo.md` §5.6; each at most twice per park, never the first time the
+source is asked in a park, then every second time, section 4 there). Beyond that,
 low money only blocks purchases. (confidence: high for no game-over; medium for the Rizzo
 lines)
 
@@ -423,9 +430,9 @@ the values, medium that "Hi" is displayed with the same −50 offset as "Lo")
 - **Email bonuses all land in Eco Awards**, including gazebo rental fees, which the player might
   expect under Park Revenue. (The original routes exactly one email ID, entry 72 "Overnight
   camping", to Park Revenue, but that email carries no money, so in practice nothing ever does.)
-- **Free units are used up early.** (a) For plants and animals, a free unit is used as soon as
   (corrected 2026-11-30, cross-check with R8: entry 72 does carry money, $80 on Yes, and it is
   sent in normal play, so accepting it puts $80 under Park Revenue.)
+- **Free units are used up early.** (a) For plants and animals, a free unit is used as soon as
   the player clicks to place, *before* the placement is validated, so an invalid click wastes
   it. People Stuff would also use its unit before validation, and a second one on success
   (with only one unit the full price is charged, unchecked); this is unreachable because no
@@ -504,12 +511,12 @@ Open questions:
 - Does the clock keep running while the PDA is open, during modal dialogs, or when the window
   loses focus? Modal Windows dialogs almost certainly freeze it, since they block the game's
   idle loop; the PDA case is unknown.
-- Which menu item maps to the pause toggle? The top menu text includes "Pause"; assumed to be
   *PDA answered (answered 2026-11-30, R11; `pda.md` §2):* the PDA pauses nothing. The weekly
   work is driven by the program's timer whatever screen is up, so dates, money, emails and
   disasters advance with the PDA open (O1 saw the date move there); the PDA only watches the
   week change to refresh its Population Graphs page. Pause from the menu bar works as
   elsewhere. Confidence: high. The dialog and focus cases remain open.
+- Which menu item maps to the pause toggle? The top menu text includes "Pause"; assumed to be
   the one.
 - Exact meaning of the cold level (ice, snow?). Hand it to R2.
 - What triggers promotions, gazebo requests and gift offers (email/ranger subsystem, not covered
@@ -544,7 +551,9 @@ From the wave 1 spec review (2026-11-29):
    **Answer:** The spec left out a factor. Units per frame are *r* · *k*, where
    *k* = ⌈*d* / 125⌉ and *d* ≥ 1 is the number of milliseconds past the frame's deadline when
    the work runs. *k* is 1 on a frame that ran on time and larger after a slow frame (a full
-   redraw, scrolling) or a stall (window drag, a blocking dialog). Since 40 · *r* ≈ *W* + 247,
+   redraw, scrolling) or a stall (window drag, a blocking dialog; corrected 2026-11-30,
+   cross-check with R10: a stall after the frame's own work is not caught up, see the body and
+   item 9). Since 40 · *r* ≈ *W* + 247,
    the cap *W* + 208 limits a catch-up burst to about 40 frames' worth of work, roughly one
    5-second cycle. It binds only when *k* exceeds about 40 (a stall of about 5 s or more). It
    never binds on frames that run on time, so on modern hardware it is effectively
@@ -654,3 +663,22 @@ From the wave 2 observation run O2 (2026-11-30, details in
    anything else that plays a video or a voice report stop it too? Related findings for item
    13: the clock keeps running with the PDA open (45 s open, two months passed on schedule),
    and stops while the Save dialog or the first-week Exit box is open.
+
+   **Answer** (answered 2026-11-30, R10; details in `rizzo.md` §2 and §12): yes. What O2 saw
+   were Rizzo's **peeks**: a hand or his head at the screen edge, shown before he appears and
+   repeated up to six times about 6 s apart while not clicked. Each peek, and each full
+   appearance, runs inside one pass of the main loop: no frames, no simulation work, no
+   evaluations. The time is **not caught up** afterwards. The first pass after the stall finds
+   the frame's work done and only re-arms the deadline (*k* > 1 only covers a frame whose own
+   work and redraw overran). The 5 s week floor counts from the week's actual start, so a
+   stall during a week's work lengthens that week by the stall minus its slack (5 s less the
+   work time, about 0.5–1 s in a small park). Per event: a peek ≈ 2.2 s (2.75 s for the
+   left-edge hand); an appearance its whole length (entry, three 250 ms pauses, the greeting,
+   two to four lines, the exit; typically 10–30 s). Checked against O2: one peek in Apr '01
+   predicts about +1.2–2.75 s, observed +2.3 s; five in May '01 predict about +6–13.8 s, observed
+   +12.8 s. An R10 run (2026-11-30, 0.5 s sampling) saw six peeks 6 s apart: one in Apr '01
+   (+2.0 s), five in May '01 (+8.5 s); O3a saw +10.7 s for May '01. The microphone report,
+   visitor remarks and other voice clips do **not** stop the
+   clock: they play through the sound service while the game runs. Only Rizzo's own videos
+   (peeks, entry, snack scene, speech, exit) block. (confidence: high for what blocks and
+   that it is not caught up; medium for the per-week slack)

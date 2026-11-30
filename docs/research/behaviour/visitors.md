@@ -541,6 +541,9 @@ Open questions:
 - Whether disasters (fire, Garbage Dump, aliens) remove visitors on the tiles they clear.
 - The full Rizzo hint conditions involving visitors, paths, trash cans and hydrants (a hint
   or email spec).
+  *Answered (2026-11-30, R10):* `rizzo.md` §5.9 and §5.11. The trampling hint is as stated
+  here (Dirt Paths only); the trash-can and hydrant hints compare against a facility total
+  that is always 0 and are never spoken.
 - Observation of the walking speed and visit times (derived, not measured).
 
 ## Questions from implementation

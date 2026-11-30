@@ -507,10 +507,12 @@ queues a short spoken report and plays it in order:
 2. if the individual's condition is at least 60% of its maximum, one or two "content" lines
    (Rizzo voice group 2900). For animals the line depends on how many different food species
    it has in the park (none below four), not on how many of its own kind are around. For types
-   rated good for the climate (suitability 8) with no climate unhappiness, and only with six
+   rated good for the climate (suitability 8) with no water unhappiness (corrected 2026-11-30,
+   cross-check with R10; always true for animals), and only with six
    or more food species, a random extra line follows (corrected 2026-11-30, cross-check with
    R6; exact rules in `animals.md` §15);
-3. otherwise lines naming each problem (water, climate, predation, food, disturbance; never
+3. otherwise lines naming each problem (in this order: water, disturbance, climate, predation,
+   food; corrected 2026-11-30, cross-check with R10; never
    age) that accounts for more than 20% of its species' recent unhappiness. Climate is named
    whenever it is nonzero. There is a random choice among 1–4 variants per problem (group
    3000; corrected 2026-11-30, cross-check with R6).
@@ -634,7 +636,7 @@ its effect happens at once:
 | HIALIENS | starts the alien invasion with its own set of pictures (`hazards.md`) (corrected 2026-11-30, cross-check with R9) | high |
 | MERRYMERRY | sound 20061 (empty) and makes the Merry-Go-Round (181) available with a price of 200 (`hazards.md`, `objects.md`) (corrected 2026-11-30, cross-check with R9) | high |
 | BEAUREGARD | toggles the visitor-colour mode of `park-rendering.md` §9 (corrected 2026-11-30, cross-check with R9) | high |
-| RIZME | shows a Rizzo screen | low |
+| RIZME | Rizzo appears at once from the bottom (no peek) with lines from his normal selection, even with Rizzo Off or during a fire (`rizzo.md` §11) (corrected 2026-11-30, cross-check with R10) | high |
 | EMAIL | accepts the mailbox's Yes/No messages at once, without marking them; repeatable; no message. Details in `events.md` (R8) (corrected 2026-11-30, cross-check with R9) | see `events.md` |
 | NOLAN | a message box titled "NoLaN WaS HeRe", question icon, OK button, text "No burger, but Scott and Serdar still get in the game." (spacing as in `hazards.md`) (added 2026-11-30, cross-check with R9) | high |
 
@@ -772,9 +774,12 @@ Open questions:
 - ~~Effects of the BEAUREGARD, RIZME, EMAIL and MERRYMERRY codes.~~ Answered: see the
   Keyboard table, `hazards.md` §6 and `events.md`; RIZME's exact behaviour stays with R10
   (corrected 2026-11-30, cross-check with R9).
-- Use of sprites 100–105 (dark category icons, 47×48).
-- About screen (scrolling credits) and printing dialogs: not studied.
-- Rizzo's on-screen presence (R10).
+- Use of sprites 100–105 (dark category icons, 47×48). Answered: the Identa-Species category
+  buttons of categories with nothing left to identify (`pda.md` §1, §4; answered 2026-11-30,
+  R11).
+- About screen (scrolling credits) and printing dialogs: not studied. The About screen is
+  answered in `pda.md` §11 (answered 2026-11-30, R11); printing stays open.
+- Rizzo's on-screen presence (R10). (answered 2026-11-30, R10: `rizzo.md`)
 
 ## Questions from implementation
 
@@ -889,17 +894,16 @@ From the wave 1 spec review (2026-11-29):
 From the re-review of the answers (2026-11-29), still open:
 
 12. **Park-map conversion.** Are the divisions q/(2H), p/(2W) and p/W exact or integer divisions?
-13. **Microphone report.**
-    - Give the exact voice groups ("2900–3000 range" vs "groups 2900 and 3000").
-    - Double-check that the names are in `RIZZO.SPD` type 10 and the visitor lines in type 5.
-    - What plays for objects that aren't available to the player?
 
     **Answer:** exact. q/(2H), p/(2W) and p/W are real (single-precision floating-point)
     divisions, with *W* and *H* converted to reals; only *p*∖2 and *q*∖2 are integer halvings
     toward zero. *D*, the square roots and the products are real too; the two origin values
     are then truncated toward zero, and the two "negate if" tests compare reals (strictly
     greater). Confidence: high. (answered 2026-11-30, R11)
-14. **Ambient calls.** Which set of IDs is the "uniformly among all species IDs" draw taken from?
+13. **Microphone report.**
+    - Give the exact voice groups ("2900–3000 range" vs "groups 2900 and 3000").
+    - Double-check that the names are in `RIZZO.SPD` type 10 and the visitor lines in type 5.
+    - What plays for objects that aren't available to the player?
 
     **Answer:**
     - The report's condition lines are `RIZZO.SPD` type 10 voice clips in exactly two groups:
@@ -914,6 +918,7 @@ From the re-review of the answers (2026-11-29), still open:
       click sound 20010 plays. (Objects of kind 4 play 4003, people their visitor line, other
       objects with none of the six natural category bits just the click.)
     Confidence: high. (answered 2026-11-30, R11)
+14. **Ambient calls.** Which set of IDs is the "uniformly among all species IDs" draw taken from?
 
     **Answer:** from every object type in the loaded object table: each try draws
     *k* = rand(*n*) + 1 with *n* the number of types loaded (207 in the retail data), using

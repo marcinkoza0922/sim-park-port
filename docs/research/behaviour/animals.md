@@ -574,9 +574,10 @@ played. Otherwise a queue of Rizzo voice clips (`RIZZO.SPD` type 10) plays in or
 2. If the individual's health / *h*<sub>max</sub> ≥ 0.6 (**content**), with *f* = the number
    of natural types with at least one live individual whose food groups share a bit with the
    report type's diet (counting types, plants included, and its own type if it eats its kind):
-   - *f* ≥ 6: 2900 + *b*; then, if the report type's climate unhappiness *u*<sub>climate</sub> is
-     exactly 0 and its suitability rating is good (`objects.md`), one of 2902 + *b*, 2904 + *b*
-     (coin);
+   - *f* ≥ 6: 2900 + *b*; then, if the report type's water unhappiness *u*<sub>water</sub> is
+     exactly 0 (always so for animals) and its suitability rating is good (`objects.md`), one
+     of 2902 + *b*, 2904 + *b* (coin) (corrected 2026-11-30, cross-check with R10: the tally
+     tested is water, not climate);
    - *f* = 5: 2911 + *b*; *f* = 4: 2909 + *b*; *f* ≤ 3: no further line.
 3. Otherwise (**unhappy**), with threshold θ = 0.2 · *U*, these lines in this order. θ is
    computed as a real number and rounded to single precision. A cause qualifies when its
@@ -724,6 +725,9 @@ Open questions:
 
 - The spoken content of voice clips 2900–2921 and 3000–3037 (R10 can listen and confirm the
   cause names, e.g. which water line is "too dry" and which "too wet").
+  *Answered (2026-11-30, R10):* the cause names hold. 3032/3033 "He/She is very thirsty" is
+  too dry; 3034–3037 "…too (darn) much water" is too wet; *b* = 0 lines say "he", *b* = 1
+  "she". Clip contents are listed in `rizzo.md` §10.
 - Whether the movement tick can run more than once in a late frame (a catch-up path was seen
   for simulation work only).
 - The running total after loading a saved park (save format task).
