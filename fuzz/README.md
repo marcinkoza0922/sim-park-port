@@ -84,6 +84,11 @@ makes:
   rejections (`docs/formats/object-table.md`).
 - **ini**: the shipped file's shape, comments, quoting, stray lines, path forms and
   Windows-1252 (`docs/formats/ini.md`); the reader accepts everything.
+- **prk**: saved parks from `prk::build::Builder`: empty 128 × 128, 8 × 8 and 1 × 1 maps, a
+  small park with every chunk kind (pond with edge masks, path, structure, animals, a dead
+  plant, a visitor, species histories, emails, graph slots), each difficulty and some
+  climates, negative money; plus bad magic, truncation, bad sizes and fields, and missing,
+  swapped, unknown and short chunks (`docs/formats/prk.md`).
 
 Every seed is marked valid or invalid. `gen_seeds` (and the unit tests,
 `cargo +nightly test --manifest-path fuzz/Cargo.toml --lib`) fail if a seed no longer parses the

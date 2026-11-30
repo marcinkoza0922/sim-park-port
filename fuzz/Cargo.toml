@@ -113,3 +113,10 @@ path = "fuzz_targets/ini.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "prk"
+path = "fuzz_targets/prk.rs"
+test = false
+doc = false
+bench = false
