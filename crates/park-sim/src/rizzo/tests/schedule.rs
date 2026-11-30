@@ -239,6 +239,31 @@ fn rizme_appears_at_once_from_the_bottom_even_off_and_during_a_fire() {
 }
 
 #[test]
+fn the_terrain_hint_is_cleared_by_advice_in_terrain_mode_not_by_rizmes_end() {
+    // R13 (`rizzo.md` question 2). Rizzo Off: the scheduler leaves the hint alone.
+    let mut sim = sim();
+    sim.tick();
+    sim.apply(Command::SetRizzo(false));
+    refuse_three(&mut sim);
+    let events = sim.apply(Command::Cheat("RIZME".into()));
+    let a = appearance(&events).expect("an appearance");
+    assert!(a.lines.contains(&2100), "Advice was reached in terrain mode: {:?}", a.lines);
+    assert_eq!(sim.terrain_hint_count(), 0, "its pick cleared the hint");
+    // A hint pending when RIZME's appearance ends stays pending.
+    refuse_three(&mut sim);
+    sim.apply(Command::RizzoDone);
+    assert_eq!(sim.terrain_hint_count(), 3);
+    // A scheduled appearance's end clears it.
+    sim.apply(Command::SetRizzo(true));
+    sim.tick();
+    sim.apply(Command::RizzoPeekEnded { clicked: true });
+    assert!(appearance(&sim.tick()).is_some());
+    refuse_three(&mut sim);
+    sim.apply(Command::RizzoDone);
+    assert_eq!(sim.terrain_hint_count(), 0);
+}
+
+#[test]
 fn rizme_keeps_a_waiting_try() {
     let mut sim = sim();
     run(&mut sim, 2 * EVAL_TICKS + 1);

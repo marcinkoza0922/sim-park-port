@@ -62,9 +62,9 @@ fn advice_is_quiet_in_a_young_balanced_park_and_loud_otherwise() {
 }
 
 #[test]
-fn the_promotion_rates_top_when_due_and_keeps_its_value_with_no_species() {
+fn the_promotion_rates_top_when_due_and_zero_with_no_species() {
     let mut sim = sim();
-    assert_eq!(rating(&mut sim, Census::default(), Source::Promotion), 1, "kept at N = 0");
+    assert_eq!(rating(&mut sim, Census::default(), Source::Promotion), 0, "0 at N = 0 (R13)");
     let duck = Census {
         species: 18,
         good: 18,
@@ -78,6 +78,11 @@ fn the_promotion_rates_top_when_due_and_keeps_its_value_with_no_species() {
     };
     assert_eq!(rating(&mut sim, duck, Source::Promotion), 1_000_000);
     assert_eq!(rating(&mut sim, Census { good: 8, ..duck }, Source::Promotion), 0);
+    // Not kept from the last evaluation: due, then N = 0.
+    let mut eval = rated(&mut sim, duck, &Usage::default());
+    eval.census = Census::default();
+    rate::rate(&mut world(&mut sim), &mut eval, &Usage::default());
+    assert_eq!(eval.sources.rizzo_rating(Source::Promotion), 0, "not stale");
     sim.view_mut().ranger_class = RangerClass::Elk;
     assert_eq!(rating(&mut sim, duck, Source::Promotion), 0, "no class after Elk");
 }

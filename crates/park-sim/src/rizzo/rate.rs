@@ -93,10 +93,7 @@ pub fn rate(world: &mut World<'_>, eval: &mut Evaluation, usage: &Usage) -> bool
                 }
             }
             Source::Promotion => {
-                // Nothing is rated when N = 0: the rating keeps its value.
-                if c.species == 0 {
-                    continue;
-                }
+                // Rated afresh every time, 0 at N = 0 (`rizzo.md` §5.5, R13 question 1).
                 let class = world.state.view.ranger_class;
                 let due = crate::events::promotion_due(c, class, session_ids(world));
                 if due == Some(true) { TOP } else { 0 }
