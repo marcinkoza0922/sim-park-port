@@ -368,7 +368,10 @@ For R6, which owns how animals use these numbers.
 Each health loss of a live plant is also added to a per-type tally of its cause, for types
 available to the player: **disturbance** (the disturbance loss), **climate** (cold),
 **water** (rainfall), **predation** (being eaten); and to a total. (Cause names aligned with
-`animals.md` §13; corrected 2026-11-30, cross-check with R6.) The total is the sum of the attributed
+`animals.md` §13; corrected 2026-11-30, cross-check with R6.) A tree's sapling and pole stages
+are not available themselves: their losses are recorded on the tree's mature (available) type,
+as `animals.md` §13 does for water forms (corrected 2026-11-30, cross-check with R11; `pda.md`
+§ Game state). The total is the sum of the attributed
 losses only: the weak-case loss and the tree **spacing** loss are not attributed to any cause
 and are not in the total either, so crowding is never named as a problem. Each week's tallies
 are folded into running values *F* ← weekly + *F*/2, kept as single-precision real numbers, never rounded, as in `animals.md` §13 (corrected

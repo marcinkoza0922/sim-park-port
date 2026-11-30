@@ -200,7 +200,9 @@ Body text in one line.|Next line.||A paragraph after a blank line.
 ```
 
 - Line 1: a marker, `*` (83) or `?` (21). `?` messages are the ones the player accepts or
-  declines (gazebo rentals, gifts; `clock-and-money.md`).
+  declines (gazebo rentals, gifts; `clock-and-money.md`). (corrected 2026-11-30, cross-check
+  with R8: the game skips this line; the Yes/No choice is fixed per entry in the executable and
+  differs from the marker for entries 43, 59, 60, 65, 67 and 72, see `events.md` §4.4.)
 - Line 2: sender (27 distinct; five have a trailing TAB, trimmed by the parser).
 - Line 3: subject. Line 4: body, always a single line.
 - In the body `|` is a line break (`||` leaves a blank line); the interface uses the same
@@ -245,6 +247,10 @@ R0,R1,W1,R4,W1,R3,E
    ⌊*n*/4⌋ frames (2 or 3), one block per kind of quarter turn. In order the blocks pass
    through facing east, sweep south, face west and sweep north. The eight turning states use
    them as blocks 0, 1, 2, 3, 3, 0, 1, 2, mirrored for states 5–8. A turn shows one block
+   *Answered (2026-11-30, R11; `pda.md` §4):* neither matters. `X` and `x` are displayed and
+   behave the same; the level is read as a number, so a trailing `/` is ignored. A mark with a
+   nonzero level is clickable on the Identa-Species statement line and returns to the question
+   at depth *level* − 1 (the question the phrase answers).
    entry per tick. `Turn` and `Loop` fill the same list. Frame 0 is `BaseID` + 0 like any
    other frame: it shows nothing when that sprite does not exist. It means "no frame" only
    with `BaseID 0`.
@@ -262,3 +268,18 @@ R0,R1,W1,R4,W1,R3,E
 8. **Email group 1** (the test message): does the game ever send it?
 9. **Credits** layout: how the about screen scrolls and styles headings (`interface.md` lists
    the screen as not studied).
+   *Answered (2026-11-30, R11; `pda.md` §6):* no. Section 4 is drawn exactly like section 3
+   (font, colour, wrapping) for plants and animals alike; only the Trees pages place sections
+   3–5 differently, beside the tree picture. The field guide reads one line for each of
+   sections 1–4, and for section 5 the heading line plus item lines up to the next `*` or blank
+   line, shown as "  ·item" lines.
+   *Answered (2026-11-30, R8; `events.md`):* no. Every message the game creates is an entry of
+   group 16000; nothing picks group 1, and no cheat creates messages. Only a saved park that
+   names it could show it, which the port need not support. The game also ignores the `*`/`?`
+   marker line: whether a message offers Yes/No is fixed per entry in the executable (e.g.
+   entry 72 is `*` but asks Yes/No; 43, 59, 60, 65 and 67 are `?` but don't).
+   *Answered (2026-11-30, R11; `pda.md` §11):* headings get no special styling. Every line
+   (split at CR, the LF skipped) is centred in the credits panel in Arial 12, black, starting
+   at the top of the panel (the 7 leading blank lines push the title down); the text scrolls up
+   2 px every 100 ms, the five lines at each edge fade through the panel's green shades, and
+   after the last line it starts again from the top.

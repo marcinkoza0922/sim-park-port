@@ -50,7 +50,7 @@ follow it.
 | 302, 303, 305, 306, 308, 309, 315, 321 | COMPUTER 300, frames 2, 3, 5, 6, 8, 9, 15, 21 | ~502×351 | PDA page backgrounds: Identa-Species, Species Checklist, Budget, Park Information, Change Park Location, Park Census, Population Graphs, Name That Song |
 | 314 | COMPUTER 300, 14 | 502×351 | PDA welcome page background |
 | 312 | COMPUTER 300, 12 | 25×17 | new-mail flag in the park view; also one of the two email-list icons |
-| 313 | COMPUTER 300, 13 | 28×18 | the other email-list icon (read/unread pairing not studied) |
+| 313 | COMPUTER 300, 13 | 28×18 | the other email-list icon (read/unread pairing not studied) (corrected 2026-11-30, cross-check with R8: 312 marks an unread message that asks Yes/No, 313 is the tick in the Read column of a read message; `events.md` §4.2) |
 | 337–343 | COMPUTER 300, 37–43 | ~50×26 | PDA tab highlights |
 | 344 | COMPUTER 300, 44 | 502×351 | hidden colour mask of the location map (hit testing only) |
 | 400–408 | COMPUTER 400, 0–8 | various | highlight of the selected climate region |
@@ -65,7 +65,7 @@ follow it.
 | 60–63 | SIMPARK 50, 10–13 | 28×28 | season icons: spring, summer, autumn, winter |
 | 64 | SIMPARK 50, 14 | 99×35 | date and money panel |
 | 70–75 | SIMPARK 70, 0–5 | 47×48 | PDA category buttons (six living categories) |
-| 77 | SIMPARK 70, 7 | 47×48 | backing of the PDA category bar |
+| 77 | SIMPARK 70, 7 | 47×48 | red ring drawn over the selected PDA category button (corrected 2026-11-30, cross-check with R11) |
 | 80–86 | SIMPARK 70, 10–16 | 43×44 | category buttons, dimmed (category hidden) |
 | 87 | SIMPARK 70, 17 | 11×15 | category "hidden" indicator |
 | 2900–2906 | SIMPARK 2900, 0–6 | 45×46 | park map layer buttons, layer on |
@@ -74,7 +74,8 @@ follow it.
 | 8000 + *object ID* | SIMPARK 8003 / 8201 | 54×68 | card picture of an object (object ID: see Object IDs below) |
 
 Other frames of COMPUTER group 300 (sizes 18×18 to 480×366) belong to the PDA's inner pages and
-were not identified.
+were not identified. (corrected 2026-11-30, cross-check with R11: all of them are identified in
+`pda.md`, Sprites.)
 
 ### Object IDs
 
@@ -664,16 +665,16 @@ PDA is open, the current page is told to refresh.
 | Page | Background sprite | Known contents |
 |---|---|---|
 | Welcome | 314 | greeting text |
-| Identa-Species | 302 | species category bar (sprites 70–75 on backing 77, tooltips Trees … Reptiles and Amphibians) along the bottom; "What is it?" / "Who is it?" flow, "Correct! | | %s, your species | list has been updated." / "Sorry! | | Better go back and | look more carefully.", "You have no more trees to identify at this time." and the like |
+| Identa-Species | 302 | species category bar (sprites 70–75, the selected one ringed by sprite 77 (corrected 2026-11-30, cross-check with R11); `pda.md` has the full page layouts; tooltips Trees … Reptiles and Amphibians) along the bottom; "What is it?" / "Who is it?" flow, "Correct! | | %s, your species | list has been updated." / "Sorry! | | Better go back and | look more carefully.", "You have no more trees to identify at this time." and the like |
 | Species Checklist | 303 | scrolling list; print button "Print Species Checklist" |
-| Field Guide | (not found) | same category bar; encyclopedia pages; previous/next/play-sound buttons ("Previous species", "Next species", "Play sound for this species", "Go to the field guide page for this species") |
-| Email | (not found) | list "From / Subject / Date / Read", message view "From: %s|Subject: %s|Date: %s", Delete, Back; read/unread icons 312/313 |
+| Field Guide | 12500 + category (index pages), 12000 + species (species pages) (corrected 2026-11-30, cross-check with R11) | same category bar; encyclopedia pages; previous/next/play-sound buttons ("Previous species", "Next species", "Play sound for this species", "Go to the field guide page for this species") |
+| Email | (not found) | list "From / Subject / Date / Read", message view "From: %s|Subject: %s|Date: %s", Delete, Back; read/unread icons 312/313 (corrected 2026-11-30, cross-check with R8: backgrounds 304 for the list and 331 for an open message; 312 marks an unread message that asks Yes/No, 313 marks a read message; Yes/No buttons use 333, Back/Delete 332; details in `events.md` §4) |
 | Budget | 305 | "Budget For Year %d", "Balance from last year", "What you've spent" (Plants, Animals, People Stuff, Total Spent), "What you've earned" (Tax Revenue, Park Revenue, Eco Awards, Total Earned), "Current Money Available" |
-| Park Information | 306 | "Name:", "Level:" (Skink, Duck, Owl, Wolf, Elk Class), "Climate Type:", "Minimum Temperature:", "Annual Rainfall:"; buttons " Change| Park| Location", " Park| Census", " Population| Graphs" |
+| Park Information | 306 | "Name:", "Level:" (Skink, Duck, Owl, Wolf, Elk Class), "Climate Type:", "Minimum Temperature:", "Annual Rainfall:"; buttons "  Change|  Park|  Location", "  Park|  Census", "  Population|  Graphs" (two leading spaces per line; corrected 2026-11-30, cross-check with R11) |
 | Change Park Location (from Park Information) | 308 | "Back to Park Info", "Change"; confirmation "Changing the location of your park may make some of the plants and animals in your park very unhappy.|You might want to save your park first." with "OK, Change" / "Don't Change It" |
 | Park Census | 309 | list with Plants/Animals, "Print Park Census", "Back to Park Info" |
 | Population Graphs | 315 | "Select the species to graph:" Species 1–5, "Select the number|of years to graph:", "%d Mo.|ago", "%d Yrs.|ago", "Now", "Print Population Graph" |
-| Name That Song | 321 | "Number of players:" One Player / Two Players, Easy / Hard, Play, Round, "Player %d Score:", "Max Score This Round:", "Select a Bird", "Play Song", Hint, "Game Over", "Congratulations Player %d--|you won!", "You tied!", "Play Again"; buttons 350–352 |
+| Name That Song | 321 | "Number of players:" One Player / Two Players, Easy / Hard, Play, Round, "Player %d Score:", "Max Score This Round:", "Select a Bird", "Play Song", Hint, "Game Over", "Congratulations Player %d--|you won!", "You tied!", "Play Again"; buttons 350–353 (corrected 2026-11-30, cross-check with R11) |
 
 The three Park Information sub-pages keep the Park Information tab highlighted. Confidence:
 high for the frame, tabs and page list; low for page contents (strings seen, layouts not
@@ -755,13 +756,14 @@ studied).
 ## Confidence and open questions
 
 Overall: high for start-up, launch screens, park-view layout, tool/category/card mechanics,
-compass, status and menu bar; medium for placement rules and colours; low for PDA page contents.
+compass, status and menu bar; medium for placement rules and colours; low for PDA page contents
+(corrected 2026-11-30, cross-check with R11: the PDA pages are now specified in `pda.md`, high).
 
 Open questions:
 - PDA inner screens: layout, controls and behaviour of each page (Identa-Species question tree,
   checklist list, field guide navigation, email list/reading/deleting, budget figures, park
   info and its three sub-pages, Name That Song game rules). Only the strings and backgrounds
-  are known. Needs a follow-up research task.
+  are known. Needs a follow-up research task. Answered: `pda.md` (answered 2026-11-30, R11).
 - The climate gauge values per region and how the bars are drawn.
 - Answered: card sort order (by name) and the frame values 8 and 16 (suitability rating), see
   the card strip section (corrected 2026-11-29, cross-check with R4).
@@ -891,4 +893,58 @@ From the re-review of the answers (2026-11-29), still open:
     - Give the exact voice groups ("2900–3000 range" vs "groups 2900 and 3000").
     - Double-check that the names are in `RIZZO.SPD` type 10 and the visitor lines in type 5.
     - What plays for objects that aren't available to the player?
+
+    **Answer:** exact. q/(2H), p/(2W) and p/W are real (single-precision floating-point)
+    divisions, with *W* and *H* converted to reals; only *p*∖2 and *q*∖2 are integer halvings
+    toward zero. *D*, the square roots and the products are real too; the two origin values
+    are then truncated toward zero, and the two "negate if" tests compare reals (strictly
+    greater). Confidence: high. (answered 2026-11-30, R11)
 14. **Ambient calls.** Which set of IDs is the "uniformly among all species IDs" draw taken from?
+
+    **Answer:**
+    - The report's condition lines are `RIZZO.SPD` type 10 voice clips in exactly two groups:
+      group 2900 (clips 2900–2921) and group 3000 (clips 3000–3037). The contented lines use
+      2900–2916, the problem lines 3000–3037.
+    - Confirmed: the species name is type 10, clip 28000 + ID (group 28003), and the report's
+      clips are played as type 10 voice. The visitor lines are type 5 sounds, ID = 1000 + 100·*g*
+      + rand(*c*) with *g* the person's colour-set number mod 4 (`visitors.md` §9) and
+      *c* = 36, 16, 13, 9 for *g* = 0–3
+      (groups 1000, 1100, 1200, 1300 of `RIZZO.SPD` type 5).
+    - For a plant or animal that isn't available to the player no report is built: only the
+      click sound 20010 plays. (Objects of kind 4 play 4003, people their visitor line, other
+      objects with none of the six natural category bits just the click.)
+    Confidence: high. (answered 2026-11-30, R11)
+
+    **Answer:** from every object type in the loaded object table: each try draws
+    *k* = rand(*n*) + 1 with *n* the number of types loaded (207 in the retail data), using
+    the shared game generator, so structures and growth stages are drawn too and simply fail the
+    test. A draw qualifies when the type has a call (a sound 21000 + *k* exists in type 5; the
+    "flag in its object record" in the body is this run-time flag, set at load from the data)
+    and its list of individuals is not empty (a live count, not the weekly sample of `pda.md`).
+    Confidence: high. (answered 2026-11-30, R11)
+
+From the wave 2 observation run O2 (2026-11-30, details in
+[`verify-wave1.md`](../observations/verify-wave1.md)):
+
+15. **Compass scroll speed.** Observed 8 steps per second, not 10: 1000 ms held gave 8 steps
+    (three times), 2000 ms gave 16, 500 ms gave 4 (four times, four sectors), read from the
+    park map rectangle. That is one step per 125 ms frame. Is the 100 ms interval checked only
+    once per frame? Same question as R2's Q (k).
+16. **Card frame colours.** On screen the frames are green, **yellow** and **red**, not green,
+    cyan and blue. Sprites 3101 and 3102 read with the palette as blue-green-red are yellow
+    (255, 231, 0) and red (215, 0, 0); the names look like an RGB reading. The mapping of
+    ratings to sprites (8 → 3100, 16 → 3101, 32 → 3102) wasn't contradicted. Please correct the
+    colour names here and in `objects.md`.
+17. **Card order.** In a Continental Cool park, tree page 2 reads Loblolly Pine, Magnolia, Palm,
+    Ponderosa Pine, Quaking Aspen, Red Maple, White Fir, White Oak, White Pine, **Sycamore**.
+    Sycamore (type 170, the last tree record) comes after White Pine, so the strip isn't sorted
+    by name for every type. Birds and mammals seen were in name order. What is the sorting rule
+    (a sort that stops early, a key other than the name, a separate list for late records)?
+18. **Selected difficulty colour.** The name-screen section and "How to verify" item 3 say the
+    clicked difficulty turns "dark blue (56)". On screen it is dark red (123, 7, 7) = #7B0707,
+    which is index 56 in the Colours table. Only the wording is wrong?
+19. **Park map layers and the left column.** The Park map section suspects a quirk: a layer
+    turned off on the map carries to the view without updating the left column's images.
+    Observed: after turning Trees off on the map and closing it, the left column's light was red
+    and its button showed the hidden image. Is there a quirk at all, perhaps in some other order
+    of actions?

@@ -272,7 +272,9 @@ each time a promotion email is sent, up to Elk. Duck or higher makes the **Rizzo
 available, Owl or higher the **Ranger Award (203)**, Wolf or higher the **Merry-Go-Round
 (181)**; below those classes the card is absent even though a card picture exists. (corrected 2026-11-29, cross-check with R4)
 (confidence: high for the thresholds and the link to promotions; promotion criteria are
-outside this spec)
+outside this spec) (answered 2026-11-30, R8: the criteria and when they are checked are in
+[`events.md`](events.md#31-promotion); the class rises when the promotion email is delivered,
+not when it is read.)
 
 A type can also carry **free units** ("free credits"), granted by the gift emails listed in
 `clock-and-money.md` (40 units on Ponderosa Pine 48, Moose 115, Quaking Aspen 6, Red Maple 39,
@@ -858,3 +860,29 @@ A. Added to the special-kinds table and the constants: Dirt Path 173, Water 175,
 188, Garbage Dump 189, Fire 190–192, Charred Ground 193, Kudzu 194–195, Alien Tile 196,
 water forms 197–200, Ranger Award 203, Rizzo Award 204, UberGarbage 205, Fish 206–207,
 Rats 122; unlocks Rizzo Award 204 (Duck), Ranger Award 203 (Owl), Merry-Go-Round 181 (Wolf).
+
+From the wave 2 observation run O2 (2026-11-30, details in
+[`verify-wave1.md`](../observations/verify-wave1.md)):
+
+**Q16. Card frame colours.** Climate suitability says good → 3100 (green), fair → 3101
+(cyan), poor → 3102 (blue). On screen the frames are green, yellow and red. Sprites 3101 and 3102
+read with the palette as blue-green-red are yellow (255, 231, 0) and red (215, 0, 0). Please
+correct the colour names (the mapping of ratings to sprites is unchanged as far as seen).
+
+**Q17. Card order.** "Natural types are sorted by name (byte order)", but in a Continental Cool
+park the tree strip's page 2 ends White Fir, White Oak, White Pine, **Sycamore**. Sycamore
+(type 170, the last tree record) sits after White Pine. What is the actual ordering rule?
+
+**Q18. Census names.** "How to verify" items 1 and 3 expect the census to show the placed
+object's own name ("Am Elm (sap)", "Mallard (water)"). The PDA's Park Census only ever listed
+"American Elm (n)" and "Mallard Duck (3)", after placing an elm sapling, a Mallard on land and a
+Mallard on deep water that showed as a swimming duck. Does the census group growth stages and
+water forms under the card species, and are those individuals counted in that line?
+
+*Answer (answered 2026-11-30, R11; `pda.md` §9 Park Census):* yes. The census lists only
+available types, so a tree appears under its mature, card name and an animal with a water form
+under its land form's name. The count is the last weekly population sample ("graph
+population"), read as the sum of the tree's three stages (following the next-stage links) or of
+the land and water forms. So "American Elm (n)" counts saplings, poles and mature elms, and
+"Mallard Duck (3)" counts the ducks on land and on water. The sapling, pole and water-form types
+never get a line of their own. Items 1 and 3 of How to verify should expect the card name.

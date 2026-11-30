@@ -926,3 +926,22 @@ From the re-review of the answers (2026-11-30), still open:
 - **Map raise.** Half of (button height + 5) is 25.5. Is it rounded down to 25?
 - **Starting-position confidence (§11).** The bullet group says "medium", answer g says "high".
   Which claim is medium?
+
+  *Answer (answered 2026-11-30, R11):* only the last bullet (what a loaded park's origin is)
+  is medium. The search itself is high and agrees with §11 as written: up to 100 candidates,
+  each drawing *x* then *y* from the shared generator modulo *W* − 24 and *H* − 24, the four
+  land tests at (*x*, *y*+12), (*x*+12, *y*), (*x*+12, *y*+24), (*x*+24, *y*+12), replacement
+  only on a strictly higher count, stop once 4 is reached, origin (*x*, *y* + 12), default
+  (60, 60). It runs when the park view is created from the launch screens (the Start Game
+  step); nothing else creates the park view.
+
+From the wave 2 observation run O2 (2026-11-30, details in
+[`verify-wave1.md`](../observations/verify-wave1.md)):
+
+**Q (k): Compass scroll speed is 8 steps per second, not 10.** §11 and "How to verify" item 4
+give one step every 100 ms. Observed, reading the view origin from the park map's rectangle
+before and after a held press: 1000 ms held gave 8 steps (three times), 2000 ms gave 16 and
+500 ms gave 4 (four times, in four different sectors). That is one step per 125 ms frame. The
+step sizes and directions match the table, and the limits match §11. Is the 100 ms step timer
+only checked once per frame, so that the effective rate is 8 per second (a port should then use
+8), or is something else limiting it?

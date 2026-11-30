@@ -289,7 +289,11 @@ bulldozer removes a facility in any state, and the visitor inside is then lost).
 
 **Sound.** A visitor entering a Merry-Go-Round (181) queues sound 20085, which plays the next
 time an in-use Merry-Go-Round is drawn. No other facility makes a sound for visitors.
-(confidence: high for the trigger, medium that this is the only one)
+(confidence: high for the trigger, medium that this is the only one) (corrected 2026-11-30,
+cross-check with R8: a gazebo rental also queues a sound, per rented entry, which plays the next
+time any in-use Gazebo is drawn; see `events.md` §4.5. There is a single pending-sound slot
+holding one sound and one facility type, so a rental and a Merry-Go-Round entry replace each
+other's pending sound.)
 
 **Gazebo.** The Gazebo has no entrance, so visitors never use it. A rental sets one Gazebo
 straight to **arriving** with no visitor inside; it runs through its lists like any facility

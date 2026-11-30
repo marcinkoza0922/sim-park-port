@@ -184,8 +184,10 @@ redrawn when the balance or *t* changes. (confidence: high)
   top menu)
 - The clock is stopped while a park is being created or loaded, and starts running when the
   park view opens (new game) or after a successful load. (confidence: medium-high)
-- Whether opening the PDA, a modal dialog or losing window focus pauses the clock was not
-  established. See the open questions.
+- Opening the PDA (or the About box) does not pause the clock: the weekly work is driven by the
+  program's timer whatever screen is up (answered 2026-11-30, R11; `pda.md` §2; O2 measured it
+  running with the PDA open). Whether a modal dialog or losing window focus pauses it was not
+  established here. See the open questions.
 
 #### Starting and resuming the clock
 
@@ -296,7 +298,9 @@ apply to People Stuff. (corrected 2026-11-29, cross-check with R4)
 #### Email money
 
 All money from emails goes to **Eco Awards** and is added to *M* with no cap. The amounts are
-hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000.
+hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000. (corrected 2026-11-30,
+cross-check with R8: all except entry 72, whose $80 goes to **Park Revenue**; rows for 72 and
+85–87 added below.)
 
 | Entries | Kind | When applied | Amount |
 |---|---|---|---|
@@ -314,6 +318,10 @@ hard-coded; the email text is in `COMPUTER.SPD` type 7 group 16000.
 | 6 | gazebo rental, Maxis picnic | accept | $500; 32 visitors |
 | 7 | gazebo rental, Maxis office space | accept | $2,000; 100 visitors |
 | 8 | gazebo rental, Harmonic Convergence | accept | $200; 8 visitors |
+| 72 | "Overnight camping" permit (Yes/No, although its text is marked "*") | accept | $80, into **Park Revenue** (corrected 2026-11-30, cross-check with R8) |
+| 85 | "Your park" (herons, a "$2,500 donation") | when the player opens the message and then closes it, once | $2,500 (corrected 2026-11-30, cross-check with R8) |
+| 86 | "Congratulations!" (Biddies for Birds) | same | $500 (corrected 2026-11-30, cross-check with R8) |
+| 87 | "Inheritance" | same | $1,000 (corrected 2026-11-30, cross-check with R8) |
 
 **One promotion email per promotion.** Each promotion sends exactly one email. Where a pair
 is listed, the game picks one of the two at random with equal odds; each pays only when it is
@@ -340,10 +348,14 @@ amounts and the budget line; medium for "on accept" and "on closing a read messa
 
 **Emails that mention money but move none:** entries 85 ("$2,500 donation"), 86 ("$500"),
 87 ("$1,000" inheritance), 48 and 53 move no money; their text is flavour only. (confidence:
-high)
+high) (corrected 2026-11-30, cross-check with R8: only 48 and 53 move no money. Entries 85, 86
+and 87 pay like the promotions, when first opened and closed: $2,500, $500 and $1,000 into Eco
+Awards. Entry 72 "Overnight camping" offers Yes/No and pays **$80** into Park Revenue on Yes.
+See [`events.md`](events.md#44-message-types).)
 
 What triggers each email (promotion criteria, how often gazebo requests come) belongs to the
-email and ranger-level subsystem and isn't specified here.
+email and ranger-level subsystem and isn't specified here. (answered 2026-11-30, R8: see
+[`events.md`](events.md); entry 63 "Rebuilding marshes" is never sent in normal play.)
 
 #### Cheat
 
@@ -412,6 +424,8 @@ the values, medium that "Hi" is displayed with the same −50 offset as "Lo")
   expect under Park Revenue. (The original routes exactly one email ID, entry 72 "Overnight
   camping", to Park Revenue, but that email carries no money, so in practice nothing ever does.)
 - **Free units are used up early.** (a) For plants and animals, a free unit is used as soon as
+  (corrected 2026-11-30, cross-check with R8: entry 72 does carry money, $80 on Yes, and it is
+  sent in normal play, so accepting it puts $80 under Park Revenue.)
   the player clicks to place, *before* the placement is validated, so an invalid click wastes
   it. People Stuff would also use its unit before validation, and a second one on success
   (with only one unit the full price is charged, unchecked); this is unreachable because no
@@ -472,7 +486,8 @@ Checks for O1/O3 in the patched original:
 12. **Bonus timing:** a promotion bonus should appear in *M* only after its message is opened and
     closed, not on arrival.
 13. Does the date advance with the PDA open, with a file dialog open, and with the window in
-    the background? (open question)
+    the background? (open question; the PDA case is answered: it advances, answered
+    2026-11-30, R11)
 
 ## Confidence and open questions
 
@@ -490,10 +505,15 @@ Open questions:
   loses focus? Modal Windows dialogs almost certainly freeze it, since they block the game's
   idle loop; the PDA case is unknown.
 - Which menu item maps to the pause toggle? The top menu text includes "Pause"; assumed to be
+  *PDA answered (answered 2026-11-30, R11; `pda.md` §2):* the PDA pauses nothing. The weekly
+  work is driven by the program's timer whatever screen is up, so dates, money, emails and
+  disasters advance with the PDA open (O1 saw the date move there); the PDA only watches the
+  week change to refresh its Population Graphs page. Pause from the menu bar works as
+  elsewhere. Confidence: high. The dialog and focus cases remain open.
   the one.
 - Exact meaning of the cold level (ice, snow?). Hand it to R2.
 - What triggers promotions, gazebo requests and gift offers (email/ranger subsystem, not covered
-  here).
+  here). (answered 2026-11-30, R8: [`events.md`](events.md) sections 3 and 4.)
 - Saved parks: the save records which pass of the week is in progress and the random generator
   state, but not which species that pass has already visited (see answer 3 below). The byte
   layout is 2D / `.PRK` work.
@@ -621,3 +641,16 @@ From the wave 1 spec review (2026-11-29):
 
    **Answer:** Yes. "Bare" meant the **winter** vegetation state; there is no fourth state.
    Item 10 now says "winter state". (confidence: high)
+
+From the wave 2 observation run O2 (2026-11-30, details in
+[`verify-wave1.md`](../observations/verify-wave1.md)):
+
+9. **Long months with Rizzo on screen.** In a timed Easy / Continental Cool run, 11 months
+   took 19.9–21.0 s (mean 20.4 s), but Apr '01 took 22.7 s and May '01 took 33.2 s, with no
+   player input and no gaps in the screenshot sampling. Rizzo slid in at the left edge twice
+   during May '01, on screen for about 10 s in all (252–262 s after start). The greening of the
+   park at *t* = 17 also came about 2 s later than the 5 s rhythm predicts. Does the clock (or the
+   simulation work rate) stop while Rizzo plays? If so, for how long per appearance, and does
+   anything else that plays a video or a voice report stop it too? Related findings for item
+   13: the clock keeps running with the PDA open (45 s open, two months passed on schedule),
+   and stops while the Save dialog or the first-week Exit box is open.
