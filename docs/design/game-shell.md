@@ -237,8 +237,59 @@ already gone. See the requests below.
 - The PDA and the About box: task 3F, see [`pda.md`](pda.md). The new-mail check and the
   ambient calls pause while the PDA, the park map or the About box is up (`events.md` §5).
 - The card strip shows `Sim::cards` (availability, price with free units, rating).
-- Microphone: the shell plays 20010 when something is under the pointer, and 4003 on Kudzu;
-  the spoken report is wave 3.
+- Microphone: the shell plays 20010 when something is under the pointer; what follows comes
+  from the sim (3G): `MicKudzu` plays 4003, `Remark` and `MicReport` go to Rizzo's voice
+  channel.
+
+### Rizzo (3G)
+
+`park-game/src/rizzo.rs` and `rizzo/` play what the sim's Rizzo decides (`rizzo.md` §2,
+§6–§10, §12; the sim side is `sim.md`, "Rizzo (3G)"). The park view owns a `RizzoShell`.
+
+- **Videos** (`clip.rs`, `layout.rs`): each `.SMK` is decoded once through `park-smacker`,
+  every frame's palette mapped to the nearest game palette entry (squared RGB distance,
+  lowest index on a tie), and pixels landing on entry 253 are not drawn. Over the player's
+  files every video's corner lands on 253 and the sizes, frame counts and rates are the
+  spec's (`tests/rizzo.rs`). Positions are alignments in the window (left, centred,
+  bottom), which at 640 × 480 are the spec's; the snack scenes are offsets from the bottom
+  entry's corner. `RIZBOD` and `RIZHEAD` are random-access through the cached frames.
+- **Peeks**: frames 0 to *n* − 2 at the file's rate, the picture gone when frame *n* − 2 is
+  due (2.2 s, `WAVESI01` 2.75 s); a press inside its rectangle (edges included) ends it as
+  clicked, other presses go to the park view as usual (tools work during a peek). The call
+  starts with it on the voice channel.
+- **Appearances** (`play.rs`): the steps of §6 (entry; 250 ms pause; the snack scene and
+  2703; greeting; pause; fillers and lines; pause; exit with its sound), walked on the shell
+  clock. A speaking step turns its scripts (`script.rs`) into one head and one body frame
+  per 125 ms tick, tick *t* shown at 125 (*t* + 1) ms, the step lasting the mouth script; the
+  next step starts where the last one ended. Lines take their type 8 and 9 entries (first
+  text line; a missing or bad one is `R1,W99,E`), the others the built-in mouth scripts and
+  the rest-pose gesture. The body and head are drawn at Rizzo's origin and origin + (62, 42).
+  Between parts the last picture stays (the entry's last frame during its pause); the snack
+  scene and the exit clear Rizzo first (`rizzo.md` question 3).
+- **Dismissal**: any press before the exit starts (one made during a pause counts when the
+  pause ends) cuts to the farewell 2200 + *a* with its built-in script, then the end, with no
+  exit video or sound; further presses are ignored. During the snack scene the port stops the
+  scene at once (`rizzo.md` question 4). Keys are ignored while he speaks; during a peek they
+  reach the cheat buffer, and a RIZME appearance plays over the peek, which resumes after.
+- **The clock stall** (`park/rizzo_stall.rs`): while a peek or an appearance is on screen
+  the park view runs no frames (no ticks, scrolling or ambient checks) and the time
+  accumulates for `Command::Elapsed`; when it ends the shell sends `Elapsed`, then
+  `RizzoPeekEnded { clicked }` or `RizzoDone`, and the next frame comes 125 ms later (no
+  catch-up, §12). A peek arriving in the middle of an update's ticks stops the rest of them.
+- **The voice channel** (`voice.rs`; `Sounds::play_voice`): one clip at a time, a new one
+  cutting the old; type 10 clips by number, remarks (`RIZZO.SPD` type 5) by sound number. A
+  microphone report replaces a waiting queue; its clips start, every 50 ms, when the channel
+  is idle; while it is queued or playing every other request is ignored (Rizzo still moves
+  his mouth). Clip lengths come from the DWD data, so the timing is the same without a sound
+  device or with Sound Off (then nothing plays and nothing is logged in `voice_log`).
+- **Options › Rizzo Off** sends `SetRizzo`; the item has no check mark (observed,
+  `long-runs.md` §8).
+
+Shared files touched (small, flagged with "3G"): `park.rs` (the field, the press, key and
+tick hooks), `park/menu.rs` (Rizzo Off; `act` takes `&mut self` to hand the microphone's
+events over; Kudzu's sound now from `MicKudzu`), `park/draw.rs` (one draw call),
+`park/rizzo_stall.rs` (new), `sound.rs` (`VoiceClip`, `play_voice`, `stop_voice`,
+`voice_ms`, `voice_log`), `lib.rs` (`pub mod rizzo`).
 
 ## Testing
 
