@@ -180,7 +180,14 @@ pub fn tables() -> Tables {
     records.insert(177, structure(0, 2));
     records.insert(188, Rec { vigor: 2, max_health: 15, ..structure(8, 0) });
     records.insert(190, structure(3, 0));
-    let fish = Rec { kind: 11, lifespan: 2, vigor: 0, appetite: 1, max_health: 10, ..Rec::new(REPTILE, 6) };
+    let fish = Rec {
+        kind: 11,
+        lifespan: 2,
+        vigor: 0,
+        appetite: 1,
+        max_health: 10,
+        ..Rec::new(REPTILE, 6)
+    };
     records.insert(206, fish);
     records.insert(207, fish);
     for id in [101, 102, 103, 104, 105, 106, 134, 197] {
@@ -195,7 +202,8 @@ pub fn tables() -> Tables {
     let fish_def = "Animal\nBaseID 3000\nSpeed 2\nAway 1..12\n";
     anims.insert(FISH_B, AnimDef::parse_str(fish_def).unwrap());
     anims.insert(FISH_A, AnimDef::parse_str(fish_def).unwrap());
-    let cards: BTreeSet<u16> = [10, 11, 12, 101, 102, 103, 104, 105, 106, 130, 131, 132, 134].into();
+    let cards: BTreeSet<u16> =
+        [10, 11, 12, 101, 102, 103, 104, 105, 106, 130, 131, 132, 134].into();
     let bytes: Vec<Vec<u8>> = (1..=207u16)
         .map(|id| records.get(&id).copied().unwrap_or_else(|| Rec::new(FLOWER, 1)).bytes(id))
         .collect();
@@ -253,7 +261,7 @@ impl Park {
 
     pub fn set_motion(&mut self, id: ObjectId, motion: Motion, progress: u8) {
         let c = self.creature(id);
-        self.state.view.update_creature(id, Creature { motion, progress, ..c });
+        self.state.view.update_creature(id, Creature { progress, motion, ..c });
     }
 
     pub fn fixed(&mut self, object_type: ObjectType, t: Tile) -> ObjectId {

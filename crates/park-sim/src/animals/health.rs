@@ -44,7 +44,13 @@ pub fn change_health(world: &mut World<'_>, id: ObjectId, delta: i32, death: Rem
 
 /// A health loss with its cause recorded (the amount asked for, before clamping;
 /// `animals.md` §13). Returns whether the individual is still there.
-pub fn lose(world: &mut World<'_>, id: ObjectId, amount: i32, cause: Cause, death: Removal) -> bool {
+pub fn lose(
+    world: &mut World<'_>,
+    id: ObjectId,
+    amount: i32,
+    cause: Cause,
+    death: Removal,
+) -> bool {
     if let Some(t) = type_of(world, id) {
         world.record_loss(t, cause, u32::try_from(amount).unwrap_or(0));
     }
@@ -53,7 +59,11 @@ pub fn lose(world: &mut World<'_>, id: ObjectId, amount: i32, cause: Cause, deat
 
 /// The flyers' prey table (`animals.md` §9): every other type with a census population whose
 /// food groups meet the diet, weighted by that population, in type order.
-pub fn prey_table(world: &World<'_>, census: &FoodCensus, species: &Species) -> Vec<(ObjectType, u32)> {
+pub fn prey_table(
+    world: &World<'_>,
+    census: &FoodCensus,
+    species: &Species,
+) -> Vec<(ObjectType, u32)> {
     let diet = species.low_diet();
     census
         .populations()
@@ -95,22 +105,21 @@ pub fn pass_a(
 /// One individual's weekly health update: the first case that applies.
 fn update(world: &mut World<'_>, pass: &mut PassA<'_>, id: ObjectId) {
     let sp = pass.species;
-    let h = health(world, id);
     let half = sp.vigor / 2;
-    if h < i32::from(sp.weak_below()) {
+    if health(world, id) < i32::from(sp.weak_below()) {
         change_health(world, id, -half, Removal::Died);
         return;
     }
-    let (p, q) = (pass.population, sp.cap());
+    let (population, cap) = (u64::from(pass.population), u64::from(sp.cap()));
     // Chance (P − Q) / Q as a real number: rand(100) < 100 (P − Q) / Q.
-    if p > q && u64::from(world.state.rng.below(100)) * u64::from(q) < 100 * u64::from(p - q) {
+    if population > cap && u64::from(world.state.rng.below(100)) * cap < 100 * (population - cap) {
         change_health(world, id, -half, Removal::Died);
         return;
     }
-    let (t, c) = (world.state.view.temperature, i32::from(sp.natural.cold_limit));
-    if t < c {
+    let (temperature, limit) = (world.state.view.temperature, i32::from(sp.natural.cold_limit));
+    if temperature < limit {
         // ⌊g · k⌋ with k = min(1, (c − T) / 16).
-        let loss = sp.vigor * (c - t).min(16) / 16;
+        let loss = sp.vigor * (limit - temperature).min(16) / 16;
         lose(world, id, loss, Cause::Climate, Removal::Died);
         return;
     }
@@ -159,7 +168,7 @@ fn feed_flyer(world: &mut World<'_>, pass: &mut PassA<'_>, id: ObjectId) {
             (sum > u).then_some(t)
         });
         let ids: Vec<ObjectId> =
-            prey_type.map(|t| world.state.view.live_of_type(t).collect()).unwrap_or_default();
+            prey_type.map_or_else(Vec::new, |t| world.state.view.live_of_type(t).collect());
         if !ids.is_empty() {
             let pick = world.state.rng.index(ids.len());
             if let Some(&prey) = ids.get(pick) {
@@ -189,8 +198,7 @@ fn fight(world: &mut World<'_>, species: &Species, id: ObjectId, tile: Tile) -> 
     });
     let Some(opponent) = opponent else { return false };
     let g = species.vigor;
-    let roll = i32::try_from(world.state.rng.below(u32::try_from(g + 1).unwrap_or(1)))
-        .unwrap_or(0);
+    let roll = i32::try_from(world.state.rng.below(u32::try_from(g + 1).unwrap_or(1))).unwrap_or(0);
     let d = (g + roll).min(health(world, opponent) - 1).max(0);
     if d == 0 {
         return false;

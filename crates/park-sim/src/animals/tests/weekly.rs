@@ -173,7 +173,7 @@ fn creatures_on_a_tile_are_eaten_first_and_die_at_zero() {
             _ => None,
         })
         .collect();
-    assert!(!eaten.is_empty());
+    assert_ne!(eaten.len(), 0);
     assert!(eaten.iter().all(|id| mice.contains(id) && !park.alive(*id)));
     let lost: i32 = mice.iter().map(|&m| 3 - park.health(m).max(0)).sum();
     assert_eq!(weekly(&park, MOUSE, Cause::Predation), u32::try_from(lost).unwrap());
@@ -244,7 +244,8 @@ fn flyers_eat_census_prey_then_fish_then_insects() {
     for x in 0..16 {
         park.fixed(GRASS, tile(x, 20));
     }
-    let gulls: Vec<ObjectId> = (0..3).map(|i| park.animal(GULL, tile(40 + i, 40), Dir::Se)).collect();
+    let gulls: Vec<ObjectId> =
+        (0..3).map(|i| park.animal(GULL, tile(40 + i, 40), Dir::Se)).collect();
     for &g in &gulls {
         park.set_health(g, 20);
     }

@@ -52,8 +52,8 @@ pub fn breed(world: &mut World<'_>, species: &Species, census: &FoodCensus) {
     let in_season = natural.breeds_in(month);
     // Food-shortage brood halving (`objects.md` quirks): the diet's census balance divided by
     // the population as an unsigned number is negative only for a lone individual.
-    let short = world.state.view.live_count(species.object_type) == 1
-        && census.balance(species.diet) < 0;
+    let short =
+        world.state.view.live_count(species.object_type) == 1 && census.balance(species.diet) < 0;
     let mut visited = 0u32;
     each_individual(world, species.object_type, |world, id| {
         visited += 1;
@@ -67,10 +67,7 @@ pub fn breed(world: &mut World<'_>, species: &Species, census: &FoodCensus) {
         if !season || individual.age <= BREEDING_AGE || individual.health <= max - max / 4 {
             return;
         }
-        let mut most = brood;
-        if short && world.state.rng.below(2) == 0 {
-            most = brood.div_ceil(2);
-        }
+        let most = if short && world.state.rng.below(2) == 0 { brood.div_ceil(2) } else { brood };
         let n = world.state.rng.below(most + 1);
         let Some(parent) = world.state.view.creature(id).map(|c| c.tile) else { return };
         for _ in 0..n {

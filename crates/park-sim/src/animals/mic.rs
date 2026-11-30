@@ -33,10 +33,8 @@ pub fn food_types_present(tables: &Tables, view: &ParkView, object_type: ObjectT
     else {
         return 0;
     };
-    let n = tables
-        .types()
-        .filter(|&t| food_groups(tables, t) & diet != 0 && view.has_live(t))
-        .count();
+    let n =
+        tables.types().filter(|&t| food_groups(tables, t) & diet != 0 && view.has_live(t)).count();
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 

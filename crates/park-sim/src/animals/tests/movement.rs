@@ -3,14 +3,13 @@
 
 use super::support::*;
 use crate::animals::movement::{passable, step};
-use crate::animals::species::Species;
 use crate::motion::{Motion, TurnState};
 use crate::object::{Creature, ObjectId, PROGRESS_CENTRE};
 use crate::tile::{Dir, Level, Tile};
 
 /// One tick of creature `id` with an optional target; false if it vanished.
 fn tick(park: &mut Park, id: ObjectId, target: Option<Tile>) -> bool {
-    let sp: Species = species(&park.tables, park.creature(id).object_type);
+    let sp = species(&park.tables, park.creature(id).object_type);
     let c = park.creature(id);
     let mut world = park.world();
     match step(&mut world, &sp, c, target) {
@@ -163,7 +162,8 @@ fn turns_lean_towards_the_target() {
 #[test]
 fn flyers_keep_their_vertical_heading_ignore_terrain_and_wrap() {
     let mut park = Park::new();
-    for (dir, to) in [(Dir::Se, Dir::Sw), (Dir::Sw, Dir::Se), (Dir::Ne, Dir::Nw), (Dir::Nw, Dir::Ne)]
+    for (dir, to) in
+        [(Dir::Se, Dir::Sw), (Dir::Sw, Dir::Se), (Dir::Ne, Dir::Nw), (Dir::Nw, Dir::Ne)]
     {
         let id = park.animal(HAWK, tile(10, 10), dir);
         park.state.rng = rng_where(&[(3, TURN)]);

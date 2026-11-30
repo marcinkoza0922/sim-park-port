@@ -72,7 +72,7 @@ fn offspring_take_the_form_the_tile_accepts() {
         park.set_age(d, 40);
     }
     let born = spawned(&breed(&mut park, &animals, MALLARD));
-    assert!(!born.is_empty());
+    assert_ne!(born.len(), 0);
     for (id, t) in born {
         let level = park.state.view.level(park.creature(id).tile);
         // The land form's terrain is 7 (any level), the water form's deep only.

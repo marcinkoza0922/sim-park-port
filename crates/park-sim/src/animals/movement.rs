@@ -118,11 +118,11 @@ pub fn passable(world: &World<'_>, species: &Species, from: Tile, dir: Dir) -> O
     let view = &world.state.view;
     let level = view.level(next);
     let bridge = level.is_water()
-        && view.object_at(next).and_then(|id| view.object(id)).is_some_and(|o| {
-            is_path(world.tables, o.object_type)
-        });
-    (species.terrain & level.mask_bit() != 0 && !world.is_occupied(next) && !bridge)
-        .then_some(next)
+        && view
+            .object_at(next)
+            .and_then(|id| view.object(id))
+            .is_some_and(|o| is_path(world.tables, o.object_type));
+    (species.terrain & level.mask_bit() != 0 && !world.is_occupied(next) && !bridge).then_some(next)
 }
 
 /// The direction a quarter turn from `dir` ends in: towards +x or −x when walking NE or SW,

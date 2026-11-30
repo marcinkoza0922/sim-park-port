@@ -12,7 +12,7 @@ use crate::LoadError;
 use crate::object::ObjectType;
 use crate::save::{Reader, Writer};
 use crate::state::World;
-use crate::tile::{Tile, TILE_COUNT};
+use crate::tile::{TILE_COUNT, Tile};
 
 /// The map is pooled in 32 × 32 cells of 4 × 4 tiles.
 const CELLS_PER_ROW: usize = 32;
