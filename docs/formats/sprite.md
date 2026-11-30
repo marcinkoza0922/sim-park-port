@@ -47,17 +47,19 @@ Observed over all 2,319 sprites:
 
 ## Palettes
 
-A palette is 768 bytes: 256 entries of red, green, blue, each a full 8-bit value (0–255, not
-VGA 6-bit).
+A palette is 768 bytes: 256 entries of **blue, green, red** (in that order), each a full 8-bit
+value (0–255, not VGA 6-bit). `park_formats::palette::Palette` returns them as RGB.
 
-- `SIMPARK.SPD` type 4, ID 0: the master palette. With it, the main menu, park view and most
-  sprites have natural colours.
-- `SIMPARK.SPD` type 0 groups 38251 (entry 5), 38351 (entry 1) and 38401 (entry 8) each hold a
-  palette, presumably for the full-screen images in those groups.
-- `COMPUTER.SPD` has no palette; its screens look right with the master palette.
-
-**Open question:** some sprite groups look wrong with the master palette (e.g. group 6001, a
-second set of the tree images in group 5000, comes out cyan; some animals come out blue). Either
-those are intentional variants (winter/frost), or the game replaces part of the palette at
-runtime (seasons). To settle it from observation of the running game, compare screen pixels of
-a known sprite across seasons.
+- `SIMPARK.SPD` type 4, ID 0: the master palette, the only palette in the data. Read as BGR,
+  every sprite group has natural colours: group 5000 is green summer trees on tan soil, 6001
+  the same trees in autumn colours, 7001 bare winter trees, and the `COMPUTER.SPD` screens look
+  right. Read as RGB, the greens and browns come out cyan and blue: that was the "blue tint"
+  question, now settled (checked by rendering groups 5000 and 6001 both ways, 2026-11-29;
+  confirmed by [`park-rendering.md`](../research/behaviour/park-rendering.md)).
+- In the running game, entries 0–9 and 246–255 show the Windows system colours instead of the
+  file's values (the file has filler there). The renderer substitutes them; the table is in
+  `park-rendering.md`.
+- The 768-byte type-0 entries in groups 38251 (entry 5), 38351 (entry 1) and 38401 (entry 8)
+  are ordinary sprites that happen to be 768 bytes long, not palettes.
+- The game never changes the palette at run time: seasons are separate sprites, not palette
+  swaps, and there is no colour cycling or fading.

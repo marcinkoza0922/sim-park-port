@@ -56,10 +56,13 @@ Remaining:
   (7), Rizzo scripts (8, 9), credits/bird calls (2). `docs/formats/text-resources.md`.
 - The object table (type 3): record layout and field meanings, as far as the data shows.
 - `SIMPARK.INI` reader.
-- Palette selection: settle the blue/cyan tint of some sprite groups (see
-  `docs/formats/sprite.md#palettes`) by observing the running original.
-- Fuzz seed corpora generated from `spd::Builder` and small synthetic sprites.
-- Exit: `park-tool` writes all sprites with correct colours (palette question settled).
+- ~~Palette selection~~: settled 2026-11-29. The master palette is stored BGR
+  (`docs/formats/sprite.md#palettes`).
+- ~~Fuzz seed corpora~~: done 2026-11-29 (`fuzz/README.md`).
+- Exit: `park-tool` writes all sprites with correct colours. Two things are still left: the
+  768-byte sprites in groups 38251, 38351 and 38401 are still treated as palettes by
+  `park-tool extract` and `park-viewer`, and the system colours (entries 0–9, 246–255) are
+  not substituted yet.
 
 ### M2 — Video, window, audio (M)
 - `park-smacker` crate (LGPL-2.1-or-later, with `PROVENANCE.md`): Smacker decoder ported

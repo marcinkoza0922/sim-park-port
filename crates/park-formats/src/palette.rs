@@ -1,4 +1,5 @@
-//! 256-colour palettes: 768 bytes of 8-bit RGB. Spec: `docs/formats/sprite.md#palettes`.
+//! 256-colour palettes: 768 bytes of 8-bit colour triples stored blue, green, red.
+//! Spec: `docs/formats/sprite.md#palettes`. Colours are returned as RGB.
 
 use crate::{Error, Result};
 
@@ -14,6 +15,7 @@ impl Palette {
         Self { colors }
     }
 
+    /// Parses a stored palette: 256 triples in blue, green, red order.
     pub fn parse(data: &[u8]) -> Result<Self> {
         if data.len() != PALETTE_LEN {
             return Err(Error::invalid(
@@ -23,12 +25,13 @@ impl Palette {
         }
         let mut colors = [[0; 3]; 256];
         let (triples, _) = data.as_chunks::<3>();
-        for (color, rgb) in colors.iter_mut().zip(triples) {
-            *color = *rgb;
+        for (color, &[blue, green, red]) in colors.iter_mut().zip(triples) {
+            *color = [red, green, blue];
         }
         Ok(Self { colors })
     }
 
+    /// The colour at `index` as `[red, green, blue]`.
     pub fn color(&self, index: u8) -> [u8; 3] {
         self.colors.get(usize::from(index)).copied().unwrap_or_default()
     }
@@ -43,11 +46,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_rgb_triples() {
+    fn parses_bgr_triples_as_rgb() {
         let data: Vec<u8> = (0..PALETTE_LEN).map(|i| u8::try_from(i % 256).unwrap()).collect();
         let p = Palette::parse(&data).unwrap();
-        assert_eq!(p.color(0), [0, 1, 2]);
-        assert_eq!(p.color(255), [253, 254, 255]);
+        assert_eq!(p.color(0), [2, 1, 0]);
+        assert_eq!(p.color(255), [255, 254, 253]);
     }
 
     #[test]
