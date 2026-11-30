@@ -354,7 +354,8 @@ scenarios pinned). O4 merged 2026-11-30 ([`long-runs.md`](../research/observatio
 no spec contradicted; plants.md question 3 opened). 3C merged 2026-11-30 (M4 hash
 `0x33a5_b274_4ecc_ae8a`: the bench's visitor now pays at the year-end, as in O3a). 3D merged
 2026-11-30 (M4 hash `0x31f9_4769_9215_f6a4`); until 3G merges, its guard limits
-hint-forced mail steps to one per 120 s. 3E, O3b and 3G running.
+hint-forced mail steps to one per 120 s. 3E merged 2026-11-30 (M4 hash
+`0x50ae_1a0a_0d96_142c`, hazards scenario pinned). O3b and 3G running.
 
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
