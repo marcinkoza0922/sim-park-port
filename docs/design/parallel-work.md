@@ -260,9 +260,16 @@ reviewed specs, not just the policy.
   - At most **three** implementation worktrees building at once, with `CARGO_BUILD_JOBS=6`.
   - At most **four** research tasks running Ghidra, each with `MAXMEM=1536M`.
   - At most **one** reference-game instance until 2E lands, then two.
-- **Batch 1** (after step 0): 2A, 2B, 2C; R5, R6, R7, R11; O2 (reference instance).
+- **Reference-game lock**: until 2E makes the sound sink per-root, a task takes
+  `mkdir ~/simpark-reference.lock` (atomic) before `ref-driver start`, writes its task ID into
+  `owner` inside it, and removes it after `ref-driver stop`. A task that finds it taken works
+  on something else and retries later.
+- **Batch 1** (after step 0): 2A, 2B, 2C; R5, R6, R7; O2 (reference instance).
+  - Launched 2026-11-30 with three research tasks rather than four: with three Rust builds
+    and the reference game also running, memory was the limit. R11 moves to batch 2.
 - **Batch 2**, as slots free:
   - 2E first, since it unblocks a second reference instance;
+  - R11 with the first free research slot;
   - then 2D (reference instance);
   - R8, R9, R10;
   - spec reviews as specs arrive.
