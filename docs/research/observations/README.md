@@ -11,6 +11,9 @@ Notes from running the original SimPark, and how to run it. Anyone may write her
 - [`long-runs.md`](long-runs.md): long runs for what short sessions can't reach: mail odds,
   gifts and the free-unit quirk, a promotion, arrivals after planting, elm growth, Rizzo's
   peek cycles over an hour (task O4).
+- [`ecology-comparison.md`](ecology-comparison.md): plants, animals, visitors and facilities
+  (wave 3's 3A–3C) side by side with the reference game, using its saved parks as ground
+  truth against 20 seeds of `sim-harness`; every difference classified (task O3b).
 
 ## The reference install
 

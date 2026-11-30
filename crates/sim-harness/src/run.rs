@@ -22,6 +22,8 @@ pub enum DumpMode {
     Week,
     /// A summary line every tick, with the events.
     Tick,
+    /// A population line ([`dump::species`]) at each date change, nothing else.
+    Species,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -126,7 +128,7 @@ impl Runner<'_> {
                 self.last_placed = Some(*id);
             }
         }
-        if self.options.dump == DumpMode::None {
+        if matches!(self.options.dump, DumpMode::None | DumpMode::Species) {
             return;
         }
         let sim = self.sim.as_ref();
@@ -155,6 +157,10 @@ impl Runner<'_> {
         match self.options.dump {
             DumpMode::Tick => self.periodic(),
             DumpMode::Week if date_changed => self.periodic(),
+            DumpMode::Species if date_changed => {
+                let line = self.sim.as_ref().map_or_else(String::new, dump::species);
+                self.write(&line);
+            }
             DumpMode::Events if !events.is_empty() => {
                 let line = format!("tick {}", self.ticks);
                 self.write(&line);
@@ -171,7 +177,7 @@ impl Runner<'_> {
         }
         let line = command_line(&command);
         self.log.push(line.clone());
-        if self.options.dump != DumpMode::None {
+        if !matches!(self.options.dump, DumpMode::None | DumpMode::Species) {
             self.write(&format!("> {line}"));
         }
         let events = self.sim().apply(command);

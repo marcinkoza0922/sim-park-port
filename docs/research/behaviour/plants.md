@@ -526,3 +526,10 @@ Open questions:
    needs more than *h*<sub>max</sub> − ⌊*h*<sub>max</sub>/4⌋ = 30) the expected cause, or
    does anything else in §2–§3 hold back saplings at full health (for example the season, the
    weekly visiting order, or a condition on the pole type's presence)?
+
+   *Further evidence (O3b, 2026-11-30, `docs/research/observations/ecology-comparison.md`
+   "Also seen"):* in a Continental Cool park with no Tree Squirrel from age 36 to age 108 of
+   the trees, six American Elm saplings planted in one week (health 40 in 23 of the 24 sapling
+   records of four saves, 34 once) became poles at ages 97–101: waits past the first eligible
+   week of 0, 0, 1, 2, 2 and 4, sum 9 against 30 expected. With the O4 run this favours grazing
+   as the cause of O4's long waits.

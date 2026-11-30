@@ -48,6 +48,7 @@ enum Dump {
     Events,
     Week,
     Tick,
+    Species,
 }
 
 #[derive(Debug, Args)]
@@ -55,7 +56,7 @@ struct RunArgs {
     /// Override the script's seed
     #[arg(long)]
     seed: Option<u32>,
-    /// What to write while running
+    /// What to write while running (`species`: one population line per date change)
     #[arg(long, value_enum, default_value = "week")]
     dump: Dump,
     /// Periodic dumps write the full state instead of a summary line
@@ -95,6 +96,7 @@ fn main() -> anyhow::Result<()> {
             Dump::Events => DumpMode::Events,
             Dump::Week => DumpMode::Week,
             Dump::Tick => DumpMode::Tick,
+            Dump::Species => DumpMode::Species,
         },
         full: run.full,
         terrain: run.terrain,
