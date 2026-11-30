@@ -9,6 +9,8 @@ binary is a placeholder.
 |---|---|---|
 | `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
 | `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`. |
+| `crates/park-platform` | library | Platform layer on winit + wgpu: the `Game` trait and `Config`, an 8-bit indexed `Framebuffer` and per-frame `Palette` presented by a shader (R8 index texture + palette texture), integer scaling with letterboxing (`scaling`), input mapped to framebuffer pixels (`Event`, `Key`), frame pacing (`pacing`), the window lifecycle with surface recreation on suspend/resume (`window`), and a headless path (`headless`: offscreen GPU render to PNG, CPU reference in `convert`). Design: [`../design/platform.md`](../design/platform.md). |
+| `crates/park-viewer` | binary | Asset browser on `park-platform`: archives, sprite groups and frames, animation playback, palettes, a palette view; `--screenshot` renders one frame headless. |
 | `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd` targets. Nightly only: `cd fuzz && cargo +nightly fuzz run <target>`. |
 
 ## Data flow
