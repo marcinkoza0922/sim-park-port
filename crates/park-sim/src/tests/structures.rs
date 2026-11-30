@@ -99,7 +99,7 @@ fn ground_coverings_develop_land_without_occupying_or_clearing_it() {
     placed_id(&place(&mut sim, BENCH, t));
     assert!(sim.is_occupied(t) && sim.is_developed(t));
     let ev = place(&mut sim, DEER, t);
-    assert_eq!(ev, [Event::Refused { object_type: Some(DEER), reason: Refusal::Occupied }]);
+    assert_eq!(ev, [Event::Refused { object_type: Some(DEER), reason: Refusal::Terrain }]);
 }
 
 #[test]

@@ -72,18 +72,21 @@ impl World<'_> {
         let water_form = offspring.filter(|&o| {
             o != c && self.record(o).is_some_and(|r| r.special_kind() == SpecialKind::WaterForm)
         });
+        // The tile must accept the type: its level allowed and not occupied land (inside a
+        // structure's footprint). Occupied land is a terrain refusal, with sound and hint
+        // count, for plants and animals alike.
         let placed = match water_form {
-            Some(w) if self.terrain_allows(tile, w) => w,
-            Some(_) if self.terrain_allows(tile, c) => c,
-            None if self.terrain_allows(tile, c) => offspring.unwrap_or(c),
+            Some(w) if self.accepts(tile, w) => w,
+            Some(_) if self.accepts(tile, c) => c,
+            None if self.accepts(tile, c) => offspring.unwrap_or(c),
             _ => return self.invalid_terrain(c, tile),
         };
         let Some(record) = self.record(placed) else {
             return self.refuse(c, Refusal::NotAllowed);
         };
-        let blocked = self.is_occupied(tile)
-            || (record.category.is_plant() && self.state.view.object_at(tile).is_some());
-        if blocked {
+        // A plant on an accepting tile that holds a fixed object (a plant or a ground
+        // covering) fails silently and leaves the hint count alone.
+        if record.category.is_plant() && self.state.view.object_at(tile).is_some() {
             return self.refuse(c, Refusal::Occupied);
         }
         let id = if record.category.is_plant() {

@@ -203,8 +203,12 @@ checking against the original are repeated under [Open questions](#open-question
   else is refused `NotAllowed`.
 - The four water-form species are found from the data: a card whose offspring type is a
   different type of special kind 6.
-- Validity of natural species: terrain first (refusal `Terrain`, counted for the hint), then
-  occupied land and, for plants, any fixed object (refusal `Occupied`, silent, not counted).
+- Validity of natural species: the tile must *accept* the card (`objects.md`, "Terrain and
+  tile states"): its level allowed and not occupied land. Failing that is refusal `Terrain`
+  (sound 20065, counted for the hint), for plants and animals alike, so an elm on a bench's
+  tile plays 20065 as in the original (M4 comparison, difference A). Then, for plants only,
+  any fixed object on the tile (another plant, a path or other ground covering) gives
+  `Occupied`, silent and not counted.
 - **Hint counter:** counted only for attempts on land tiles; attempts on water neither count
   nor reset it. The hint fires when the count reaches exactly 3; the count keeps rising, so
   there is no second hint until the tile state changes or a placement succeeds. Any
