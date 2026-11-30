@@ -23,10 +23,10 @@ decisions taken where the specs are silent.
   original's painter order (R2 §2–§9).
 - The footprint outline, pixel-exact picking with layer filtering, and the overview image
   for the map window and the setup preview (R2 §10, §12).
-- Walking, turning and in-use frames come from sim state (progress, motion, use phase and
-  frame position), as in the original, so a paused park freezes them. Only idle animation
-  the specs leave open (the fires) runs on a wall-clock `RenderTime` (the sim has no
-  decoration counters; `docs/design/sim.md`).
+- Walking, turning, in-use and fire frames come from sim state (progress, motion, use phase
+  and frame position), as in the original, so a paused park freezes them. The renderer has
+  no clock (3S removed `RenderTime`: `hazards.md` §2 settled that a fire advances one loop
+  entry per tick, which the sim keeps in its `InUse`).
 - A full 640 × 480 repaint must fit comfortably in one 125 ms frame in a release build.
 - Testable without the player's files.
 
@@ -56,8 +56,8 @@ reworked to row slices with identical output).
 lib.rs        ParkRenderer: owns the art table, the colour table, the span cache, the op list
 art.rs        TypeArt per object type: category byte, special kind, the still per look
               (fallbacks resolved at load), the expanded animation definition
-anim.rs       frame lists as sprite IDs; creature and in-use frames from sim state, the
-              fires' loop from RenderTime (tests in anim/tests.rs)
+anim.rs       frame lists as sprite IDs; creature, in-use and fire frames from sim state
+              (tests in anim/tests.rs)
 scene.rs      the painter: tiles in R2 order → a list of Ops (sprite, position, mirroring,
               clip, colour remap, owner)
 spans.rs      the fast blit: cached opaque runs per sprite, copied as slices
@@ -98,8 +98,8 @@ with set 0.
 
 ## Frames from sim state
 
-Which frame a creature or an in-use facility shows is settled by the specs; it comes from
-the sim's state, never from `RenderTime`. `anim::Anim` holds the definition's lists as sprite
+Which frame a creature, an in-use facility or a fire shows is settled by the specs; it comes
+from the sim's state alone. `anim::Anim` holds the definition's lists as sprite
 IDs: `Toward` (*T*), `Away` (*A*) and the third list (*R*), which `Turn` and `Loop` fill alike
 (`animals.md` §7); *S* is `Speed` (1 when absent).
 
@@ -133,12 +133,15 @@ straight to leaving in the sim, so they never ask for a `Loop` frame.
 
 Each is also a question for research (below).
 
-**Idle animation on `RenderTime`.** Only the fires (fixed objects whose definition is an
-`Animal`) animate on the renderer's clock: their still, then `Loop` (else `Toward`, else
-`Away`) on top without colour substitution (R2 §7's fire exception). One animation tick is
-125 ms of `RenderTime`, an entry lasts `Speed` ticks, and each fire is offset by 7 × its
-handle in ticks so neighbours don't flicker in step. Dead plants never animate. No spec
-says how the fires' frames advance.
+**Fires** (settled by R9, `hazards.md` §2; changed by 3S). A fire is a fixed object whose
+definition is an `Animal`: its still, then its `Loop` entry `InUse::frame` (phase `Using`) on
+top without colour substitution (R2 §7's fire exception). The hazards subsystem advances
+the entry one per tick (`Speed` is not used). A fire the sim hasn't started animating
+(`in_use: None`) shows the first entry of `Loop` (else `Toward`, else `Away`), where a fire
+starts. Dead plants never animate.
+
+**Reserved facilities** (`visitors.md` §5; 3S). `UsePhase::Reserved` (a visitor walking in
+from the entrance) draws the plain still: no `AltBase` sprite, nothing on top.
 
 **`AltBase`** (settled by R12, `park-rendering.md` §7). With `AltBase v`, the under-layer of
 the in-use frames is sprite *v*, an absolute ID (not added to `BaseID`), instead of the
@@ -168,8 +171,8 @@ special kind 3).
 - Only what is drawn can be picked: an object hidden behind its layer marker isn't hit,
   even when the tool's layers include it.
 - Layers the tool doesn't ask for are transparent to the pick (they don't occlude).
-- The fires, the only sprites on `RenderTime`, are tested in the frame of the last `draw`;
-  every other sprite depends on the view alone.
+- Every sprite, fires included, depends on the view alone, so a pick tests what is on
+  screen.
 - The bulldozer's pick sees only visible categories, as `objects.md` (Removing objects)
   says; the sim then falls back to the fixed object on the cursor tile **whatever its
   layer** (confirmed by R12, §10), so clicking a layer marker bulldozes the hidden object
@@ -205,7 +208,8 @@ list costs a few percent of a frame.
   the map edge and its mirroring; gap-free tiling; painter order and margins; region
   redraws; no land under objects; look fallbacks; seasons and dead plants; markers on every
   footprint tile and Charred Ground; facility offsets; paths and bridges; in-use frames for
-  every phase (AltBase, no Loop, `Loop 0`, past the end, set 0); fire loops; strip bands
+  every phase (AltBase, no Loop, `Loop 0`, past the end, set 0, reserved); fire frames from
+  the sim's entry; strip bands
   for both sides; whole visitors and `Simple` creatures; the progress track; mirroring pixel
   for pixel; walking frames for every direction and progress, turning frames for every
   state and tick (8- and 12-entry lists and the fallbacks), the jumping fish, none of them
@@ -216,14 +220,16 @@ list costs a few percent of a frame.
   outline, the progress offset and bands, the span blit against the plain blit, and the
   showcase's edge masks and joins.
 - Golden tests (`tests/golden.rs`): FNV-1a hashes of five showcase frames (seasons, snow,
-  time, hidden layers with the cheat) over the synthetic art, and over the real art when
+  fires moved on, hidden layers with the cheat) over the synthetic art, and over the real art when
   the player's files are present (only hashes are committed). `PARK_RENDER_BLESS=1` prints
   new hashes after an intended change. 2F re-blessed all ten frame hashes (the showcase's
   creatures walk and turn by the new motion, its facilities show phases, visitors use the
   108 sets and set 0 is unsubstituted, and the synthetic fish lost its still and type 110
   gained a 12-entry `Turn`); the overview hash is unchanged. "Time" now moves only the
   fires. 2I's off-map change left every hash as it was (no showcase creature stands on
-  an edge tile).
+  an edge tile). 3S re-blessed the first four frames of both sets: the showcase's fires now
+  carry the sim's loop entry (0 and 2), and the second frame moves every fire to entry 3
+  instead of advancing a clock; the hidden-layers frame and the overview are unchanged.
 - One frame through `park-platform`'s GPU presentation path is compared with the CPU
   reference at 1:1 and 2:1 (skipped without an adapter; `PARK_REQUIRE_GPU=1` makes that a
   failure).
@@ -263,7 +269,7 @@ Answered by R6 and R7 (struck through) and still open:
 12. ~~Does any structure animate without a visitor?~~ No: a structure without an entrance
     stays free, except a rented Gazebo (`visitors.md` §5); the Fountain and the Campfire
     have no definition (R12, §7). Fires and the jumping fish animate as animal-style
-    definitions; the fires' idle loop stays on `RenderTime` until 3E (question 15).
+    definitions; the fires' frames come from the sim (question 15).
 13. ~~The jumping fish~~: creatures (Reptiles), walking frames from progress, no still
     (`animals.md` §4, §6).
 14. ~~In BEAUREGARD mode, do in-use overlays turn blue-violet too?~~ Yes (R12, §7, §9), as
@@ -271,6 +277,6 @@ Answered by R6 and R7 (struck through) and still open:
 
 New from 2F:
 
-15. How do the fires' frames advance: one entry per `Speed` ticks of the frame loop, and is
-    each fire in step with the others?
+15. ~~How do the fires' frames advance?~~ One `Loop` entry per tick, each fire from its own
+    start (`hazards.md` §2); the sim keeps the entry (3S).
 16. ~~Does BEAUREGARD recolour a walking visitor with set 0?~~ No (R12, §9), as built.

@@ -84,8 +84,13 @@ down and leaving it starts it again (R3, "Sound system around the menus").
   `park-platform`'s `Event::Focus` (and `Suspended`/`Resumed` on Android), kept in
   `Common::active`; those events already existed, so `park-platform` is unchanged. Headless
   scripts can say `focus out` and `focus in`, like `ref-driver`.
-- The renderer's `RenderTime` is the time the view has run frames for, so idle animation
-  runs while the park is paused, as the contract allows, but not in the background.
+- The time that passes with the park open but no ticks (paused, in the background, behind
+  a message box) goes to the sim's session clock as one `Command::Elapsed` when ticks
+  resume (`park/clock.rs`), so a long pause still makes an evaluation on resume. The view
+  also tells the sim its camera (`SetViewRect`, when it changes), the map window and the
+  PDA opening and closing (`SetScreen`), and every press in the park view (`Touch`, Rizzo's
+  idle time); `docs/design/sim.md`, Wave 3 contract. The renderer has no clock any more:
+  every frame, the fires' included, comes from sim state.
 
 ### Input
 
@@ -336,11 +341,11 @@ Observations that settle or contradict a spec or the screen tour:
   arrow) for the tool cursors, which need the executable's cursor resources (a PE resource
   reader in `park-formats`); a way to veto `CloseRequested` so closing the window can ask
   about saving; minimising the window (Park > Minimize).
-- **`park-sim`**: the email count (the new-mail flag; `reactions::mail_count` returns 0 for
-  now). (The Trees page 2 order is fixed: R12's sort quirk is in `Sim::cards` since 2I.)
+- **`park-sim`**: none left from wave 2: the new-mail flag reads `Sim::mailbox` since 3S.
+  (The Trees page 2 order is fixed: R12's sort quirk is in `Sim::cards` since 2I.)
 - **`park-render`**: none; `draw`, `draw_outline`, `pick` and `overview` are used as is.
-- Local adapters left in the shell: `reactions::mail_count` (above). The card adapter written
-  before 2A merged is gone.
+- Local adapters left in the shell: none (`reactions::mail_count` went with 3S; the card
+  adapter written before 2A merged is gone).
 
 ## Open questions
 
