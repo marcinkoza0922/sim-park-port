@@ -92,10 +92,12 @@ fn tropical_ratings_follow_r4_formula() {
     let tables = require_data!();
     let sim = park(tables.clone(), Climate::Tropical);
     assert_eq!(sim.rating(by_name(&tables, "Iguana")), Some(Rating::Good));
-    // R4's verify item 11 expects Black Spruce poor, but its record (cold limit 0, wet
-    // rainfall) gives p = 510 under R4's formula, which rates it good. The port follows the
-    // formula; the contradiction is an open question for research (`docs/design/sim.md`).
+    // Black Spruce (cold limit 0, wet rainfall): p = 510, and there is no upper bound, so it
+    // is good (R12 corrected R4's verify item 11; seen green in the running game), and fair
+    // in Semi-Arid (moderate rainfall, which a wet plant tolerates only on moist ground).
     assert_eq!(sim.rating(by_name(&tables, "Black Spruce")), Some(Rating::Good));
+    let semi_arid = park(tables.clone(), Climate::SemiArid);
+    assert_eq!(semi_arid.rating(by_name(&tables, "Black Spruce")), Some(Rating::Fair));
     let cards = sim.cards(Category::ReptileOrAmphibian);
     let iguana = cards.iter().find(|c| c.object_type == by_name(&tables, "Iguana")).unwrap();
     assert_eq!(iguana.rating, Rating::Good);
