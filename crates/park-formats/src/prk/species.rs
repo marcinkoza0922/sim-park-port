@@ -95,15 +95,7 @@ impl Species {
         let histories: [History; 5] = histories
             .try_into()
             .map_err(|v: Vec<History>| r.error(format!("{} histories", v.len())))?;
-        Ok(Self {
-            kind,
-            running,
-            week,
-            flags,
-            weeks,
-            histories,
-            raw: body.to_vec(),
-        })
+        Ok(Self { kind, running, week, flags, weeks, histories, raw: body.to_vec() })
     }
 
     /// The weekly history in time order, oldest first, ending with the newest sample: the

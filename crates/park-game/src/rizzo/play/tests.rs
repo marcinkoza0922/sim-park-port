@@ -6,7 +6,11 @@ use crate::rizzo::script::tokens;
 const AREA: (i32, i32, i32, i32) = (222, 168, 196, 312);
 
 fn speak(clip: u32, mouth: &str, gesture: &str) -> Step {
-    Step::Speak { clip, mouth: tokens(mouth, Track::Mouth), gesture: tokens(gesture, Track::Gesture) }
+    Step::Speak {
+        clip,
+        mouth: tokens(mouth, Track::Mouth),
+        gesture: tokens(gesture, Track::Gesture),
+    }
 }
 
 fn farewell() -> (u32, Vec<Token>, Vec<Token>) {

@@ -38,10 +38,19 @@ pub enum Part {
 #[derive(Debug, Clone)]
 pub enum Step {
     /// A video played once (frames 0 to *n* − 2) at (x, y), with a voice clip at its start.
-    Video { clip: Option<Arc<Clip>>, at: (i32, i32), sound: Option<u32>, part: Part },
+    Video {
+        clip: Option<Arc<Clip>>,
+        at: (i32, i32),
+        sound: Option<u32>,
+        part: Part,
+    },
     Pause,
     /// A voice clip with its mouth and gesture scripts.
-    Speak { clip: u32, mouth: Vec<Token>, gesture: Vec<Token> },
+    Speak {
+        clip: u32,
+        mouth: Vec<Token>,
+        gesture: Vec<Token>,
+    },
     /// A voice clip with no picture, taking no time.
     Voice(u32),
     /// The park view is redrawn: no picture and no leftovers.
@@ -61,7 +70,11 @@ pub struct Frame {
 pub enum Picture {
     #[default]
     None,
-    Video { clip: Arc<Clip>, frame: usize, at: (i32, i32) },
+    Video {
+        clip: Arc<Clip>,
+        frame: usize,
+        at: (i32, i32),
+    },
     /// `RIZBOD` and `RIZHEAD` at their current frames.
     Rizzo,
 }
