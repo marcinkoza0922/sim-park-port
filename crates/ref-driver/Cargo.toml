@@ -1,0 +1,17 @@
+[package]
+name = "ref-driver"
+description = "Set up, run and drive the original SimPark under Wine for observation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+park-formats.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+png.workspace = true
+x11rb.workspace = true
