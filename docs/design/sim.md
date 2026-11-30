@@ -107,9 +107,10 @@ These are fixed for the wave. Changing them needs the coordinator.
     for wave 3's Rizzo;
   - changed: `SAVE_VERSION` is 3 (no MERRYMERRY flag, no free units), and `state_hash` hashes
     the save followed by those two; `Sim::load` starts a new session (no free units);
-  - behaviour: the card sort quirk, the hint raised on every attempt from the third, only
-    natural successes resetting the count, row-wrap edge masks after edits, free units
-    surviving `NewMap` and `NewPark`, MERRYMERRY cleared by them and by loading.
+  - behaviour: the card sort quirk, the final pass over every type, the hint raised on every
+    attempt from the third, only natural successes resetting the count, row-wrap edge masks
+    after edits, free units surviving `NewMap` and `NewPark`, MERRYMERRY cleared by them
+    and by loading.
 - `Tables` holds the object table, per-type art flags (card, autumn, winter, dead images) and
   animation definitions; `Tables::from_game_data` builds it from `park_assets::GameData`, and
   tests build it by hand.
@@ -148,17 +149,21 @@ A week follows R1's order:
    run when the week starts: at the end of the previous week's `run_week`, or by `NewPark`;
 2. per-species passes A (all), B (trees only), C (only when *w* = 0) and D (all);
 3. park-wide updates 1 and 2;
-4. the final per-species pass;
+4. the final per-species pass, over every type in the table;
 5. *s* + 1 (`DateChanged`); if *s* is now a multiple of 48, the year-end budget in R1's
    order (`YearEnd`, then `MoneyChanged`).
 
 `weekly::run_week` runs 2–5 on the week's last tick, then step 1 of the next week (see
 "Tick and week").
 
-A per-species pass visits the species present in the park (any fixed object or creature of
-the type, dead plants included; visitors aren't species) in a fresh random order: pick a
-random unvisited entry, move the last unvisited entry into its place. Absent species cost no
-draws (the original drew for some of them; we don't reproduce sequences).
+Passes A–D visit the species present in the park (any fixed object or creature of the type,
+dead plants included; visitors aren't species), the **final pass every type in the table**,
+absent ones included (settled by R12, `plants.md` §1: it is where the population histories
+are sampled and the cause tallies decay, so absent species need their visit). Each pass goes
+in a fresh random order: pick a random unvisited entry, move the last unvisited entry into
+its place. In A–D absent species cost no draws. The original visits the first species it
+draws in each of A–D without checking that it is present, which costs a work unit and does
+nothing; we don't reproduce draw sequences, so the port skips it.
 
 **Adding a subsystem** (wave 3): implement `weekly::Subsystem` in the subsystem's own module
 directory (`park-sim/src/plants/`, …) and add one line to `weekly::registry()`:
@@ -171,8 +176,8 @@ pub fn registry() -> Vec<Box<dyn Subsystem>> {
 }
 ```
 
-- `species(world, phase, species)` is called once per present species in each per-species
-  phase; within a phase every subsystem sees a species before the next one is visited, in
+- `species(world, phase, species)` is called once per present species in passes A–D and
+  once per type in the table in the final pass; within a phase every subsystem sees a species before the next one is visited, in
   registry order.
 - `park_wide(world, phase)` is called once in each park-wide phase.
 - `name()` tags the subsystem's save section; `save`/`load` write and read its own state
@@ -424,9 +429,10 @@ the scenario updates the recorded hash in the same commit, saying why. 2F re-rec
 (`0xe3a8_74fb_8730_7abd`): save version 2, moist low land on the generated map, and the
 queue stored newest first. 2H re-recorded it (`0xaf94_1d4e_2d6e_c616`): the climate update
 moved to the start of the week, so the final state holds step 50's climate, not step 49's.
-2I re-recorded it (`0x31db_2f7a_16ac_46af`): save version 3 (no MERRYMERRY byte, free units
-hashed after the save instead of inside it). The scenario's play is unchanged (same money,
-objects and dates).
+2I re-recorded it twice: `0x31db_2f7a_16ac_46af` for save version 3 (no MERRYMERRY byte,
+free units hashed after the save instead of inside it), then `0x083f_443a_60b9_eabc` because
+the final pass now visits all 207 types, which draws more from the generator. The
+scenario's play is unchanged (same money, objects and dates).
 
 ## Testing
 
