@@ -10,7 +10,8 @@ use std::sync::{Arc, OnceLock};
 use park_assets::GameData;
 use park_platform::{Framebuffer, Size};
 use park_sim::{
-    ColourSet, Creature, Facing, Level, Motion, ObjectType, ParkView, PlacedObject, Terrain, Tile,
+    ColourSet, Creature, Dir, Level, Motion, ObjectType, ParkView, PlacedObject, Terrain, Tile,
+    TurnState,
 };
 
 use crate::scene::{Op, Owner, Scene};
@@ -50,12 +51,18 @@ pub fn object(n: u16, x: i32, y: i32) -> PlacedObject {
     }
 }
 
-pub fn creature(n: u16, at: (i32, i32), progress: u8, facing: u8, motion: Motion) -> Creature {
+/// Walking down-right (+x), unmirrored: at the centre, the plainest pose.
+pub const WALK_SE: Motion = Motion::Walking(Dir::Se);
+
+pub fn turning(state: u8, tick: u8) -> Motion {
+    Motion::Turning { state: TurnState::new(state).unwrap(), tick }
+}
+
+pub fn creature(n: u16, at: (i32, i32), progress: u8, motion: Motion) -> Creature {
     Creature {
         object_type: ObjectType(n),
         tile: tile(at.0, at.1),
         progress,
-        facing: Facing(facing),
         motion,
         colours: (n == 0).then_some(ColourSet(0)),
     }

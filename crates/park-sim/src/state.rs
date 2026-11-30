@@ -30,11 +30,9 @@ pub struct Individual {
 /// The complete state of a tile, as the invalid-terrain hint compares it (`objects.md`,
 /// Natural species step 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(clippy::struct_excessive_bools, reason = "independent tile attributes")]
 pub struct TileState {
     pub level: Level,
     pub edges: u8,
-    pub soil: bool,
     pub moist: bool,
     pub developed: bool,
     pub occupied: bool,
@@ -60,7 +58,7 @@ pub struct State {
     pub park_open: bool,
     pub individuals: BTreeMap<ObjectId, Individual>,
     pub hint: HintCounter,
-    /// The arrival queue: types waiting to arrive, oldest first (`arrivals.rs`).
+    /// The arrival queue: types waiting to arrive, newest first (a stack, `arrivals.rs`).
     pub arrivals: Vec<ObjectType>,
     /// The MERRYMERRY cheat was typed: the Merry-Go-Round is available at $200.
     pub merry: bool,
@@ -91,11 +89,12 @@ pub struct World<'a> {
 }
 
 /// A fixed object of this type is a structure that occupies land: People Stuff (and the
-/// other category-8 specials) except paths.
+/// other category-8 specials) except the ground coverings (Dirt Path, Packed Earth, Garbage).
 pub fn is_structure(tables: &Tables, object_type: ObjectType) -> bool {
-    tables.record(object_type).is_some_and(|r| {
-        r.category == Category::PeopleStuff && r.special_kind() != SpecialKind::DirtPath
-    })
+    !object_type.is_ground_covering()
+        && tables.record(object_type).is_some_and(|r| {
+            r.category == Category::PeopleStuff && r.special_kind() != SpecialKind::DirtPath
+        })
 }
 
 pub fn is_path(tables: &Tables, object_type: ObjectType) -> bool {
@@ -124,7 +123,7 @@ impl<'a> World<'a> {
         self.events.push(event);
     }
 
-    /// Occupied land: a land tile inside a structure's footprint (not a path).
+    /// Occupied land: a land tile inside a structure's footprint (not a ground covering).
     pub fn is_occupied(&self, tile: Tile) -> bool {
         let tables = self.tables;
         self.state.view.is_occupied(tile, |t| is_structure(tables, t))
@@ -155,7 +154,6 @@ impl<'a> World<'a> {
         TileState {
             level: t.level,
             edges: t.edges,
-            soil: t.soil,
             moist: t.moist,
             developed: self.is_developed(tile),
             occupied: self.is_occupied(tile),

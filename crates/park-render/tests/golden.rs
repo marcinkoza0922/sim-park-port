@@ -25,20 +25,20 @@ const FRAMES: [(&str, Vegetation, u8, Layers, bool, u32); 5] = [
 ];
 
 const SYNTHETIC: [u64; 5] = [
-    0xb70b_e3df_7586_889b,
-    0x77f9_bf37_01aa_de0e,
-    0x60c5_d78f_133c_4d37,
-    0x08bf_77a3_0dfb_39ed,
-    0x1892_7aa8_58b1_0456,
+    0xf090_a5f0_93d5_b32d,
+    0xc1d2_182c_22f3_1013,
+    0x1a2b_8bf8_a8b4_e7ae,
+    0xc4c6_843f_4ebd_d792,
+    0xaa46_a84e_c2fe_c35e,
 ];
 const SYNTHETIC_OVERVIEW: u64 = 0xa892_4317_ecfb_106b;
 /// The English retail release (`SIMPARK.EXE` 1.0000).
 const REAL: [u64; 5] = [
-    0xb693_6698_c2af_03ad,
-    0x80df_4fa6_ed5d_9d63,
-    0xf9c5_89f5_8556_5e0f,
-    0xdfcf_c2ab_e199_eadc,
-    0x80ea_4a7b_0c0f_7f06,
+    0x6e38_ab94_e0fa_d851,
+    0xce5f_63fe_10f8_8552,
+    0xf59f_f985_b5c0_15c3,
+    0x5446_aa47_56e9_471f,
+    0x6bef_1856_815d_6f67,
 ];
 
 fn fnv(bytes: &[u8]) -> u64 {

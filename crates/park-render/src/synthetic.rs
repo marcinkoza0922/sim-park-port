@@ -198,7 +198,10 @@ fn object_sprites(sprite: &mut impl FnMut(u32, Vec<Option<Canvas>>)) {
         } else if kind == 3 || n == 193 {
             set(&mut looks, 1, sprites::tile(index::CHARRED, index::CHARRED, 0));
         } else if category & 0x70 != 0 {
-            set(&mut looks, 1, sprites::figure(30, 20, 12, [index::STILL_CREATURE; 9], 0));
+            // Creatures have a still, except the jumping fish (kind 11), as in the data.
+            if kind != 11 {
+                set(&mut looks, 1, sprites::figure(30, 20, 12, [index::STILL_CREATURE; 9], 0));
+            }
         } else {
             set(
                 &mut looks,
@@ -225,6 +228,7 @@ fn frame(object_type: u16, group: u32, i: usize) -> Canvas {
     match object_type {
         0 => sprites::figure(12, 30, 12, if f % 2 == 1 { odd_skin } else { visitor }, f),
         101 => sprites::figure(90, 24, 12, [index::MAMMAL + f; 9], f),
+        110 => sprites::figure(70, 20, 14, [index::MAMMAL + f; 9], f),
         130 => sprites::figure(24, 14, 30, [index::BIRD + f; 9], f),
         157 => sprites::figure(60, 10, 14, [index::REPTILE + f; 9], f),
         206 => sprites::figure(10, 16, 24, [index::FISH + f; 9], f),
@@ -245,7 +249,7 @@ mod tests {
     fn loads_and_covers_the_renderers_ids() {
         let data = game_data().unwrap();
         assert_eq!(data.objects().len(), usize::from(TYPE_COUNT));
-        for id in [3001, 3212, 3035, 3055, 3075, 38653, 3303, 3402, 5001, 5207, 30016, 38850] {
+        for id in [3001, 3212, 3035, 3055, 3075, 38653, 3303, 3402, 5001, 5205, 30016, 38850] {
             assert!(data.sprite(id).is_some(), "sprite {id}");
         }
         let land = data.sprite(3001).unwrap();

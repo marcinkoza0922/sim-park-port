@@ -69,8 +69,14 @@ impl World<'_> {
         let creatures: Vec<ObjectId> = self.state.view.creatures_on(tile).to_vec();
         for id in creatures {
             let Some(c) = self.state.view.creature(id) else { continue };
-            // Visitors aren't in the object table; they stand on any level.
-            if !c.is_visitor() && !self.terrain_allows(tile, c.object_type) {
+            // Visitors aren't in the object table; their built-in type is land only
+            // (`visitors.md` §7).
+            let allowed = if c.is_visitor() {
+                self.state.view.level(tile) == Level::Land
+            } else {
+                self.terrain_allows(tile, c.object_type)
+            };
+            if !allowed {
                 self.remove_creature(id, Removal::Terrain);
             }
         }

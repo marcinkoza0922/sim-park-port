@@ -2,7 +2,9 @@
 //! `park-rendering.md` §3, §11, §13).
 
 use super::support::*;
-use crate::{Command, Dir, Event, Level, Removal, Sim, Tile};
+use crate::{
+    Command, Creature, Dir, Event, Level, Motion, ObjectType, PROGRESS_CENTRE, Removal, Sim, Tile,
+};
 
 #[test]
 fn deepening_removes_what_cant_stand_and_keeps_deep_off_land() {
@@ -31,6 +33,29 @@ fn deepening_removes_what_cant_stand_and_keeps_deep_off_land() {
     assert!(ev.contains(&Event::Removed { id: deer, object_type: DEER, cause: Removal::Terrain }));
     assert!(sim.view().creature(duck).is_some());
     no_deep_next_to_land(&sim);
+}
+
+#[test]
+fn water_removes_visitors_as_land_only_creatures() {
+    let mut sim = park();
+    let visitor = |sim: &mut Sim, t| {
+        sim.view_mut().insert_creature(Creature {
+            object_type: ObjectType::VISITOR,
+            tile: t,
+            progress: PROGRESS_CENTRE,
+            motion: Motion::Walking(Dir::Ne),
+            colours: None,
+        })
+    };
+    let wet = visitor(&mut sim, tile(30, 30));
+    let dry = visitor(&mut sim, tile(31, 30));
+    let ev = place(&mut sim, WATER, tile(30, 30));
+    assert!(ev.contains(&Event::Removed {
+        id: wet,
+        object_type: ObjectType::VISITOR,
+        cause: Removal::Terrain
+    }));
+    assert!(sim.view().creature(dry).is_some());
 }
 
 fn no_deep_next_to_land(sim: &Sim) {

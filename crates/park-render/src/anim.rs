@@ -1,16 +1,21 @@
-//! Animation frames from the type-1 definitions, chosen by [`RenderTime`]. The renderer owns
-//! these frames (`docs/design/sim.md`, Who owns what); the timing rules below are this port's
-//! decisions where the specs are silent (`docs/design/renderer.md`, Animation).
+//! Animation frames from the type-1 definitions.
+//!
+//! Two clocks drive them (`docs/design/renderer.md`, Animation):
+//! - **sim state**: a creature's walking and turning frames come from its progress and
+//!   motion (`animals.md` §6), and an in-use facility's frame from its phase and position
+//!   (`visitors.md` §5). Nothing here counts time for them.
+//! - **[`RenderTime`]**: only what the specs leave to idle animation, the fires' loop.
 
 use park_formats::anim_def::{AnimDef, Frames, Kind};
-use park_sim::{Creature, Motion, ObjectId};
+use park_sim::{Creature, Dir, InUse, Motion, ObjectId, UsePhase};
 
 use crate::RenderTime;
 
 /// Milliseconds per animation tick: one 125 ms frame, the sim's tick.
 pub const TICK_MS: u32 = 125;
 
-/// A definition with its frame lists expanded to sprite IDs.
+/// A definition with its frame lists expanded to sprite IDs (`BaseID` + frame). An ID of 0
+/// (frame 0 with `BaseID 0`) is "no frame".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anim {
     pub building: bool,
@@ -18,12 +23,23 @@ pub struct Anim {
     pub alt_still: Option<u32>,
     /// `Simple 1`: drawn whole, not in strips.
     pub simple: bool,
-    /// Ticks per frame, at least 1 (`Speed`; 1 when absent).
+    /// *S*: progress per tick and the walking frame divisor (`Speed`; 1 when absent).
     pub speed: u32,
     pub toward: Vec<u32>,
     pub away: Vec<u32>,
-    pub looping: Vec<u32>,
-    pub turn: Vec<u32>,
+    /// The third list, filled by `Turn` or `Loop` (the same list in the original,
+    /// `animals.md` §7): turning frames for animals, the in-use loop for structures.
+    pub third: Vec<u32>,
+}
+
+/// What a creature shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CreatureFrame {
+    /// A sprite from the definition (nothing is drawn if it doesn't exist).
+    Sprite(u32),
+    /// The still image 5000 + *N* in the season's look: the list the frame comes from is
+    /// empty.
+    Still,
 }
 
 impl Anim {
@@ -33,6 +49,8 @@ impl Anim {
                 f.iter().map(|n| def.base_id.saturating_add(n)).collect()
             })
         };
+        // The parser refuses a definition with both keys, so at most one is set.
+        let third = def.turn.as_ref().or(def.loop_frames.as_ref());
         Self {
             building: def.kind == Kind::Building,
             alt_still: def.alt_base,
@@ -40,66 +58,75 @@ impl Anim {
             speed: def.speed.unwrap_or(1).max(1),
             toward: ids(def.toward.as_ref()),
             away: ids(def.away.as_ref()),
-            looping: ids(def.loop_frames.as_ref()),
-            turn: ids(def.turn.as_ref()),
+            third: ids(third),
         }
     }
 
-    /// The frames a visitor using the structure shows: `Loop`, or `Toward` then `Away` for the
-    /// two structures without one (slide, hot-dog stand).
-    pub fn in_use_frames(&self) -> Vec<u32> {
-        if self.looping.is_empty() {
-            self.toward.iter().chain(&self.away).copied().collect()
-        } else {
-            self.looping.clone()
-        }
+    /// The frame an in-use facility shows (`visitors.md` §5): entry `frame` of `Toward`
+    /// while arriving, of `Loop` while in use, of `Away` while leaving. `None` (nothing over
+    /// the still) past the end of the list, or for "no frame".
+    pub fn use_frame(&self, use_: InUse) -> Option<u32> {
+        let list = match use_.phase {
+            UsePhase::Arriving => &self.toward,
+            UsePhase::Using => &self.third,
+            UsePhase::Leaving => &self.away,
+        };
+        list.get(usize::from(use_.frame)).copied().filter(|&id| id != 0)
     }
 
-    /// The frames an animal-kind definition plays on a fixed object (fires): `Loop`, else
-    /// `Toward`, else `Away`.
+    /// The frames an animal-kind definition plays on a fixed object (the fires): `Loop`,
+    /// else `Toward`, else `Away`.
     pub fn idle_frames(&self) -> &[u32] {
-        [&self.looping, &self.toward, &self.away]
+        [&self.third, &self.toward, &self.away]
             .into_iter()
             .find(|l| !l.is_empty())
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The creature's sprite for its motion at `time`. `always_animate` keeps standing
-    /// creatures cycling (the jumping fish).
-    pub fn creature_frame(
-        &self,
-        creature: &Creature,
-        id: ObjectId,
-        time: RenderTime,
-        always_animate: bool,
-    ) -> Option<u32> {
-        let (toward, away) = (self.toward.as_slice(), self.away.as_slice());
+    /// The creature's frame for its motion and progress (`animals.md` §6, `visitors.md` §6).
+    /// Mirroring is the motion's ([`Motion::mirrored`]).
+    ///
+    /// - Walking: phase *p* = *v* going SE or NE, 48 − *v* going SW or NW; the frame is
+    ///   `Toward` (SE, SW) or `Away` (NE, NW) entry ⌊*p* / *S*⌋ mod length, or the still if
+    ///   that list is empty.
+    /// - Turning in state *s* at tick *c*, with *n* `Turn` entries and *m* = ⌊*n* / 4⌋:
+    ///   entry *c* + group(*s*) · *m*. Without a `Turn` list (or if that entry names no
+    ///   frame), the first entry of the list for the direction the turn ends in (`Toward`
+    ///   ending SE or SW, else `Away`), or the still if that list is empty.
+    pub fn creature_frame(&self, creature: &Creature) -> CreatureFrame {
         match creature.motion {
-            Motion::Walking { toward: true, .. } => {
-                cycle(either(toward, away), self.speed, id, time)
+            Motion::Walking(dir) => {
+                let v = u32::from(creature.progress);
+                let back = 48u32.saturating_sub(v);
+                let (list, p) = match dir {
+                    Dir::Se => (&self.toward, v),
+                    Dir::Sw => (&self.toward, back),
+                    Dir::Nw => (&self.away, back),
+                    Dir::Ne => (&self.away, v),
+                };
+                let len = u32::try_from(list.len()).unwrap_or(u32::MAX).max(1);
+                let i = usize::try_from(p / self.speed % len).unwrap_or(0);
+                list.get(i).map_or(CreatureFrame::Still, |&id| CreatureFrame::Sprite(id))
             }
-            Motion::Walking { toward: false, .. } => {
-                cycle(either(away, toward), self.speed, id, time)
+            Motion::Turning { state, tick } => {
+                let m = self.third.len() / 4;
+                // The sim keeps the tick below max(m, 1); clamp so a stray value can't reach
+                // the next group.
+                let c = usize::from(tick).min(m.max(1) - 1);
+                let turn = c + usize::from(state.group()) * m;
+                if let Some(&id) = self.third.get(turn).filter(|&&id| id != 0) {
+                    return CreatureFrame::Sprite(id);
+                }
+                let end =
+                    if matches!(state.to(), Dir::Se | Dir::Sw) { &self.toward } else { &self.away };
+                end.first().map_or(CreatureFrame::Still, |&id| CreatureFrame::Sprite(id))
             }
-            Motion::Turning if !self.turn.is_empty() => {
-                let i = usize::from(creature.facing.0.saturating_sub(1)) % self.turn.len();
-                self.turn.get(i).copied()
-            }
-            Motion::Standing | Motion::Turning if always_animate => {
-                cycle(either(toward, away), self.speed, id, time)
-            }
-            Motion::Standing | Motion::Turning => either(toward, away).first().copied(),
         }
     }
 }
 
-/// `first`, or `second` when `first` is empty.
-fn either<'a>(first: &'a [u32], second: &'a [u32]) -> &'a [u32] {
-    if first.is_empty() { second } else { first }
-}
-
-/// The frame of a looping list at `time`, offset per object so that equal types don't move
-/// in lockstep.
+/// The frame of a looping list at `time`: one entry per `speed` ticks, offset per object so
+/// that equal types don't move in lockstep. Only for idle animation the sim doesn't drive.
 pub fn cycle(frames: &[u32], speed: u32, id: ObjectId, time: RenderTime) -> Option<u32> {
     if frames.is_empty() {
         return None;
@@ -110,3 +137,6 @@ pub fn cycle(frames: &[u32], speed: u32, id: ObjectId, time: RenderTime) -> Opti
     let len = u32::try_from(frames.len()).unwrap_or(u32::MAX);
     frames.get(usize::try_from(step % len).unwrap_or(0)).copied()
 }
+
+#[cfg(test)]
+mod tests;

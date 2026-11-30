@@ -1,6 +1,8 @@
 //! Fixed objects: looks, markers, placement, paths, in-use and idle animation.
 
-use park_sim::{ColourSet, InUse, Layers, Level, Look, ObjectId, ObjectType, ParkView, Vegetation};
+use park_sim::{
+    ColourSet, InUse, Layers, Level, Look, ObjectId, ObjectType, ParkView, UsePhase, Vegetation,
+};
 
 use super::{T, camera, data, object, ops, owned, set_level};
 use crate::art::ArtTable;
@@ -106,38 +108,61 @@ fn paths_show_their_joins_or_a_bridge() {
 }
 
 #[test]
-fn in_use_draws_the_still_then_a_recoloured_frame() {
+fn in_use_draws_the_still_then_the_phases_frame() {
     let mut view = ParkView::new();
     let (x, y) = T;
+    // Swingset (AltBase, Toward 1..2, Away 3..4, Loop 5..8), gazebo (Toward, Away and Loop
+    // 1..4), hot-dog stand (Toward 1..3, Away 4,5, no Loop), tent (`Loop 0`), bench (no
+    // definition).
+    let ids: Vec<ObjectId> = [(177, 0), (178, 3), (180, 6), (186, 8), (187, 12)]
+        .into_iter()
+        .map(|(n, dx)| view.insert_object(object(n, x + dx, y)).unwrap())
+        .collect();
     let set = ColourSet(25);
-    let use_ = Some(InUse { visitor: ObjectId(999), colours: set });
-    for (n, dx) in [(177, 0), (178, 3), (180, 6), (186, 8), (187, 12)] {
-        let id = view.insert_object(object(n, x + dx, y)).unwrap();
-        view.edit_object(id, |s| s.in_use = use_);
+    let r = Remap::Visitor { set, cheat: false };
+    let none = Remap::None;
+    let shown = |view: &ParkView, ms| -> Vec<(u32, Remap)> {
+        owned(&ops(view, RenderTime(ms)), objects_only)
+            .iter()
+            .map(|o| (o.sprite, o.remap))
+            .collect()
+    };
+    let cases = [
+        (UsePhase::Arriving, 0, vec![38851, 38901, 39001, 39301]),
+        (UsePhase::Arriving, 1, vec![38852, 38902, 39002, 39302]),
+        // The stand has no Loop list; the tent's `Loop 0` names sprite 39300, which doesn't
+        // exist, so nothing shows over its still.
+        (UsePhase::Using, 0, vec![38855, 38901, 0, 39300]),
+        (UsePhase::Using, 3, vec![38858, 38904, 0, 0]),
+        (UsePhase::Leaving, 1, vec![38854, 38902, 39005, 39304]),
+        // Past the end of a list: only the still.
+        (UsePhase::Leaving, 4, vec![0, 0, 0, 0]),
+    ];
+    for (phase, frame, overlays) in cases {
+        for &id in &ids {
+            view.edit_object(id, |s| s.in_use = Some(InUse { colours: set, phase, frame }));
+        }
+        // AltBase: the alternative still (frame 0) under the swingset's frames.
+        let stills = [38850, 5178, 5180, 5186, 5187];
+        let mut want = Vec::new();
+        for (i, still) in stills.into_iter().enumerate() {
+            want.push((still, none));
+            if let Some(&overlay) = overlays.get(i).filter(|&&o| o != 0) {
+                want.push((overlay, r));
+            }
+        }
+        for ms in [0, 625, 4000] {
+            assert_eq!(shown(&view, ms), want, "{phase:?} frame {frame} at {ms} ms");
+        }
     }
-    let remap = Remap::Visitor { set, cheat: false };
-    for t in 0..24 {
-        let time = RenderTime(t * 125);
-        let o = owned(&ops(&view, time), objects_only);
-        let pairs: Vec<(u32, Remap)> = o.iter().map(|op| (op.sprite, op.remap)).collect();
-        let [swing, swing_frame, gazebo, gazebo_frame, stand, stand_frame, tent, tent_frame, bench] =
-            pairs[..]
-        else {
-            panic!("{pairs:?}");
-        };
-        // AltBase: the alternative still (frame 0) under the Loop frames 5…8.
-        assert_eq!(swing, (38850, Remap::None));
-        assert!((38855..=38858).contains(&swing_frame.0) && swing_frame.1 == remap);
-        assert_eq!(gazebo, (5178, Remap::None));
-        assert!((38901..=38904).contains(&gazebo_frame.0) && gazebo_frame.1 == remap);
-        // No Loop: Toward then Away.
-        assert_eq!(stand, (5180, Remap::None));
-        assert!((39001..=39005).contains(&stand_frame.0));
-        // `Loop 0` names a missing sprite: nothing is drawn over the tent.
-        assert_eq!((tent, tent_frame.0), ((5186, Remap::None), 39300));
-        // Not animated: the bench is just its still.
-        assert_eq!(bench, (5187, Remap::None));
-    }
+    // Facilities always substitute, set 0 included (a rented gazebo).
+    let use_ = InUse { colours: ColourSet(0), phase: UsePhase::Using, frame: 0 };
+    view.edit_object(ids[1], |s| s.in_use = Some(use_));
+    let gazebo = shown(&view, 0)[2];
+    assert_eq!(gazebo, (38901, Remap::Visitor { set: ColourSet(0), cheat: false }));
+    // Free: the usual still.
+    view.edit_object(ids[0], |s| s.in_use = None);
+    assert_eq!(shown(&view, 0)[0], (5177, none));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Object types, instances, placed objects and creatures.
 
 use crate::clock::Vegetation;
+use crate::motion::Motion;
 use crate::tile::Tile;
 
 /// An object type: the object-table type number *N* (1–207). 0 is the built-in visitor.
@@ -12,10 +13,21 @@ impl ObjectType {
     pub const VISITOR: Self = Self(0);
     /// "Dirt Path", special kind 1.
     pub const PATH: Self = Self(173);
+    /// "Packed Earth": plain People Stuff in the table, but a ground covering.
+    pub const PACKED_EARTH: Self = Self(174);
     /// The Water terrain tool, special kind 7.
     pub const WATER: Self = Self(175);
+    /// Litter, special kind 8.
+    pub const GARBAGE: Self = Self(188);
     /// "Charred Ground": always drawn, even when its layer is hidden.
     pub const CHARRED_GROUND: Self = Self(193);
+
+    /// Dirt Path, Packed Earth and Garbage are ground coverings (`objects.md`, People Stuff
+    /// step 4): they make a land tile developed but not occupied, placing one removes nothing
+    /// standing on the tile, and creatures walk on them.
+    pub fn is_ground_covering(self) -> bool {
+        matches!(self, Self::PATH | Self::PACKED_EARTH | Self::GARBAGE)
+    }
 }
 
 /// An instance handle for a placed object or a creature. Handles come from one counter,
@@ -51,7 +63,8 @@ pub struct PlacedObject {
     pub dead: bool,
     /// Paths only: the join mask ([`crate::Dir`] bits) choosing the path or bridge sprite.
     pub joins: u8,
-    /// A visitor is using it (wave 3): the renderer draws the in-use frame on top.
+    /// A facility animating a visit (arriving, in use or leaving; `visitors.md` §5): the
+    /// renderer draws the phase's frame on top of the still.
     pub in_use: Option<InUse>,
 }
 
@@ -76,51 +89,45 @@ impl PlacedObject {
     }
 }
 
-/// A visitor using a structure.
+/// A facility's visit in progress (`visitors.md` §5). The visitor inside is not in the park
+/// while this lasts; the facility keeps its colour set and puts a visitor back on its exit
+/// tile when the leaving frames end. "Free" is `in_use: None`. The "reserved" state (a
+/// visitor walking in from the entrance) is wave 3's to add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InUse {
-    pub visitor: ObjectId,
+    /// The colours of the visitor inside; set 0 for a rented Gazebo, which has no one inside.
     pub colours: ColourSet,
+    pub phase: UsePhase,
+    /// The entry of the phase's frame list shown now, from 0. It advances one entry per tick
+    /// (the type's `Speed` is not used).
+    pub frame: u8,
 }
 
-/// A visitor's colour set, 0–65 (`park-rendering.md` §9).
+/// The three animated states of a facility (`visitors.md` §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum UsePhase {
+    /// The `Toward` frames, played once.
+    Arriving,
+    /// "In use": the `Loop` frames, repeated until the visitor leaves.
+    Using,
+    /// The `Away` frames, played once.
+    Leaving,
+}
+
+/// A visitor's colour set *n* = 18 *a* + 3 *b* + *c*, 0–107 (`park-rendering.md` §9). Set 0
+/// is special: a walking visitor with set 0 is drawn without colour substitution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ColourSet(pub u8);
 
 impl ColourSet {
-    pub const COUNT: u8 = 66;
+    /// The number of sets; new visitors draw one uniformly (`visitors.md` §1).
+    pub const COUNT: u8 = 108;
 }
 
 /// Progress along the track through a tile: 0 = centre of the NW neighbour, 24 = this tile's
 /// centre, 48 = centre of the NE neighbour (`park-rendering.md` §8).
 pub const PROGRESS_CENTRE: u8 = 24;
 pub const PROGRESS_MAX: u8 = 48;
-
-/// Facing 1–8. 1–4 are side 0, 5–8 side 1 (drawn mirrored). What each value looks like is
-/// R6's to settle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Facing(pub u8);
-
-/// The axis a walking creature moves along.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Axis {
-    /// ±x: up-left or down-right on screen. Side 0.
-    X,
-    /// ±y: up-right or down-left. Side 1.
-    Y,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Motion {
-    Standing,
-    Turning,
-    /// Walking along an axis; `toward` is true when moving toward the viewer (+x or +y), which
-    /// picks the `Toward` rather than the `Away` frame list.
-    Walking {
-        axis: Axis,
-        toward: bool,
-    },
-}
 
 /// An animal or visitor.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -130,7 +137,6 @@ pub struct Creature {
     pub tile: Tile,
     /// 0–48, see [`PROGRESS_CENTRE`].
     pub progress: u8,
-    pub facing: Facing,
     pub motion: Motion,
     /// Visitors only.
     pub colours: Option<ColourSet>,
@@ -139,11 +145,7 @@ pub struct Creature {
 impl Creature {
     /// 0 or 1; side-1 creatures are drawn mirrored (`park-rendering.md` §8).
     pub fn side(&self) -> u8 {
-        match self.motion {
-            Motion::Walking { axis: Axis::X, .. } => 0,
-            Motion::Walking { axis: Axis::Y, .. } => 1,
-            Motion::Standing | Motion::Turning => u8::from(self.facing.0 >= 5),
-        }
+        self.motion.side()
     }
 
     pub fn is_visitor(&self) -> bool {
@@ -171,17 +173,9 @@ mod tests {
     }
 
     #[test]
-    fn side_follows_axis_or_facing() {
-        let mut c = Creature {
-            object_type: ObjectType(110),
-            tile: Tile::new(1, 1).unwrap(),
-            progress: PROGRESS_CENTRE,
-            facing: Facing(6),
-            motion: Motion::Standing,
-            colours: None,
-        };
-        assert_eq!(c.side(), 1);
-        c.motion = Motion::Walking { axis: Axis::X, toward: true };
-        assert_eq!(c.side(), 0);
+    fn ground_coverings_are_the_path_packed_earth_and_garbage() {
+        let coverings: Vec<u16> =
+            (0..=207).filter(|&n| ObjectType(n).is_ground_covering()).collect();
+        assert_eq!(coverings, [173, 174, 188]);
     }
 }

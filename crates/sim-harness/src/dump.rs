@@ -136,26 +136,28 @@ pub fn full(sim: &Sim, tick: u64, terrain: bool) -> String {
             o.footprint,
             o.dead,
             o.joins,
-            o.in_use.map_or_else(String::new, |u| format!(" in-use #{}", u.visitor.0)),
+            o.in_use.map_or_else(String::new, |u| format!(
+                " {:?} frame {} colours {}",
+                u.phase, u.frame, u.colours.0
+            )),
             life.unwrap_or_default()
         ));
     }
     line(format!("creatures {}", v.creatures().count()));
     for (id, cr) in v.creatures() {
         let motion = match cr.motion {
-            Motion::Standing => "standing".to_owned(),
-            Motion::Turning => "turning".to_owned(),
-            Motion::Walking { axis, toward } => format!("walking {axis:?} toward {toward}"),
+            Motion::Walking(dir) => format!("walking {dir:?}"),
+            Motion::Turning { state, tick } => format!("turning {} tick {tick}", state.number()),
         };
+        let colours = cr.colours.map_or_else(String::new, |c| format!(" colours {}", c.0));
         let life = sim.individual(id).map(|i| format!(" health {} age {}", i.health, i.age));
         line(format!(
-            "  #{} {} at ({}, {}) v {} facing {} {motion}{}",
+            "  #{} {} at ({}, {}) v {} {motion}{colours}{}",
             id.0,
             type_name(sim, cr.object_type),
             cr.tile.x(),
             cr.tile.y(),
             cr.progress,
-            cr.facing.0,
             life.unwrap_or_default()
         ));
     }

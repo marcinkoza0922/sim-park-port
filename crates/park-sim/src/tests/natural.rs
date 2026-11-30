@@ -1,7 +1,14 @@
 //! Buying plants and animals (`objects.md`, Natural species).
 
 use super::support::*;
-use crate::{Command, Event, Individual, Level, Money, ObjectType, Refusal, Removal, Sim};
+use std::collections::BTreeSet;
+
+use park_formats::anim_def::AnimDef;
+
+use crate::{
+    Command, Dir, Event, Individual, Level, Money, Motion, ObjectType, PROGRESS_CENTRE, Refusal,
+    Removal, Sim,
+};
 
 #[test]
 fn buying_a_tree_plants_its_sapling_and_charges_plants() {
@@ -30,7 +37,37 @@ fn animals_become_creatures_and_share_tiles() {
     assert_eq!(sim.view().budget.animals, Money(200));
     let c = sim.view().creature(a).unwrap();
     assert_eq!(c.object_type, DEER);
-    assert!((1..=8).contains(&c.facing.0));
+    assert_eq!(c.progress, PROGRESS_CENTRE);
+    assert!(matches!(c.motion, Motion::Walking(_)), "animals never stand");
+}
+
+/// The directions new animals of `species` start walking in, over many placements.
+fn start_directions(sim: &mut Sim, species: ObjectType) -> BTreeSet<Dir> {
+    (0..64)
+        .map(|i| {
+            let id = placed_id(&place(sim, species, tile(i, 40)));
+            match sim.view().creature(id).unwrap().motion {
+                Motion::Walking(d) => d,
+                m @ Motion::Turning { .. } => panic!("{m:?}"),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn new_animals_start_walking_from_the_centre_in_a_random_direction() {
+    let mut t = tables();
+    // A bird with `Away` art goes up the screen; one with only `Toward` art down it.
+    t.anims.insert(MALLARD, AnimDef::parse_str("Animal\nBaseID 1\nToward 1\nAway 2\n").unwrap());
+    let mut sim = park_with(t);
+    sim.view_mut().money = Money(1_000_000);
+    assert_eq!(start_directions(&mut sim, DEER), Dir::ALL.into_iter().collect());
+    assert_eq!(start_directions(&mut sim, MALLARD), [Dir::Ne, Dir::Nw].into_iter().collect());
+    let mut t = tables();
+    t.anims.insert(MALLARD, AnimDef::parse_str("Animal\nBaseID 1\nToward 1\n").unwrap());
+    let mut sim = park_with(t);
+    sim.view_mut().money = Money(1_000_000);
+    assert_eq!(start_directions(&mut sim, MALLARD), [Dir::Se, Dir::Sw].into_iter().collect());
 }
 
 #[test]
