@@ -21,7 +21,10 @@ use park_render::{
     Camera, OVERVIEW_BG_MAP_WINDOW, OVERVIEW_SIZE, Outline, ParkRenderer, Rect, RenderTime, demo,
     synthetic,
 };
-use park_sim::{Layers, Vegetation};
+use park_sim::{
+    Axis, ColourSet, Creature, Facing, Layers, Motion, ObjectType, ParkView, PlacedObject, Tile,
+    Vegetation,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -75,8 +78,49 @@ fn main() -> Result<(), Box<dyn Error>> {
         renderer.draw(&mut fb, &base, &camera, RenderTime(i * 125));
     }
     let per_frame = start.elapsed() / frames;
-    writeln!(stdout, "full 640x480 repaint: {per_frame:?} per frame ({frames} frames)")?;
+    writeln!(stdout, "full 640x480 repaint, showcase: {per_frame:?} per frame ({frames} frames)")?;
+
+    // A worst case: a tree on every tile in view and an animal walking on each of them.
+    let dense = dense_park()?;
+    let start = Instant::now();
+    for i in 0..frames {
+        renderer.draw(&mut fb, &dense, &camera, RenderTime(i * 125));
+    }
+    let per_frame = start.elapsed() / frames;
+    writeln!(stdout, "full 640x480 repaint, dense: {per_frame:?} per frame ({frames} frames)")?;
+    save(&out.join("dense.png"), &fb, &palette)?;
     Ok(())
+}
+
+fn dense_park() -> Result<ParkView, park_sim::PlaceError> {
+    let mut view = ParkView::new();
+    let (cx, cy) = demo::CENTRE;
+    let tiles = (-14..=14).flat_map(|u| (-14..=14).map(move |v| (u, v)));
+    let kinds = [(3, 101), (9, 110), (15, 123), (21, 0)].into_iter().cycle();
+    for (i, ((u, v), (n, animal))) in tiles.zip(kinds).enumerate() {
+        let Some(anchor) = Tile::new(cx + u, cy + v) else { continue };
+        let tree = PlacedObject {
+            object_type: ObjectType(n),
+            anchor,
+            footprint: 1,
+            dead: false,
+            joins: 0,
+            in_use: None,
+        };
+        view.insert_object(tree)?;
+        view.insert_creature(Creature {
+            object_type: ObjectType(animal),
+            tile: anchor,
+            progress: u8::try_from(i % 49).unwrap_or(24),
+            facing: Facing(u8::try_from(i % 8 + 1).unwrap_or(1)),
+            motion: Motion::Walking {
+                axis: if i % 2 == 0 { Axis::X } else { Axis::Y },
+                toward: true,
+            },
+            colours: Some(ColourSet(u8::try_from(i % 66).unwrap_or(0))),
+        });
+    }
+    Ok(view)
 }
 
 fn save(path: &Path, fb: &Framebuffer, palette: &Palette) -> Result<(), Box<dyn Error>> {

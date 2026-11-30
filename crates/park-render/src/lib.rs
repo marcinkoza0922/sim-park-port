@@ -20,6 +20,7 @@ pub mod ids;
 mod outline;
 mod overview;
 mod scene;
+mod spans;
 pub mod synthetic;
 #[cfg(test)]
 mod tests;
@@ -40,6 +41,7 @@ pub use overview::colour as overview_colour;
 use crate::art::ArtTable;
 use crate::colours::ColourTable;
 use crate::scene::{Op, Owner, Scene};
+use crate::spans::SpanCache;
 
 /// Milliseconds of wall-clock time, driving idle and looping animation (the renderer owns
 /// those frames; the sim has no decoration counters). Paused parks keep animating if the
@@ -83,6 +85,8 @@ pub struct ParkRenderer {
     colours: ColourTable,
     /// The time of the last draw, so picking tests the frames on screen.
     last_time: RenderTime,
+    /// Opaque runs per sprite, for the fast blit.
+    spans: SpanCache,
     /// Reused between frames.
     ops: Vec<Op>,
 }
@@ -95,6 +99,7 @@ impl ParkRenderer {
             art,
             colours: ColourTable::default(),
             last_time: RenderTime(0),
+            spans: SpanCache::default(),
             ops: Vec::new(),
         }
     }
@@ -132,9 +137,10 @@ impl ParkRenderer {
         Scene { art: &self.art, view, camera, time }.build(region, &mut ops);
         for op in &ops {
             let Some(sprite) = self.data.sprite(op.sprite) else { continue };
+            let spans = self.spans.get(op.sprite, sprite);
             let remap = self.colours.prepare(op.remap);
             let opts = Blit { mirrored: op.mirrored, clip: Some(op.clip), remap };
-            blit::blit(fb, sprite, op.x, op.y, opts);
+            spans::blit(fb, sprite, spans, op.x, op.y, opts);
         }
         self.ops = ops;
     }
