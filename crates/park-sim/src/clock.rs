@@ -2,7 +2,8 @@
 
 /// One sim tick is one 125 ms frame.
 pub const TICK_MS: u32 = 125;
-/// A week is 40 ticks (5 s). Its work runs at once on its last tick, and the date changes then.
+/// A week is 40 ticks (5 s). Its climate update runs as it starts; the rest of its work runs
+/// at once on its last tick, and the date changes then.
 pub const TICKS_PER_WEEK: u32 = 40;
 pub const STEPS_PER_YEAR: u32 = 48;
 pub const STEPS_PER_MONTH: u32 = 4;

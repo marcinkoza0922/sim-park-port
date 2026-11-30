@@ -22,9 +22,21 @@ These are fixed for the wave. Changing them needs the coordinator.
 
 - One sim tick is one 125 ms frame (8 Hz), as in R1. The shell calls `Sim::tick` once per
   frame while the park view is open and the park isn't paused.
-- A week is 40 ticks (5 s). The whole week's work runs at once on the week's last tick, and
-  the date changes then. The original's work batching, its 0–5 s start-up jitter and the
-  date change landing ~4.5 s into the week are not reproduced (R1 says a port need not).
+- A week is 40 ticks (5 s). The week's work runs at once, in R1's order, split at the date
+  change so that what's on screen matches the original:
+  - on the week's last tick: R1 steps 3–6 of the week (the species passes, the park-wide
+    updates, the final pass, the step increment and the year-end if due), then at once R1
+    step 2 of the *next* week, its climate update (temperature, vegetation, cold level);
+  - a new park runs its first climate update when it starts (`Command::NewPark`).
+
+  So the vegetation and snow for step *t* show with *t*'s date, as in the original, where
+  the climate update runs about half a second after the date change (O3a, the M4
+  comparison's difference B: Continental Cool trees go bare in Sep '00 in both games). The
+  year-end still runs before January's climate update. The season icon is a function of the
+  date alone and is unaffected (it changes 10 s after the month in both games).
+- The original's work batching, its 0–5 s start-up jitter and the date change landing ~4.5 s
+  into the week are not reproduced (R1 says a port need not). A save holds the climate of
+  the step it was saved in, so loading needs no climate update.
 - Pause (`Command::SetPaused`) stops ticks. There is no speed control, as in the original;
   `sim-harness` may run ticks as fast as it likes.
 
@@ -117,15 +129,19 @@ These are fixed for the wave. Changing them needs the coordinator.
 
 ## The week and the subsystem registry
 
-`weekly::run_week` follows R1's order:
+A week follows R1's order:
 
 1. climate update for the current *t*: temperature, vegetation state, cold level
-   (`VegetationChanged`, `ColdLevelChanged` when they change);
+   (`VegetationChanged`, `ColdLevelChanged` when they change). `weekly::climate_update`,
+   run when the week starts: at the end of the previous week's `run_week`, or by `NewPark`;
 2. per-species passes A (all), B (trees only), C (only when *w* = 0) and D (all);
 3. park-wide updates 1 and 2;
 4. the final per-species pass;
 5. *s* + 1 (`DateChanged`); if *s* is now a multiple of 48, the year-end budget in R1's
    order (`YearEnd`, then `MoneyChanged`).
+
+`weekly::run_week` runs 2–5 on the week's last tick, then step 1 of the next week (see
+"Tick and week").
 
 A per-species pass visits the species present in the park (any fixed object or creature of
 the type, dead plants included; visitors aren't species) in a fresh random order: pick a
@@ -344,7 +360,8 @@ the first year-end to step 50. `tests/m4.rs` runs it twice, checks the output an
 identical and equal to the recorded hash, and replays its log. A rule change that changes
 the scenario updates the recorded hash in the same commit, saying why. 2F re-recorded it
 (`0xe3a8_74fb_8730_7abd`): save version 2, moist low land on the generated map, and the
-queue stored newest first.
+queue stored newest first. 2H re-recorded it (`0xaf94_1d4e_2d6e_c616`): the climate update
+moved to the start of the week, so the final state holds step 50's climate, not step 49's.
 
 ## Testing
 
