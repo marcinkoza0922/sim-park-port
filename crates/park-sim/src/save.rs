@@ -1,4 +1,4 @@
-//! Our own save format (roadmap D5), version 4. Layout: `docs/design/sim.md`, Save format.
+//! Our own save format (roadmap D5), version 5. Layout: `docs/design/sim.md`, Save format.
 //! It covers the whole park state; `Sim::state_hash` hashes it followed by the session state
 //! ([`session`]).
 
@@ -20,7 +20,7 @@ use crate::tile::{Level, TILE_COUNT, Terrain, Tile};
 use crate::view::{Layers, ParkView};
 
 pub const MAGIC: &[u8; 4] = b"SPRK";
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 fn corrupt(what: impl Into<String>) -> LoadError {
     LoadError::Corrupt(what.into())
@@ -182,8 +182,9 @@ fn save_view(w: &mut Writer, v: &ParkView, no_disasters: bool) {
 }
 
 /// The state a save leaves out, for the state hash: the free units (count, then type u16 and
-/// units u16 each, in type order), the core session (`Session::write`), then each
-/// subsystem's session section (count; name, length u32, bytes). Neither the original nor the
+/// units u16 each, in type order), the core session (`Session::write`), each subsystem's
+/// session section (count; name, length u32, bytes), then the tallies' running totals *U*
+/// (count; type u16 and total f32 bits each, in type order). Neither the original nor the
 /// port saves them (`docs/design/sim.md`, Save format).
 pub fn session(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
     let mut w = Writer::new();
@@ -199,6 +200,11 @@ pub fn session(state: &State, subsystems: &[Box<dyn Subsystem>]) -> Vec<u8> {
         w.str(name);
         w.len(bytes.len());
         w.bytes(&bytes);
+    }
+    w.len(state.tallies.iter().count());
+    for (t, tally) in state.tallies.iter() {
+        w.u16(t.0);
+        w.f32(tally.total);
     }
     w.into_bytes()
 }

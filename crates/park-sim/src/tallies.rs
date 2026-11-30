@@ -128,6 +128,14 @@ impl Tallies {
         self.by_type.iter().map(|(&t, tally)| (t, tally))
     }
 
+    /// What a load leaves: every running total *U* at 0 (it isn't saved, `animals.md` §13,
+    /// R13), the other values kept.
+    #[cfg(test)]
+    pub(crate) fn clear_totals(&mut self) {
+        self.by_type.values_mut().for_each(|t| t.total = 0.0);
+        self.by_type.retain(|_, t| !t.is_zero());
+    }
+
     pub(crate) fn insert(&mut self, object_type: ObjectType, tally: Tally) {
         if !tally.is_zero() {
             self.by_type.insert(object_type, tally);

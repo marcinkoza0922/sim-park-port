@@ -94,8 +94,9 @@ fn save_and_load_round_trip_the_whole_state() {
     let mut expected = sim.clone();
     expected.state.session = fresh;
     expected.view_mut().free_units.clear();
-    // The subsystems' session state is fresh too.
+    // The subsystems' session state is fresh too, and the tallies' totals are 0 (R13).
     expected.subsystems = expected.registry.build();
+    expected.state.tallies.clear_totals();
     assert_eq!(loaded.state_hash(), expected.state_hash());
     assert_eq!(loaded.state, expected.state, "every other field, indexes included");
     assert_ne!(sim.state_hash(), expected.state_hash(), "the hash sees the session state");
@@ -153,11 +154,11 @@ fn bad_saves_are_refused() {
     let tables = || sim.tables().clone();
     assert_eq!(Sim::load(tables(), b"NOPE").unwrap_err(), LoadError::BadMagic);
     let mut future = bytes.clone();
-    future[4] = 5;
-    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(5));
+    future[4] = 6;
+    assert_eq!(Sim::load(tables(), &future).unwrap_err(), LoadError::Version(6));
     let mut old = bytes.clone();
-    old[4] = 3;
-    assert_eq!(Sim::load(tables(), &old).unwrap_err(), LoadError::Version(3), "no converter");
+    old[4] = 4;
+    assert_eq!(Sim::load(tables(), &old).unwrap_err(), LoadError::Version(4), "no converter");
     for cut in [5, 20, 100, bytes.len() / 2, bytes.len() - 20, bytes.len() - 1] {
         assert!(Sim::load(tables(), &bytes[..cut]).is_err(), "cut at {cut}");
     }
