@@ -116,7 +116,10 @@ pub enum Motion {
     Turning,
     /// Walking along an axis; `toward` is true when moving toward the viewer (+x or +y), which
     /// picks the `Toward` rather than the `Away` frame list.
-    Walking { axis: Axis, toward: bool },
+    Walking {
+        axis: Axis,
+        toward: bool,
+    },
 }
 
 /// An animal or visitor.

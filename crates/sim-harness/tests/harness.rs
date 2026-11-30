@@ -1,0 +1,75 @@
+//! The harness on an empty object table: clock, terrain, cheats, dumps, record and replay.
+
+use std::collections::BTreeMap;
+
+use park_formats::object_table::ObjectTable;
+use park_sim::Tables;
+use sim_harness::{DumpMode, Options, run_source};
+
+#[expect(clippy::unwrap_used, reason = "test helper: an empty table always parses")]
+fn tables() -> Tables {
+    let objects = ObjectTable::parse(std::iter::empty::<&[u8]>()).unwrap();
+    Tables::new(objects, BTreeMap::default(), BTreeMap::default())
+}
+
+const SCRIPT: &str = r#"
+seed 42
+newmap
+newpark "Harness" hard arid
+tick 3
+cheat WARBUCKS
+expect money 100000
+pause on
+week 2          # paused: nothing moves
+expect step 17
+pause off
+until 20
+bulldoze 0 127
+layers 0x3f
+dump
+"#;
+
+#[test]
+fn records_and_replays_exactly() {
+    let options = Options { dump: DumpMode::Tick, ..Options::default() };
+    let run = run_source(SCRIPT, tables(), &options).unwrap();
+    assert!(run.log.starts_with("# sim-harness command log\nseed 42\nnewmap\n"), "{}", run.log);
+    assert!(run.log.contains("tick 3\ncheat WARBUCKS\n"), "{}", run.log);
+    assert!(run.log.trim_end().ends_with(&format!("expect-hash {:#018x}", run.hash)));
+    let replay = run_source(&run.log, tables(), &Options::default()).unwrap();
+    assert_eq!(replay.hash, run.hash);
+    assert_eq!(replay.ticks, run.ticks);
+    // Per-tick output: one summary line per tick, plus the dump.
+    let summaries = run.output.lines().filter(|l| l.starts_with("tick ")).count();
+    assert_eq!(u64::try_from(summaries).unwrap(), run.ticks);
+    assert!(run.output.contains("layers 0x3f"));
+    assert!(run.output.contains("date step 20 Jun '00"));
+}
+
+#[test]
+fn checks_fail_with_the_line_number() {
+    let err = run_source("newpark x easy arid\nexpect money 1\n", tables(), &Options::default())
+        .unwrap_err()
+        .to_string();
+    assert!(err.starts_with("line 2:"), "{err}");
+    let err = run_source("newmap\nexpect-hash 0x1\n", tables(), &Options::default())
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("state hash"), "{err}");
+    let err = run_source("newmap\nseed 3\n", tables(), &Options::default()).unwrap_err();
+    assert!(err.to_string().contains("seed must come before"), "{err}");
+    let err = run_source("newmap\nuntil 30\n", tables(), &Options::default()).unwrap_err();
+    assert!(err.to_string().contains("isn't running"), "{err}");
+    let err =
+        run_source("newpark x easy arid\nplace \"Nope\" 1 1\n", tables(), &Options::default())
+            .unwrap_err();
+    assert!(err.to_string().contains("no type"), "{err}");
+}
+
+#[test]
+fn seed_override_changes_the_map() {
+    let a = run_source(SCRIPT, tables(), &Options::default()).unwrap();
+    let b = run_source(SCRIPT, tables(), &Options { seed: Some(7), ..Options::default() }).unwrap();
+    assert_ne!(a.hash, b.hash);
+    assert!(b.log.contains("seed 7\n"));
+}

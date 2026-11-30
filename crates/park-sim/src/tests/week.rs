@@ -1,0 +1,152 @@
+//! The week: climate update, subsystem phases and the year-end (`clock-and-money.md`).
+
+use std::sync::{Arc, Mutex};
+
+use super::support::*;
+use crate::state::World;
+use crate::weekly::{Phase, Subsystem};
+use crate::{
+    Budget, Calendar, Climate, Command, Creature, Difficulty, Event, Facing, Money, Motion,
+    ObjectType, PROGRESS_CENTRE, START_STEP, Sim, TICKS_PER_WEEK, Vegetation,
+};
+
+fn week(sim: &mut Sim) -> Vec<Event> {
+    (0..TICKS_PER_WEEK).flat_map(|_| sim.tick()).collect()
+}
+
+fn start(climate: Climate, difficulty: Difficulty) -> Sim {
+    let mut sim = Sim::new(tables(), 3);
+    sim.apply(Command::NewPark { name: "W".into(), difficulty, climate });
+    sim
+}
+
+#[test]
+fn a_week_is_forty_ticks_and_pause_stops_them() {
+    let mut sim = start(Climate::Arid, Difficulty::Hard);
+    assert_eq!(sim.view().money, Money(5_000));
+    assert_eq!(sim.view().calendar.step, START_STEP);
+    for _ in 0..TICKS_PER_WEEK - 1 {
+        assert_eq!(sim.tick(), Vec::<Event>::new());
+    }
+    assert_eq!(sim.tick(), [Event::DateChanged(Calendar { step: START_STEP + 1 })]);
+    sim.apply(Command::SetPaused(true));
+    for _ in 0..100 {
+        sim.tick();
+    }
+    assert_eq!(sim.view().calendar.step, START_STEP + 1);
+    assert!(Sim::new(tables(), 1).tick().is_empty(), "no park, no clock");
+}
+
+#[test]
+fn climate_events_follow_continental_cool() {
+    let mut sim = start(Climate::ContinentalCool, Difficulty::Easy);
+    let mut seen = Vec::new();
+    for _ in 0..49 {
+        for e in week(&mut sim) {
+            match e {
+                Event::VegetationChanged(v) => seen.push((sim.view().calendar.step - 1, v)),
+                Event::ColdLevelChanged(_)
+                | Event::DateChanged(_)
+                | Event::YearEnd(_)
+                | Event::MoneyChanged(_) => {}
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+    }
+    // Updates run for the step before the increment: autumn at t = 30, winter at 35, green
+    // at 17 (R1 verify item 10).
+    assert_eq!(
+        seen,
+        [(30, Vegetation::Autumn), (35, Vegetation::Winter), (48 + 17, Vegetation::Green)]
+    );
+    assert_eq!(sim.view().temperature, Climate::ContinentalCool.temperature(17));
+}
+
+#[test]
+fn year_end_runs_when_the_step_reaches_a_multiple_of_48() {
+    let mut sim = start(Climate::Tropical, Difficulty::Easy);
+    placed_id(&place(&mut sim, ELM, tile(4, 4)));
+    for x in 0..3 {
+        sim.view_mut().insert_creature(Creature {
+            object_type: ObjectType::VISITOR,
+            tile: tile(x, 0),
+            progress: PROGRESS_CENTRE,
+            facing: Facing(1),
+            motion: Motion::Standing,
+            colours: None,
+        });
+    }
+    let mut events = Vec::new();
+    while sim.view().calendar.step < 48 {
+        events = week(&mut sim);
+    }
+    let budget = Budget {
+        balance_last_year: Money(14_950),
+        tax_revenue: Money(5_000),
+        park_revenue: Money(30),
+        ..Budget::default()
+    };
+    assert_eq!(
+        events,
+        [
+            Event::DateChanged(Calendar { step: 48 }),
+            Event::YearEnd(budget),
+            Event::MoneyChanged(Money(14_950 + 5_030))
+        ]
+    );
+    assert_eq!(sim.view().budget, budget);
+}
+
+type Log = Arc<Mutex<Vec<(Phase, Option<ObjectType>)>>>;
+
+/// Records every call it gets.
+#[derive(Debug, Clone)]
+struct Probe {
+    log: Log,
+}
+
+impl Subsystem for Probe {
+    fn name(&self) -> &'static str {
+        "probe"
+    }
+    fn species(&mut self, _: &mut World<'_>, phase: Phase, species: ObjectType) {
+        self.log.lock().unwrap().push((phase, Some(species)));
+    }
+    fn park_wide(&mut self, _: &mut World<'_>, phase: Phase) {
+        self.log.lock().unwrap().push((phase, None));
+    }
+    fn clone_box(&self) -> Box<dyn Subsystem> {
+        Box::new(self.clone())
+    }
+}
+
+#[test]
+fn subsystems_run_in_r1_order_with_monthly_gating() {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let probe = Probe { log: Arc::clone(&log) };
+    let mut sim = Sim { subsystems: vec![Box::new(probe)], ..park() };
+    placed_id(&place(&mut sim, ELM, tile(1, 1)));
+    placed_id(&place(&mut sim, DEER, tile(2, 2)));
+    placed_id(&place(&mut sim, BLUEBELL, tile(3, 3)));
+    // Step 17 is week 1 of May: no monthly pass.
+    week(&mut sim);
+    let phases: Vec<Phase> = log.lock().unwrap().iter().map(|e| e.0).collect();
+    let all = 3;
+    let mut expected = vec![Phase::A; all];
+    expected.extend([Phase::B]); // trees only
+    expected.extend(vec![Phase::D; all]);
+    expected.extend([Phase::ParkWide1, Phase::ParkWide2]);
+    expected.extend(vec![Phase::Final; all]);
+    assert_eq!(phases, expected);
+    let a: std::collections::BTreeSet<_> =
+        log.lock().unwrap().iter().filter(|e| e.0 == Phase::A).map(|e| e.1).collect();
+    assert_eq!(a.len(), 3, "each species once");
+    // Steps 18, 19, then 20 (week 0 of June) has the monthly pass.
+    for _ in 0..2 {
+        week(&mut sim);
+    }
+    log.lock().unwrap().clear();
+    week(&mut sim);
+    assert_eq!(sim.view().calendar.step, 21);
+    assert_eq!(log.lock().unwrap().iter().filter(|e| e.0 == Phase::C).count(), 3);
+}
