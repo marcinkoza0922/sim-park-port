@@ -897,3 +897,12 @@ numbers are right.
 
 The Constants table now lists the positions separately with their own confidence.
 Confidence: high.
+
+From the re-review of the answers (2026-11-30), still open:
+
+- **Fire IDs (§12, answer h).** "The facility objects whose ID has 3 in its upper 16 bits" can't
+  describe the plain IDs 190–192, whose upper 16 bits are 0. Name the field or encoding meant,
+  or keep only the explicit list 190, 191, 192.
+- **Map raise.** Half of (button height + 5) is 25.5. Is it rounded down to 25?
+- **Starting-position confidence (§11).** The bullet group says "medium", answer g says "high".
+  Which claim is medium?
