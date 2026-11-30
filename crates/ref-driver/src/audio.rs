@@ -11,12 +11,16 @@
 //!
 //! Keeping the sound there takes more than `PULSE_SINK` under `PipeWire` with `WirePlumber`:
 //!
-//! - The sink gets the lowest priority ([`SINK_PROPERTIES`]), so `WirePlumber` doesn't pick it
-//!   as the desktop's default sink while a real one exists. `start` also checks the default
-//!   before and after loading it and sets it back if it changed anyway.
+//! - The sink gets a negative priority ([`SINK_PROPERTIES`]), so `WirePlumber` doesn't pick it
+//!   as the desktop's default sink while any other sink exists. `start` also checks the
+//!   default before and after loading it and sets it back if it changed anyway. When the
+//!   desktop has no real output (an HDMI monitor asleep), `WirePlumber`'s "Dummy Output" goes
+//!   away as soon as any sink exists, so a reference sink is then the default until the real
+//!   output returns. Nothing is audible, but desktop sounds play into that sink.
 //! - The game's stream gets properties ([`STREAM_PROPERTIES`], passed with `PULSE_PROP`) that
 //!   pin it to its target: `WirePlumber` otherwise marks a stream that lands on the default
-//!   sink as "follow the default" and moves it to the speakers when the default changes.
+//!   sink (as above) as "follow the default" and moves it to the speakers when the default
+//!   changes back.
 //! - The sink is unmuted and set to 100 % after loading: a sink with a name seen before can
 //!   come up muted, and its monitor then records silence.
 //!
@@ -30,17 +34,21 @@ use anyhow::{Context as _, Result, ensure};
 /// Prefix of every sink name.
 pub const SINK_PREFIX: &str = "simpark_ref";
 
-/// Properties of the null sink besides its description: the lowest priority (so it never
-/// becomes the default sink) and no restored volume or mute.
-pub const SINK_PROPERTIES: &str = "priority.session=1 priority.driver=1 state.restore-props=false";
+/// Properties of the null sink besides its description: a session priority below every other
+/// sink's (real outputs, the dummy output and sinks of older `ref-driver` builds, which have
+/// 0), so it doesn't become the default sink, and no restored volume or mute.
+pub const SINK_PROPERTIES: &str = "priority.session=-1000 state.restore-props=false";
 
 /// Properties of the game's stream, for `PULSE_PROP` (libpulse adds them to the client, and
 /// pipewire-pulse copies them onto its streams). `node.dont-reconnect` stops `WirePlumber`
 /// from re-linking the stream when the default sink changes, `node.dont-move` makes it ignore
-/// moves through metadata (which is how "follow the default" is stored), and the `state.*`
-/// keys keep it from restoring a target, volume or mute saved under the game's name.
+/// moves through metadata (which is how "follow the default" is stored; pipewire-pulse then
+/// refuses `move-sink-input` too), `node.dont-fallback` keeps it off the default sink if its
+/// own is missing, and the `state.*` keys keep it from restoring a target, volume or mute
+/// saved under the game's name.
 pub const STREAM_PROPERTIES: &str = "node.dont-reconnect=true node.dont-move=true \
-                                     state.restore-target=false state.restore-props=false";
+                                     node.dont-fallback=true state.restore-target=false \
+                                     state.restore-props=false";
 
 /// Longest root-name part kept in a sink name (the hash keeps names unique anyway).
 const MAX_NAME_PART: usize = 24;

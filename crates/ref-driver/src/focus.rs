@@ -41,13 +41,26 @@ impl GameWindow {
     /// Takes the input focus away from the game.
     pub fn focus_out(&self) -> Result<()> {
         self.conn.set_input_focus(InputFocus::NONE, x11rb::NONE, CURRENT_TIME)?.check()?;
+        self.set_active_window(self.root)?;
         self.conn.flush()?;
+        Ok(())
+    }
+
+    /// Sets the root window's `_NET_ACTIVE_WINDOW`, as a window manager does on a focus change.
+    fn set_active_window(&self, window: Window) -> Result<()> {
+        use x11rb::protocol::xproto::{AtomEnum, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let atom = self.conn.intern_atom(false, b"_NET_ACTIVE_WINDOW")?.reply()?.atom;
+        self.conn
+            .change_property32(PropMode::REPLACE, self.root, atom, AtomEnum::WINDOW, &[window])?
+            .check()?;
         Ok(())
     }
 
     /// Gives the input focus back to the game window.
     pub fn focus_in(&self) -> Result<()> {
         self.conn.set_input_focus(InputFocus::PARENT, self.window, CURRENT_TIME)?.check()?;
+        self.set_active_window(self.window)?;
         self.conn.flush()?;
         Ok(())
     }

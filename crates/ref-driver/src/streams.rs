@@ -85,6 +85,22 @@ pub fn game_streams(prefix: &Path) -> Result<Vec<SinkInput>> {
         .collect())
 }
 
+/// Streams on `sink` that asked for another sink that exists: (stream, the sink it asked
+/// for). Typically another reference session's game, started by an older `ref-driver` without
+/// pinning: when `sink` became the default, `WirePlumber` moved that stream here.
+pub fn intruders(inputs: &[SinkInput], sinks: &[(u32, String)], sink: &str) -> Vec<(u32, String)> {
+    let Some(&(index, _)) = sinks.iter().find(|(_, n)| n == sink) else { return Vec::new() };
+    inputs
+        .iter()
+        .filter(|s| s.sink == index)
+        .filter_map(|s| {
+            let target = s.props.get("target.object")?;
+            (target != sink && sinks.iter().any(|(_, n)| n == target))
+                .then(|| (s.index, target.clone()))
+        })
+        .collect()
+}
+
 /// Where one game stream goes, for `status` and the guard's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
@@ -199,6 +215,24 @@ mod tests {
         assert_eq!((all[1].index, all[1].sink, all[1].mute), (2010, 11037, true));
         assert!(!all[1].pinned());
         assert_eq!(all[1].pid(), None);
+    }
+
+    #[test]
+    fn finds_other_sessions_streams_on_our_sink() {
+        let listing = "Sink Input #1\n\tSink: 20\n\tProperties:\n\
+                       \t\ttarget.object = \"simpark_ref_b\"\n\
+                       Sink Input #2\n\tSink: 20\n\tProperties:\n\
+                       \t\ttarget.object = \"simpark_ref_a\"\n\
+                       Sink Input #3\n\tSink: 20\n\tProperties:\n\
+                       \t\tapplication.name = \"KWin\"\n\
+                       Sink Input #4\n\tSink: 20\n\tProperties:\n\
+                       \t\ttarget.object = \"gone\"\n\
+                       Sink Input #5\n\tSink: 30\n\tProperties:\n\
+                       \t\ttarget.object = \"simpark_ref_a\"\n";
+        let inputs = parse_sink_inputs(listing);
+        let sinks = [(20, "simpark_ref_a".to_owned()), (30, "simpark_ref_b".to_owned())];
+        assert_eq!(intruders(&inputs, &sinks, "simpark_ref_a"), [(1, "simpark_ref_b".to_owned())]);
+        assert_eq!(intruders(&inputs, &sinks, "missing"), []);
     }
 
     #[test]

@@ -3,8 +3,11 @@
 //!
 //! It listens to `pactl subscribe` and also checks once a second. A game stream found on
 //! another sink is moved back, or muted if it can't be moved, so it is never heard on the
-//! desktop. If the desktop's default sink became a reference sink, the default from before
-//! `start` is set back. Every change is written to `logs/guard.log` with its Unix time.
+//! desktop. A stream of another session that asked for its own sink but was moved onto this
+//! one (an unpinned stream following the default) is moved back to the sink it asked for. If
+//! the desktop's default sink became a reference sink while the default from before `start`
+//! still exists, that default is set back. Every change is written to `logs/guard.log` with
+//! its Unix time.
 //!
 //! The guard joins the session's process group, so `stop` ends it with the game. It also exits
 //! by itself when the session's leader process is gone.
@@ -117,6 +120,16 @@ fn check(prefix: &std::path::Path, opts: &Options, note: &mut dyn FnMut(&str)) -
             }
         }
         Err(e) => state.push(format!("streams unknown ({e:#})")),
+    }
+    if let (Ok(inputs), Ok(sinks)) = (streams::sink_inputs(), audio::sinks()) {
+        for (stream, target) in streams::intruders(&inputs, &sinks, &opts.sink) {
+            let index = stream.to_string();
+            let done = match audio::run(&["move-sink-input", &index, &target]) {
+                Ok(()) => "moved it back",
+                Err(_) => "could not move it",
+            };
+            note(&format!("stream #{stream} asked for {target} but plays here: {done}"));
+        }
     }
     if let Some(before) = &opts.default_before {
         match audio::restore_default(before) {
