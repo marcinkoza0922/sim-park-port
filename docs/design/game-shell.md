@@ -205,6 +205,10 @@ already gone. See the requests below.
   temperatures from x 555); "Rain" and "in/yr" centred on x 517, "Temp" on 552, "°F" on 544,
   rows 182 and 276. Values from R1's climate table.
 - "New map" is top-aligned in its rectangle (observed; R3 gives only the right alignment).
+- The park map's visible-area rectangle is clipped to the park view, not to the map image:
+  near the map's corners it hangs past the image, over the panel (or above it), and the
+  layer buttons are drawn over it, its lines showing only through their see-through pixels
+  (observed by O2 and O3a: `m4-comparison.md`, difference D; `park-rendering.md` §12).
 - The compass scrolls one step per 125 ms frame, 8 a second, with the first step on the
   press: observed twice (O2, O3a), against the specs' 100 ms (see the observations below).
 - Tool buttons: Park Map and Computer drop the active tool as well as closing the strip
@@ -231,7 +235,8 @@ already gone. See the requests below.
   the logo skipping the intro; category tools, the strip, paging, card selection, planting by
   dragging (one `Place` per tile) and the bulldozer (one `Bulldoze` per move); a held compass,
   the eye, the map window moving the view and closing with `SetLayers`, WARBUCKS, and Park >
-  Exit in the first week.
+  Exit in the first week; the map rectangle at the bottom scroll limit, past the image and
+  under the layer buttons.
 - `park-game --script FILE --out DIR [--trace]` runs a script headless and writes the `shot`
   frames (format in `headless.rs`).
 

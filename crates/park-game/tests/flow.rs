@@ -217,3 +217,48 @@ fn compass_eye_map_window_cheats_and_exit() {
     h.type_text("y");
     assert!(h.shell.quit_requested());
 }
+
+#[test]
+fn map_rectangle_hangs_past_the_image_under_the_buttons() {
+    let data = require_data!();
+    let mut h = run(data);
+    into_park(&mut h);
+    // The bottom scroll limit, as O3a had it (m4-comparison.md, difference D).
+    if let Screen::Park(p) = &mut h.shell.screen {
+        p.origin = (119, 129);
+    }
+    h.click(608, 285, 40);
+    let Overlay::Map(m) = &park(&h).overlay else { unreachable!("the map is open") };
+    let geom = m.geom;
+    let magenta = park_game::ui::colour::MAGENTA;
+    let count = |h: &mut Headless, rows: std::ops::Range<i32>, cols: std::ops::Range<i32>| {
+        let (fb, _) = h.frame();
+        rows.flat_map(|y| cols.clone().map(move |x| (x, y)))
+            .filter(|&(x, y)| fb.get(x, y) == Some(magenta))
+            .count()
+    };
+    let (image, panel) = (geom.map, geom.panel);
+    assert_eq!(image.bottom(), 375);
+    // Both sides go on past the image's last row, over the panel.
+    let gap = usize::try_from(geom.button(0).y - image.bottom()).unwrap();
+    assert_eq!(count(&mut h, image.bottom()..geom.button(0).y, panel.x..panel.right()), 2 * gap);
+    // The layer buttons are drawn over the rest of it: their pixels are the same as with the
+    // rectangle in the middle of the map, except where a button is see-through (the panel).
+    let buttons = |h: &mut Headless| -> Vec<u8> {
+        let (fb, _) = h.frame();
+        let b = (0..7).map(|i| geom.button(i));
+        b.flat_map(|b| (b.y..b.bottom()).flat_map(move |y| (b.x..b.right()).map(move |x| (x, y))))
+            .map(|(x, y)| fb.get(x, y).unwrap())
+            .collect()
+    };
+    let at_corner = buttons(&mut h);
+    assert!(at_corner.contains(&magenta), "the corners show through");
+    if let Screen::Park(p) = &mut h.shell.screen {
+        p.origin = (60, 60);
+    }
+    let in_middle = buttons(&mut h);
+    let panel_colour = park_game::ui::colour::MAP_PANEL;
+    for (corner, middle) in at_corner.into_iter().zip(in_middle) {
+        assert!(corner == middle || middle == panel_colour, "{corner} over {middle}");
+    }
+}

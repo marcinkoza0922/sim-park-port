@@ -24,6 +24,8 @@ pub struct MapGeom {
     pub map: Rect,
     /// The framed panel around the map and the buttons.
     pub panel: Rect,
+    /// The park view: the visible-area rectangle is clipped to it, not to the map image.
+    pub view: Rect,
 }
 
 impl MapGeom {
@@ -34,7 +36,7 @@ impl MapGeom {
         let y = view.y + (view.height - side) / 2 - RAISE;
         let map = Rect::new(x, y, side, side);
         let panel = Rect::new(x - 5, y - 5, side + 10, side + 5 + BUTTON_H + 5 + 5);
-        Self { map, panel }
+        Self { map, panel, view }
     }
 
     pub fn side(&self) -> i32 {
@@ -178,14 +180,40 @@ impl MapWindow {
                 }
             }
         }
-        let r = g.view_rect(camera, map).intersect(g.map);
-        frame(fb, r, colour::MAGENTA);
+        // The rectangle hangs past the map image, over the panel and the park view, and the
+        // layer buttons are drawn over it (`m4-comparison.md`, difference D).
+        outline_clipped(fb, g.view_rect(camera, map), g.view, colour::MAGENTA);
         for (i, cat) in COLUMN.iter().enumerate() {
             let on = self.layers.0 & cat.bit() != 0;
             let base = if on { LAYER_ON_BASE } else { LAYER_OFF_BASE };
             let b = g.button(i);
             c.sprite(fb, base + u32::try_from(i).unwrap_or(0), b.x, b.y);
         }
+    }
+}
+
+/// Draws `r`'s one-pixel outline, keeping only the pixels inside `clip`: edges outside it
+/// stay open rather than being closed along `clip`'s edge.
+pub fn outline_clipped(fb: &mut Framebuffer, r: Rect, clip: Rect, colour: u8) {
+    if r.is_empty() {
+        return;
+    }
+    let area = r.intersect(clip);
+    if area.is_empty() {
+        return;
+    }
+    let mut put = |x: i32, y: i32| {
+        if clip.contains(x, y) {
+            fb.set(x, y, colour);
+        }
+    };
+    for x in area.x..area.right() {
+        put(x, r.y);
+        put(x, r.bottom() - 1);
+    }
+    for y in area.y..area.bottom() {
+        put(r.x, y);
+        put(r.right() - 1, y);
     }
 }
 
@@ -209,6 +237,7 @@ mod tests {
         let g = geom();
         assert_eq!(g.map, ltrb(160, 55, 480, 375));
         assert_eq!(g.panel, ltrb(155, 50, 485, 431));
+        assert_eq!(g.view, Rect::new(0, 0, 640, 480));
         assert_eq!(g.button(0), Rect::new(162, 380, 45, 46));
         assert_eq!(g.button(6).x, 162 + 6 * 45);
         assert!(g.in_diamond(320, 215));
@@ -259,5 +288,34 @@ mod tests {
         let (ox, oy) = origin_from_rect(&g, r.x, r.y, MAP);
         // Map pixels are 1.25 per tile step, and both conversions truncate.
         assert!((ox - 40).abs() <= 2 && (oy - 50).abs() <= 2, "({ox}, {oy})");
+    }
+
+    #[test]
+    fn view_rect_hangs_past_the_map_at_the_bottom_corner() {
+        // O3a: at the bottom scroll limit (119, 129) the reference's rectangle starts on row
+        // 365 and runs past the image's last row (374), under the layer buttons.
+        let g = geom();
+        let cam = Camera::new((119, 129), Rect::new(0, 0, 640, 480));
+        let r = g.view_rect(&cam, MAP);
+        assert_eq!(r.y, 365);
+        assert!(r.bottom() > g.button(0).y, "{r:?}");
+        // At the top limit it reaches above the panel.
+        let cam = Camera::new((-12, -2), Rect::new(0, 0, 640, 480));
+        assert!(g.view_rect(&cam, MAP).y < g.panel.y);
+    }
+
+    #[test]
+    fn the_outline_is_clipped_to_the_view_and_left_open() {
+        let mut fb = Framebuffer::new(park_platform::Size::new(40, 30));
+        let clip = Rect::new(0, 0, 40, 20);
+        outline_clipped(&mut fb, Rect::new(5, 10, 10, 20), clip, 7);
+        let px = |fb: &Framebuffer, x: i32, y: i32| fb.get(x, y);
+        assert_eq!((px(&fb, 5, 10), px(&fb, 14, 10)), (Some(7), Some(7)), "top corners");
+        assert_eq!((px(&fb, 5, 19), px(&fb, 14, 19)), (Some(7), Some(7)), "sides to the clip");
+        assert_eq!(px(&fb, 9, 19), Some(0), "no edge closed along the clip");
+        assert_eq!((px(&fb, 5, 20), px(&fb, 9, 29)), (Some(0), Some(0)), "nothing outside");
+        // Entirely outside: nothing drawn.
+        outline_clipped(&mut fb, Rect::new(5, 25, 10, 3), clip, 9);
+        assert!((0..40).all(|x| (20..30).all(|y| px(&fb, x, y) == Some(0))));
     }
 }
