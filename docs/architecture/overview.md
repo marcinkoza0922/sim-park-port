@@ -9,6 +9,7 @@ binary is a placeholder.
 |---|---|---|
 | `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
 | `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`. |
+| `crates/ref-driver` | binary + library | Observation tooling, not part of the port: sets up a reference install of the original game under Wine, runs it in a headless gamescope, sends clicks and keys (XTEST), takes screenshots (GetImage) and reads the date and money from them. See `docs/research/observations/README.md`. |
 | `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd` targets. Nightly only: `cd fuzz && cargo +nightly fuzz run <target>`. |
 
 ## Data flow
