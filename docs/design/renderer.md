@@ -40,7 +40,7 @@ are silent.
 | `ids` | the sprite IDs the renderer asks for by number, and the terrain, edge, path and marker rules |
 | `set_colours`, `overview_colour::*`, `OUTLINE_COLOUR`, `TICK_MS` | constants and tables for the shell and tests |
 | `synthetic::game_data()` | procedurally drawn game data covering every ID the renderer uses |
-| `demo::showcase(&GameData)` | a hand-built park (ponds, paths, bridge, plants, structures in use, fires, animals, visitors), plus `compute_edges` and `compute_joins` for hand-built views |
+| `demo::showcase(&GameData)` | a hand-built park, the one that exercises creatures until the sim has them (ponds, paths, bridge, plants, structures in use, fires, animals, visitors), plus `compute_edges` and `compute_joins` for hand-built views |
 
 `blit` and `Camera` are unchanged from the contract (only reformatted, and the blit loop
 reworked to row slices with identical output).
@@ -177,8 +177,9 @@ list costs a few percent of a frame.
   reference at 1:1 and 2:1 (skipped without an adapter; `PARK_REQUIRE_GPU=1` makes that a
   failure).
 - `cargo run --release -p park-render --example render_park [-- OUT_DIR] [--synthetic]`
-  writes the showcase in each season, with hidden layers and the cheat, the overview and the
-  dense scene, and prints the timings. Real-art output stays in `target/scratch/`.
+  writes the showcase in each season, with hidden layers and the cheat, the overview, the
+  dense scene, and a park from the sim's map generator (seed 1, a few things placed through
+  `Command::Place`) with its setup preview, and prints the timings. Real-art output stays in `target/scratch/`.
 
 ## Open questions (sent to research as questions from implementation)
 

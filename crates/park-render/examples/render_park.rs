@@ -18,12 +18,12 @@ use std::time::Instant;
 use park_assets::GameData;
 use park_platform::{Framebuffer, Palette, Size, convert, headless};
 use park_render::{
-    Camera, OVERVIEW_BG_MAP_WINDOW, OVERVIEW_SIZE, Outline, ParkRenderer, Rect, RenderTime, demo,
-    synthetic,
+    Camera, OVERVIEW_BG_MAP_WINDOW, OVERVIEW_BG_SETUP, OVERVIEW_SIZE, Outline, ParkRenderer, Rect,
+    RenderTime, demo, synthetic,
 };
 use park_sim::{
-    Axis, ColourSet, Creature, Facing, Layers, Motion, ObjectType, ParkView, PlacedObject, Tile,
-    Vegetation,
+    Axis, Climate, ColourSet, Command, Creature, Difficulty, Facing, Layers, Motion, ObjectType,
+    ParkView, PlacedObject, Sim, Tables, Tile, Vegetation,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -89,7 +89,48 @@ fn main() -> Result<(), Box<dyn Error>> {
     let per_frame = start.elapsed() / frames;
     writeln!(stdout, "full 640x480 repaint, dense: {per_frame:?} per frame ({frames} frames)")?;
     save(&out.join("dense.png"), &fb, &palette)?;
+
+    // A park from the sim's map generator, with a few things placed through commands.
+    let sim = generated_park(&data);
+    let view = sim.view();
+    let camera = Camera::new(view.start_origin, Rect::new(0, 0, 640, 480));
+    renderer.draw(&mut fb, view, &camera, RenderTime(0));
+    save(&out.join("generated.png"), &fb, &palette)?;
+    let preview = renderer.overview(view, Layers::ALL, OVERVIEW_BG_SETUP);
+    let image = Framebuffer::from_pixels(Size::new(side, side), preview).ok_or("overview size")?;
+    save(&out.join("generated-overview.png"), &image, &palette)?;
+    writeln!(stdout, "wrote generated.png and generated-overview.png")?;
     Ok(())
+}
+
+/// A generated map (seed 1) with a new park on it: a path, trees and a swingset near the
+/// view's centre.
+fn generated_park(data: &GameData) -> Sim {
+    let mut sim = Sim::new(Tables::from_game_data(data), 1);
+    sim.apply(Command::NewMap);
+    sim.apply(Command::NewPark {
+        name: "Generated".into(),
+        difficulty: Difficulty::Easy,
+        climate: Climate::Maritime,
+    });
+    let (ox, oy) = sim.view().start_origin;
+    let (cx, cy) = (ox + 9, oy + 2);
+    let mut place = |n: u16, x: i32, y: i32| {
+        if let Some(tile) = Tile::new(x, y) {
+            sim.apply(Command::Place { object_type: ObjectType(n), tile });
+        }
+    };
+    for u in -4..=4 {
+        place(ObjectType::PATH.0, cx + u, cy);
+    }
+    place(177, cx, cy - 1);
+    place(187, cx + 2, cy - 1);
+    for (i, n) in [3, 9, 15, 21, 27, 33].into_iter().enumerate() {
+        let i = i32::try_from(i).unwrap_or(0);
+        place(n, cx - 3 + i, cy + 3);
+        place(n, cx - 4 + i, cy - 4);
+    }
+    sim
 }
 
 fn dense_park() -> Result<ParkView, park_sim::PlaceError> {
