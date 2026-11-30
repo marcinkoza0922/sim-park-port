@@ -126,12 +126,15 @@ merged:
 - 2F brought the merged sim and renderer in line with R5–R7;
 - 2G added `ref-driver` sound hygiene, `record`, interpolated `drag`, `burst`, focus and
   `origin`;
-- 2H fixed the four differences O3a found.
+- 2H fixed the four differences O3a found;
+- 2I applied R12's answers (card sort quirk, hint counter, row-wrap masks, session-only
+  MERRYMERRY and free units, off-map strips, music, the clock stopping when the window is
+  inactive).
 
 R5–R11 are reviewed and committed, O2 and O3a (the M4 side-by-side, a task added for the
 done condition) are written up, and the M4 scenario runs in `park-game` and in `sim-harness`
-(hash `0xaf94_1d4e_2d6e_c616`). R12, a research task that answers the wave's questions from
-implementation in place, was still running at close.
+(hash `0x083f_443a_60b9_eabc` after 2I). R12 answered the wave's questions from implementation in place
+(reviewed), and 2I brought the code in line with those answers.
 
 Lessons for the next waves:
 - **Concurrent spec edits work if each task marks its hunks.**

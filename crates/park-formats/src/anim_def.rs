@@ -131,7 +131,8 @@ pub struct AnimDef {
     pub kind: Kind,
     /// `BaseID`: frame *f* is the sprite with flat ID `base_id + f` (0 for absolute IDs).
     pub base_id: u32,
-    /// `AltBase` (structures): when present, the still image is the first animation frame.
+    /// `AltBase` (structures): an absolute sprite ID drawn under the in-use frames while a
+    /// visitor uses the structure; the idle still stays 5000 + *N* (`objects.md`, R12).
     pub alt_base: Option<u32>,
     /// `Simple`: simplified animal drawing (observed only as 1).
     pub simple: Option<u32>,

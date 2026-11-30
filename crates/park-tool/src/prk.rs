@@ -108,6 +108,8 @@ fn write_summary(out: &mut impl Write, park: &Park) -> anyhow::Result<()> {
     )?;
     let fahrenheit = i32::from(s.temperature) - 50;
     writeln!(out, "temperature: {} ({fahrenheit} F)", s.temperature)?;
+    let class = s.ranger_class_name().unwrap_or("?");
+    writeln!(out, "ranger class: {} ({class})", s.ranger_class)?;
     writeln!(out, "money: {}", s.money)?;
     let b = &s.budget;
     writeln!(

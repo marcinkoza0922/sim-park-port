@@ -157,7 +157,7 @@ year-end, then the next week's climate update at once; a new park runs its first
 update when it starts. A headless `park-game` run of a Continental Cool park (trace lines,
 and a frame) shows autumn from Aug '00 week 2 (step 30) and bare trees from Sep '00 week 3
 (step 35), each with its own date (`sim.md`, "Tick and week"). `M4_HASH` was re-recorded as
-`0xaf94_1d4e_2d6e_c616`.
+`0xaf94_1d4e_2d6e_c616`. (Since re-recorded by 2I as `0x083f_443a_60b9_eabc`: save version 3 and the final weekly pass visiting every type; the scenario's money, objects and dates are unchanged.)
 
 **C. Compass speed** (`park-game`, compass). The port scrolls 10 steps a second (a step on the
 press, then one every 100 ms, as `park-rendering.md` §11 and `interface.md` say); the
