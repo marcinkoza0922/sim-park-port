@@ -303,8 +303,22 @@ pub fn park() -> Sim {
     park_with(tables())
 }
 
+/// A sim with no subsystems: the core's rules alone (the subsystems test their own).
+pub fn bare(tables: Tables, seed: u32) -> Sim {
+    Sim::with_subsystems(tables, seed, Vec::new)
+}
+
 pub fn park_with(tables: Tables) -> Sim {
-    let mut sim = Sim::new(tables, 7);
+    open_park(Sim::new(tables, 7))
+}
+
+/// [`park`] with no subsystems, for core bookkeeping that the subsystems' random draws
+/// would disturb.
+pub fn bare_park() -> Sim {
+    open_park(bare(tables(), 7))
+}
+
+fn open_park(mut sim: Sim) -> Sim {
     sim.apply(Command::NewPark {
         name: "Test".into(),
         difficulty: Difficulty::Easy,

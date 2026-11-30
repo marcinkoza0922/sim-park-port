@@ -21,7 +21,7 @@ fn world(sim: &mut Sim) -> World<'_> {
 
 #[test]
 fn the_final_pass_samples_live_populations_with_stage_and_form_sums() {
-    let mut sim = park();
+    let mut sim = bare_park();
     set_levels(&mut sim, &[(tile(30, 30), Level::Deep), (tile(31, 30), Level::Deep)]);
     for x in 0..3 {
         place(&mut sim, ELM, tile(x, 0)); // saplings
