@@ -27,6 +27,7 @@ mod money;
 mod motion;
 mod object;
 mod paths;
+mod plants;
 mod place;
 mod remove;
 mod rng;

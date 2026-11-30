@@ -61,7 +61,9 @@ impl Phase {
 /// runs the visitors' litter before the plants' dead-plant pass), e.g.
 /// `Box::new(plants::Plants::default()),`.
 pub fn registry() -> Vec<Box<dyn Subsystem>> {
-    Vec::new()
+    vec![
+        Box::new(crate::plants::Plants),
+    ]
 }
 
 /// The climate update at the start of the week (for the current step): emits the vegetation

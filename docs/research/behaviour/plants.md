@@ -501,3 +501,15 @@ Open questions:
    the decay of the cause tallies (§11), therefore also reaches species that are absent. One
    exception in passes A–D: the first species of each pass is drawn when the pass starts and
    visited without the check. §1 corrected. Confidence: high.
+
+2. **(from 3A) Can a live plant stand on developed land?** §2 and R4 apply the disturbance
+   loss (⌊*v*/2⌋ for disturbance 4) to plants on developed land, and R4 defines developed land
+   as "a land tile under a path or inside a structure's footprint". A tile holds one fixed
+   object, and a plant is its tile's fixed object, so read literally a plant is never on
+   developed land and the rule never touches plants (R4's edge case "Disturbance on plants"
+   suggests as much, at medium confidence). The port derives developed land from the tile's
+   fixed object, so it never applies the loss to plants. Is "developed" a separate per-tile
+   state in the original that can outlive its path or structure (for example after a
+   structure is bulldozed, a fire burns out, a Garbage Dump or litter goes, or a path is
+   replaced) so that a plant later seeded, planted or arriving there loses health to it? If
+   so: which events set and clear it, and is it saved?

@@ -421,6 +421,65 @@ leaving, vanishing and replacement).
   3D may want to guard against it, or the coordinator merges 3D and 3G together.
 - With no visitors subsystem, visitor arrivals are lost (no visitor is placed).
 
+### Plants (3A)
+
+`park-sim/src/plants.rs` and `plants/` (`plants.md` R5, `objects.md` R4): the `Plants`
+subsystem, second in the registry. It keeps no state of its own (health and age are the
+core's individuals, death is the object's `dead` flag), so its save section is empty.
+
+| Hook | Rule | Module |
+|---|---|---|
+| `species(A)` | health: trees climate/disturbance/water-or-spacing, shrubs and flowers weak/cold/otherwise, each step clamped, death at 0 through `World::kill`; climate, water and disturbance losses to `record_loss`; kudzu spreads instead | `health.rs`, `kudzu.rs` |
+| `species(B)` | tree growth | `growth.rs` |
+| `species(C)` | seeding | `seeding.rs` |
+| `species(D)` | aging, old-age death | `aging.rs` |
+| `park_wide(ParkWide1)` | dead plants revive (2 / (6 *h*<sub>max</sub> + 1)) or rot (1/100, never saplings and poles) | `dead.rs` |
+
+Decisions:
+- **Visiting order.** Within a type, live individuals in handle order, and individuals that
+  join the type during the visit (kudzu's conversions in pass A, a shrub's seeds in pass C)
+  are reached by it (`plants::for_each_live`). Each is re-checked just before its turn, so one
+  killed or turned into another type earlier in the visit is skipped.
+- **Draw order where the spec leaves it open** (sequences aren't reproduced): the growth roll
+  is made only when age and health qualify; kudzu's 1-in-3 roll only at age ≥ 3; the
+  old-age roll only past the lifespan; the rot roll only after a failed revival roll and only
+  for types that can rot. A seed draws *x* then *y* even if *x* is off the map; so does a
+  kudzu attempt. The season roll is made for every non-skipped individual, as specified.
+- **Removal causes:** death with nothing left behind (no dead or winter image, old age of
+  kudzu) and rotting are `Removal::Died`; what a seed or kudzu replaces is `Removal::Sim`.
+  Plants killed by others (eaten, burnt) use the caller's cause through `World::kill`.
+- **Seeds and kudzu are arrivals** (`OnAdded::Apply`); growth and revival aren't. Kudzu's
+  attracts field is 0 in the data, so for it the choice has no effect.
+- **No events** for growth or revival: the renderer reads the view, and `Spawned`,
+  `PlantDied` and `Removed` cover the rest.
+- **Disturbance never hits a plant.** Developed land is derived from the tile's fixed object
+  and a plant *is* its tile's fixed object, so a plant is never on developed land. The rule is
+  implemented and tested on the pure update functions; `plants.md` question 2 asks whether
+  the original can have a plant on developed land at all.
+- **Moisture** is the core's (map generation, `change_level`); plants only read it.
+- **Food marks** (`food.rs`) match `plants.md` §10 for plants: the fixed object's groups,
+  alive or dead, so a dead plant keeps marking its tile. Its one documented lag (a grown
+  tree keeping its sapling's groups) isn't reproduced and only matters for the Sycamore
+  stages.
+- **Kudzu's start** is 3E's (`hazards`); this subsystem only spreads existing kudzu.
+
+Tests: `plants/tests/` on a synthetic table that sets every field the rules read (the core's
+`tests/support.rs` fixes vigor, lifespan and breeding): every rule of §2–§8 and its edges,
+statistical checks of the odds (growth 1/6, old age 1/6, breeding 7/8 and 1/88, revival and
+rot, kudzu's half an attempt a week), and whole weeks through the registry (growth timing,
+cold die-back, seeding, save and load mid-run). `sim-harness` runs `scripts/plants.sim`
+(`tests/plants.rs`, hash `0x78d8_3c91_1dba_4a6f`): six years on the M4 map with isolated and
+paired elms, an aspen, cottonwoods on dry and moist land, a palm and an ice plant in too cold
+a climate, and flowers, a shrub and a cattail seeding. By May '06 the isolated trees are
+mature, one elm of the pair has died of crowding, the dry-land cottonwood and the ice plant
+have died (and revived and died again) and are gone, the moist one is a pole, and the
+seeders have spread (about 400 bluebells, 260 blueberries, 45 daisies, 13 cattails on water,
+65 young elms). The same test times American Elm growth on the real table:
+pole at 98–107 weeks, mature at 242–265 over five seeds (growth ages 96 and 240).
+
+Open questions: `plants.md` "Questions from implementation" 2 (developed land under a plant).
+Kudzu spread over the player's data waits for 3E's kudzu start.
+
 ## Decisions made without a spec
 
 Each of these is a reasonable reading where a spec is silent or ambiguous; the ones worth
@@ -675,7 +734,11 @@ scenario's play is unchanged (same money, objects and dates). 3S re-recorded it
 (`0x3475_9abb_3b2e_a4b4`): save version 4 and the session in the hash, passes A–D drawing
 every type (more draws), and the weekly arrival, which now places the attracted species
 (by step 50 a Nuthatch, an Eagle, a Beaver, a Tree Squirrel and a Weasel have arrived;
-money, objects and dates are unchanged).
+money, objects and dates are unchanged). 3A re-recorded it (`0x4a2c_f1bf_0801_efab`): the
+plants subsystem is registered (an empty `plants` save section), plants now age, take their
+health updates and roll for seeding, and those draws move the arrivals' random tiles, so by
+step 50 only the Nuthatch and the Eagle have found an accepting tile. The elm, the oak and
+the two daisies stay at full health (age 33); money, objects and dates are unchanged.
 
 ## Testing
 

@@ -1,0 +1,36 @@
+# Plants over six years (wave 3, task 3A; docs/design/sim.md "Plants (3A)"): growth, crowding,
+# moisture, cold die-back, seeding, dead plants. Map seed 1996 (as M4), an Easy Continental
+# Warm park: moderate rainfall, lows of -10 °F. Tiles checked on that map: (30–50, 30–55) is
+# dry high land, (57–63, 56) moist land by the lake, (64, 56) shallow water.
+seed 1996
+newmap
+newpark "Plant Park" easy continental-warm
+
+# Isolated trees: elm saplings become poles after 96 weeks, mature after 240; aspens after
+# 96 and 192.
+place "American Elm" 35 35
+place "American Elm" 35 45
+place "Quaking Aspen" 45 35
+
+# Two elms side by side: once one is mature, both lose health to crowding.
+place "American Elm" 40 50
+place "American Elm" 41 50
+
+# Cottonwood tolerates only wet rainfall: it declines on dry land and thrives on moist land.
+place "Cottonwood" 30 40
+place "Cottonwood" 60 56
+
+# Too cold here: Palm (cold limit 10 °F) and Ice Plant (25 °F) die back in winter.
+place "Palm" 30 50
+place "Ice Plant" 32 52
+
+# Seeders: flowers spread up to 3 tiles, shrubs up to 7, in their breeding months.
+place "Daisy" 38 60
+place "Bluebell" 34 62
+place "Blueberry" 45 62
+place "Cattail" 64 56
+
+# Six years (to May '06, step 305).
+until 305
+expect step 305
+dump
