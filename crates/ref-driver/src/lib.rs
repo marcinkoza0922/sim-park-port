@@ -13,6 +13,7 @@ pub mod image;
 pub mod input;
 pub mod paths;
 pub mod readout;
+pub mod sample;
 pub mod segment;
 pub mod session;
 pub mod setup;

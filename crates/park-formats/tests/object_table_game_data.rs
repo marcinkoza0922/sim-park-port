@@ -4,13 +4,14 @@
 
 use std::path::Path;
 
+use park_formats::anim_def::{AnimDef, TileOffset};
+use park_formats::encyclopedia::Page;
 use park_formats::game_dir::{ArchiveName, GameDir};
 use park_formats::object_table::{
     Body, Category, ObjectId, ObjectTable, SpecialKind, food_group, resource,
 };
 use park_formats::spd::{Archive, ResourceType};
 use park_formats::sprite::Sprite;
-use park_formats::text;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn open(name: ArchiveName) -> Option<Archive> {
@@ -60,8 +61,7 @@ fn object_table_parses_and_cross_references() {
             assert_eq!(card, page.is_some(), "{at}");
         }
         if let Some(page) = page {
-            let title = text::decode(page);
-            let title = title.split('*').next().unwrap().trim();
+            let title = Page::parse(page).unwrap().name;
             // Three titles are spelt out more fully ("Rocky Mountain Juniper", "Spiraea").
             let same_start = title.get(..4) == rec.name.get(..4);
             assert!(title.contains(rec.name.as_str()) || same_start, "{at}: {title}");
@@ -75,11 +75,10 @@ fn object_table_parses_and_cross_references() {
                 assert_eq!(u16::from(s.side()), ((width + 40) / 80).max(1), "{at}");
             }
             let anim = main.get(ResourceType::ANIMATION, resource::animation(n), 0);
-            let entry = anim.map(text::decode).and_then(|t| {
-                t.lines().find_map(|l| l.strip_prefix("EntryTile").map(|v| v.trim().to_owned()))
-            });
+            let entry = anim.and_then(|bytes| AnimDef::parse(bytes).unwrap().entry_tile);
             if let Some(entry) = entry {
-                assert_eq!(entry, format!("{},{}", s.entrance.0, s.entrance.1), "{at}");
+                let (x, y) = s.entrance;
+                assert_eq!(entry, TileOffset { x: x.into(), y: y.into() }, "{at}");
             }
         }
     }

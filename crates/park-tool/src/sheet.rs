@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, bail};
-use park_formats::palette::{PALETTE_LEN, Palette};
-use park_formats::spd::{Archive, ResourceType};
+use anyhow::{bail, ensure};
+use park_assets::GameData;
+use park_formats::palette::Palette;
+use park_formats::spd::ResourceType;
 use park_formats::sprite::Sprite;
 
 use crate::encode;
@@ -13,27 +14,31 @@ const GAP: usize = 4;
 const MAX_ROW_WIDTH: usize = 1600;
 const BACKGROUND: [u8; 4] = [40, 40, 48, 255];
 
-/// Returns the number of frames drawn.
-pub fn run(archive: &Archive, group: u32, palette: &Palette, out: &Path) -> anyhow::Result<usize> {
-    let group = archive
-        .group(ResourceType::SPRITE, group)
-        .with_context(|| format!("no sprite group {group}"))?;
-    let frames: Vec<Sprite> = group
-        .entries
-        .iter()
-        .map(|&e| archive.bytes(e))
-        .filter(|b| !b.is_empty() && b.len() != PALETTE_LEN)
-        .map(Sprite::parse)
-        .filter(|s| s.as_ref().map_or(true, |s| s.width > 0 && s.height > 0))
-        .collect::<Result<_, _>>()?;
-    if frames.is_empty() {
-        bail!("sprite group {} has no non-empty frames", group.id);
+/// The non-empty sprites of the group starting at flat ID `group`, in any archive.
+pub fn frames(data: &GameData, group: u32) -> anyhow::Result<Vec<&Sprite>> {
+    let index = data.index();
+    match index.locate(ResourceType::SPRITE, group) {
+        Some((_, start, 0)) if start == group => {}
+        Some((_, start, entry)) => {
+            bail!("{group} is entry {entry} of sprite group {start}, not a group ID")
+        }
+        None => bail!("no sprite group {group}"),
     }
+    let ids = (group..).map_while(|id| {
+        index.locate(ResourceType::SPRITE, id).filter(|&(_, g, _)| g == group).map(|_| id)
+    });
+    let frames: Vec<&Sprite> =
+        ids.filter_map(|id| data.sprite(id)).filter(|s| s.width > 0 && s.height > 0).collect();
+    ensure!(!frames.is_empty(), "sprite group {group} has no non-empty frames");
+    Ok(frames)
+}
 
+/// Draws `frames` into one PNG at `out`.
+pub fn write(frames: &[&Sprite], palette: &Palette, out: &Path) -> anyhow::Result<()> {
     // Lay out left to right, wrapping rows at MAX_ROW_WIDTH.
     let mut placed = Vec::with_capacity(frames.len());
     let (mut x, mut y, mut row_h, mut width) = (0, 0, 0, 0);
-    for frame in &frames {
+    for frame in frames {
         let (w, h) = (usize::from(frame.width), usize::from(frame.height));
         if x > 0 && x + w > MAX_ROW_WIDTH {
             (x, y, row_h) = (0, y + row_h + GAP, 0);
@@ -59,6 +64,5 @@ pub fn run(archive: &Archive, group: u32, palette: &Palette, out: &Path) -> anyh
             }
         }
     }
-    encode::write_png(out, u32::try_from(width)?, u32::try_from(height)?, &canvas)?;
-    Ok(frames.len())
+    encode::write_png(out, u32::try_from(width)?, u32::try_from(height)?, &canvas)
 }

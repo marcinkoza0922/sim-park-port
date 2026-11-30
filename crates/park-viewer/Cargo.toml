@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 park-formats.workspace = true
+park-assets.workspace = true
 park-platform.workspace = true
 anyhow.workspace = true
 clap.workspace = true

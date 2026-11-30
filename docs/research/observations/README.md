@@ -17,6 +17,7 @@ desktop. It lives outside the repository, at `$SIMPARK_REF` (default `~/simpark-
 | `prefix/drive_c/windows/simpark.ini` | the INI; the game only looks for it in the Windows directory |
 | `font.txt`, `font-samples/` | glyph templates for reading the date and money, and the labelled screenshots they come from |
 | `shots/` | default place for screenshots |
+| `samples/<unix ms>/` | default place for `sample` runs: `samples.csv`, and the screenshots with `--shots` |
 | `logs/session.log` | gamescope and Wine output of the last session |
 | `session` | the running session (process, X display, sound sink); absent when stopped |
 
@@ -70,13 +71,39 @@ top-left of that screen, its 640×480 client area at (0, 0).
 
 Sound: with Wine's audio driver disabled the game stalls on its first sound (clicking a main-menu
 button does nothing), so it needs a real device. `start` loads a temporary PulseAudio null sink
-(`simpark_ref`) and points the game at it with `PULSE_SINK`; `stop` unloads it. The sink runs in
-real time, and `parec -d simpark_ref.monitor` would record what the game plays. `start --sound`
-plays on the normal output instead.
+and points the game at it with `PULSE_SINK`; `stop` unloads it. Each install root has its own
+sink, named `simpark_ref_<root name>_<hash of the root path>` (for example
+`simpark_ref_simpark_reference_2e_a_1a2b3c4d`); `status` prints it. A sink of the same root left
+over from a crashed session is unloaded by the next `start` or `stop`. The sink runs in real
+time, and `parec -d <sink>.monitor` would record what the game plays. `start --sound` plays on
+the normal output instead.
 
 `start --desktop` runs the game directly on `$DISPLAY` (the desktop's Xwayland) as a fallback.
 It was not needed: headless works. In that mode menus and dialogs are not composited into
-screenshots, and the player's mouse interferes.
+screenshots, and the player's mouse interferes. Only one desktop session can run (the game
+window is found by its title), so `start --desktop` refuses when a SimPark window is already
+on `$DISPLAY`.
+
+### Two instances at once
+
+Everything a session uses belongs to its install root: the Wine prefix (and so its wineserver),
+the `session` file, `logs/`, the sound sink, and, headless, gamescope's own Xwayland display
+(each gamescope takes the next free number). Two installs under different roots therefore run
+side by side:
+
+```sh
+SIMPARK_REF=~/simpark-reference-a ref-driver setup     # once per root
+SIMPARK_REF=~/simpark-reference-b ref-driver setup
+SIMPARK_REF=~/simpark-reference-a ref-driver start
+SIMPARK_REF=~/simpark-reference-b ref-driver start
+SIMPARK_REF=~/simpark-reference-a ref-driver click 212 185   # each command acts on its root
+```
+
+Limits: at most **two** instances on the machine at a time, with no lock (memory is the limit).
+Each running instance has one `simpark_ref_*` sink, so `pactl list short sinks | grep -c
+simpark_ref_` counts them (instances started with `--sound` don't show up). Never start two
+sessions on one root: `start` refuses while the root's session is alive. A new root needs its own
+`font.txt` for `read` and `sample` (copy it from another root).
 
 When the game exits by itself (Exit on the main menu, Park > Exit in the computer), gamescope
 exits too; `status` then says the session is dead, and `stop` cleans up.
@@ -145,6 +172,31 @@ month name, `'`, `$`, `,` and the digits 0–9, so all dates and non-negative am
 seen: how negative money is shown. To rebuild on another machine: start a new park, take a
 screenshot every ~15 s for a year of game time (about 6–12 minutes), plant a few $50 trees to
 get the missing digits, label the shots by eye and run `learn --labels`.
+
+### Sample over a long run
+
+```sh
+ref-driver sample --every 15 --duration 3600            # an hour, one row per 15 s
+ref-driver sample --every 5 --count 100 --shots --out ~/runs/a
+```
+
+Every `--every` seconds (default 15, fractions allowed) `sample` captures the screen, reads the
+date and money as `read` does, and appends a row to `<out>/samples.csv` (also echoed on
+stdout):
+
+```text
+sample,unix_ms,elapsed_s,date,money,raw_date,raw_money,shot
+0,1764500000000,0.000,May '00,10000,May '00,"$10,000",
+```
+
+`date` and `money` are empty when they don't read (screen not on the park view, unknown
+glyphs); `raw_date` and `raw_money` keep the text with `?` for unknown glyphs. Samples follow a
+fixed schedule (start + *k* × interval), so a slow capture doesn't shift later ones. Rows are
+flushed as they are taken, so an interrupted run (Ctrl+C) keeps its log. Screenshots are
+dropped unless `--shots` is given, which keeps each as `<out>/NNNNNN.png` (up to about 0.3 MB each)
+and names it in the `shot` column. The run ends after `--count` samples or `--duration`
+seconds, or when the game exits; without either it runs until the game exits or is
+interrupted. `--out` defaults to `$SIMPARK_REF/samples/<unix ms>/`.
 
 ### Example session
 

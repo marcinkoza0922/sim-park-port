@@ -4,7 +4,6 @@ use park_platform::headless::{self, Backend, OutputSize, Rendered, Screenshot};
 use park_platform::{Config, Modifiers};
 
 use super::*;
-use crate::catalog::Loaded;
 
 /// A `width` × `height` sprite filled with `color` (runs of up to 256 pixels).
 fn sprite(width: u16, height: u16, color: u8) -> Vec<u8> {
@@ -34,16 +33,26 @@ fn sprite(width: u16, height: u16, color: u8) -> Vec<u8> {
 
 fn catalog() -> Catalog {
     let mut b = Builder::new();
-    b.group(ResourceType::ANIMATION, 10, vec![Some(b"Animal\r\nSpeed\t2\r\n".to_vec())]);
+    b.group(ResourceType::OBJECT_TABLE, 1, Vec::new());
+    b.group(
+        ResourceType::ANIMATION,
+        10,
+        vec![Some(b"Animal\r\nBaseID\t10\r\nSpeed\t2\r\n".to_vec())],
+    );
     b.group(
         ResourceType::SPRITE,
         10,
         vec![Some(sprite(4, 2, 1)), None, Some(sprite(3, 3, 2)), Some(sprite(2, 2, 3))],
     );
-    b.group(ResourceType::SPRITE, 20, vec![Some(vec![7; PALETTE_LEN]), Some(sprite(640, 480, 4))]);
+    // Entry 0 is 768 bytes long but a sprite like any other (a 4 × 151 fill).
+    let sprite_768 = sprite(4, 151, 5);
+    assert_eq!(sprite_768.len(), PALETTE_LEN);
+    b.group(ResourceType::SPRITE, 20, vec![Some(sprite_768), Some(sprite(640, 480, 4))]);
     b.group(ResourceType::PALETTE, 0, vec![Some(vec![9; PALETTE_LEN])]);
-    let archive = Archive::parse(b.build()).unwrap();
-    Catalog::from_archives(vec![Loaded { name: "TEST.SPD".into(), archive }])
+    let main = Archive::parse(b.build()).unwrap();
+    let empty = || Archive::parse(Builder::new().build()).unwrap();
+    let data = park_assets::GameData::from_archives([main, empty(), empty(), empty()]).unwrap();
+    Catalog::from_data(data).unwrap()
 }
 
 fn options() -> Options {
@@ -86,7 +95,7 @@ fn starts_on_the_first_sprite_group() {
     let entries: Vec<usize> = v.frames.iter().map(|f| f.entry).collect();
     assert_eq!(entries, [0, 2, 3]);
     let names: Vec<&str> = v.catalog.palettes.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["master", "TEST 20/0", "grey"]);
+    assert_eq!(names, ["screen", "master", "grey"]);
 }
 
 #[test]
@@ -112,9 +121,10 @@ fn keys_navigate_groups_frames_and_palettes() {
     assert_eq!(v.frame, 0);
     press(&mut v, Key::Down, false);
     assert_eq!(v.current_group().map(|g| g.id), Some(20));
-    assert_eq!(v.frames.len(), 1, "the palette entry is not a frame");
+    assert_eq!(v.frames.len(), 2, "the 768-byte sprite is a frame");
+    assert_eq!(v.current_sprite().map(|(f, s)| (f.id, s.height)), Some((20, 151)));
     press(&mut v, Key::End, false);
-    assert_eq!(v.group, 3);
+    assert_eq!(v.group, 4, "the object table group is listed too");
     press(&mut v, Key::Home, false);
     assert_eq!(v.group, 0);
     press(&mut v, Key::Character('c'), false);

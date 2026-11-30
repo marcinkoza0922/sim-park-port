@@ -33,6 +33,8 @@ pub struct Session {
     pub display: String,
     /// The null sink module the game's sound goes to, if one was loaded.
     pub pulse_module: Option<u32>,
+    /// That sink's name (per install root), if one was loaded.
+    pub sink: Option<String>,
 }
 
 impl Session {
@@ -42,7 +44,8 @@ impl Session {
             Mode::Desktop => "desktop",
         };
         let module = self.pulse_module.map_or_else(String::new, |m| format!("pulse_module={m}\n"));
-        format!("mode={mode}\npid={}\ndisplay={}\n{module}", self.pid, self.display)
+        let sink = self.sink.as_ref().map_or_else(String::new, |s| format!("sink={s}\n"));
+        format!("mode={mode}\npid={}\ndisplay={}\n{module}{sink}", self.pid, self.display)
     }
 
     fn parse(text: &str) -> Result<Self> {
@@ -60,6 +63,7 @@ impl Session {
             pid: field("pid")?.parse()?,
             display: field("display")?.to_owned(),
             pulse_module: optional("pulse_module").map(str::parse).transpose()?,
+            sink: optional("sink").map(str::to_owned),
         })
     }
 
@@ -109,13 +113,22 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
     }
     let game = layout.game();
     ensure!(game.join("SIMPARK.EXE").is_file(), "no reference install; run `ref-driver setup`");
+    if opts.mode == Mode::Desktop {
+        // The desktop is shared: a second game window there would be indistinguishable.
+        let display = std::env::var("DISPLAY").context("DISPLAY is not set")?;
+        ensure!(
+            GameWindow::find(&display).is_err(),
+            "a SimPark window is already on {display}; only one desktop session at a time"
+        );
+    }
     fs::create_dir_all(layout.logs())?;
     let mut log = File::create(layout.logs().join("session.log"))?;
 
+    let sink = layout.sink_name();
     let pulse_module = if opts.sound {
         None
     } else {
-        match audio::load_null_sink() {
+        match audio::load_null_sink(&sink) {
             Ok(m) => Some(m),
             Err(e) => {
                 writeln!(log, "ref-driver: no null sink ({e:#}); sound is audible")?;
@@ -123,6 +136,7 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
             }
         }
     };
+    let sink = pulse_module.map(|_| sink);
 
     let mut cmd = match opts.mode {
         Mode::Headless => {
@@ -141,8 +155,8 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
         .stderr(log)
         .process_group(0);
     wine::configure(&mut cmd, layout);
-    if pulse_module.is_some() {
-        cmd.env("PULSE_SINK", audio::SINK);
+    if let Some(sink) = &sink {
+        cmd.env("PULSE_SINK", sink);
     }
     let child = cmd.spawn().context("spawning the game (is gamescope/wine installed?)")?;
     let pid = child.id();
@@ -158,13 +172,13 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
             }
             if Instant::now() > deadline || !pid_alive(pid) {
                 let _ = signal_group(pid, "TERM");
-                let _ = pulse_module.map(audio::unload);
+                let _ = sink.as_deref().map(audio::unload_sink);
                 bail!("gamescope did not come up; see {}", layout.logs().display());
             }
             sleep(Duration::from_millis(200));
         },
     };
-    let session = Session { mode: opts.mode, pid, display, pulse_module };
+    let session = Session { mode: opts.mode, pid, display, pulse_module, sink };
     fs::write(layout.session_file(), session.to_text())?;
     loop {
         if session.window().is_ok() {
@@ -193,8 +207,13 @@ pub fn stop(layout: &Layout) -> Result<()> {
         if s.alive() {
             let _ = signal_group(s.pid, "KILL");
         }
-        let _ = s.pulse_module.map(audio::unload);
+        if s.sink.is_none() {
+            // A session started before sinks were per root: its module is all we know.
+            let _ = s.pulse_module.map(audio::unload);
+        }
     }
+    // This root's sink only, also when the session file was lost.
+    audio::unload_sink(&layout.sink_name());
     match fs::remove_file(layout.session_file()) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
@@ -220,10 +239,16 @@ mod tests {
 
     #[test]
     fn session_round_trip() {
-        let mut s =
-            Session { mode: Mode::Headless, pid: 42, display: ":3".to_owned(), pulse_module: None };
+        let mut s = Session {
+            mode: Mode::Headless,
+            pid: 42,
+            display: ":3".to_owned(),
+            pulse_module: None,
+            sink: None,
+        };
         assert_eq!(Session::parse(&s.to_text()).unwrap(), s);
         s.pulse_module = Some(536_870_916);
+        s.sink = Some("simpark_ref_x_0123abcd".to_owned());
         assert_eq!(Session::parse(&s.to_text()).unwrap(), s);
         Session::parse("mode=other\npid=1\ndisplay=:0").unwrap_err();
     }

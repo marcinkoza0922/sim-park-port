@@ -2,10 +2,11 @@
 
 use anyhow::anyhow;
 use park_formats::spd::{Archive, Group, ResourceType};
+use park_formats::sprite::Sprite;
 use park_platform::{Context, Event, Framebuffer, Game, Key, KeyEvent, MouseButton, Palette};
 use park_platform::{Point, Size, TouchPhase};
 
-use crate::catalog::{self, Catalog, Frame, Loaded, PaletteSource};
+use crate::catalog::{Catalog, Frame, Loaded, PaletteSource};
 use crate::layout::Layout;
 
 /// Logical ticks per second (the platform's fixed rate); animation speed is set in frames
@@ -133,7 +134,7 @@ impl Viewer {
             last_size: Size::DEFAULT,
             phase: 0,
         };
-        let groups = viewer.loaded().archive.groups();
+        let groups = viewer.archive().groups();
         let group = match options.group {
             Some(id) => {
                 let matches = |g: &Group| g.id == id && options.kind.is_none_or(|k| g.kind.0 == k);
@@ -145,10 +146,7 @@ impl Viewer {
                     .ok_or_else(|| anyhow!("no such group {id} in {}", viewer.loaded().name))?
             }
             // Start on the first sprite group, the most interesting thing to look at.
-            None => groups
-                .iter()
-                .position(|g| !catalog::frames(&viewer.loaded().archive, g).0.is_empty())
-                .unwrap_or(0),
+            None => groups.iter().position(|g| !viewer.catalog.frames(g).0.is_empty()).unwrap_or(0),
         };
         viewer.select_group(group);
         viewer.frame = options.frame.min(viewer.frame_count().saturating_sub(1));
@@ -161,7 +159,7 @@ impl Viewer {
     }
 
     pub fn archive(&self) -> &Archive {
-        &self.loaded().archive
+        self.catalog.archive(self.loaded())
     }
 
     pub fn current_group(&self) -> Option<&Group> {
@@ -177,6 +175,12 @@ impl Viewer {
         self.frames.get(self.frame)
     }
 
+    /// The current frame and its sprite (by flat ID, decoded once by `GameData`).
+    pub fn current_sprite(&self) -> Option<(&Frame, &Sprite)> {
+        let frame = self.current_frame()?;
+        Some((frame, self.catalog.data.sprite(frame.id)?))
+    }
+
     /// Frames of a sprite group, or entries of any other group.
     pub fn frame_count(&self) -> usize {
         if self.frames.is_empty() {
@@ -189,9 +193,8 @@ impl Viewer {
     fn select_group(&mut self, group: usize) {
         let count = self.archive().groups().len();
         self.group = group.min(count.saturating_sub(1));
-        let (frames, failed) = self
-            .current_group()
-            .map_or_else(|| (Vec::new(), 0), |g| catalog::frames(self.archive(), g));
+        let (frames, failed) =
+            self.current_group().map_or_else(|| (Vec::new(), 0), |g| self.catalog.frames(g));
         (self.frames, self.failed, self.frame, self.phase) = (frames, failed, 0, 0);
         self.reveal();
     }
