@@ -2,12 +2,25 @@
 //! original does (`docs/research/behaviour/park-rendering.md`; design in
 //! `docs/design/renderer.md`).
 //!
-//! Wave 2 step 0 (the contract): [`blit`] and [`Camera`] are complete; [`ParkRenderer`]'s
-//! drawing, picking and overview are stubs that task 2B fills in. 2B may add to the public
-//! API; renaming or removing needs the coordinator.
+//! - [`ParkRenderer::draw`] repaints the view in painter order: terrain, fixed objects,
+//!   creatures in strips. [`ParkRenderer::draw_region`] repaints part of it.
+//! - [`ParkRenderer::draw_outline`] adds the facility footprint outline on top.
+//! - [`ParkRenderer::pick`] finds the frontmost object and creature under a pixel.
+//! - [`ParkRenderer::overview`] builds the map window's and setup screen's image.
+//!
+//! [`blit`] and [`Camera`] are shared with the interface (sprites, the tile grid).
 
+mod anim;
+mod art;
 pub mod blit;
 mod camera;
+mod colours;
+pub mod demo;
+pub mod ids;
+mod outline;
+mod overview;
+mod scene;
+pub mod synthetic;
 
 use std::sync::Arc;
 
@@ -15,8 +28,17 @@ use park_assets::GameData;
 use park_platform::Framebuffer;
 use park_sim::{Layers, ObjectId, ParkView, Tile};
 
+pub use anim::TICK_MS;
 pub use blit::{Blit, Rect};
 pub use camera::{Camera, HALF_TILE_H, HALF_TILE_W};
+pub use colours::set_colours;
+pub use outline::OUTLINE_COLOUR;
+pub use overview::colour as overview_colour;
+
+use crate::art::ArtTable;
+use crate::colours::ColourTable;
+use crate::scene::{Op, Owner, Scene};
+
 
 /// Milliseconds of wall-clock time, driving idle and looping animation (the renderer owns
 /// those frames; the sim has no decoration counters). Paused parks keep animating if the
@@ -55,11 +77,19 @@ pub struct Outline {
 #[derive(Debug, Clone)]
 pub struct ParkRenderer {
     data: Arc<GameData>,
+    art: ArtTable,
+    /// The visitor colour substitution table, persistent like the original's (§9 quirks).
+    colours: ColourTable,
+    /// The time of the last draw, so picking tests the frames on screen.
+    last_time: RenderTime,
+    /// Reused between frames.
+    ops: Vec<Op>,
 }
 
 impl ParkRenderer {
     pub fn new(data: Arc<GameData>) -> Self {
-        Self { data }
+        let art = ArtTable::new(&data);
+        Self { data, art, colours: ColourTable::default(), last_time: RenderTime(0), ops: Vec::new() }
     }
 
     pub fn data(&self) -> &GameData {
@@ -67,31 +97,86 @@ impl ParkRenderer {
     }
 
     /// Repaints the camera's viewport: terrain, objects, creatures, in painter order.
-    /// Stub: fills the viewport with black.
     pub fn draw(&mut self, fb: &mut Framebuffer, view: &ParkView, camera: &Camera, time: RenderTime) {
-        let _ = (view, time);
-        let r = camera.viewport.intersect(Rect::of(fb));
-        let (Ok(w), Ok(h)) = (u32::try_from(r.width), u32::try_from(r.height)) else { return };
-        fb.fill_rect(r.x, r.y, w, h, 0);
+        self.draw_region(fb, view, camera, time, camera.viewport);
     }
 
-    /// Draws the footprint outline on top of a finished frame. Stub: draws nothing.
+    /// Repaints only `region` (framebuffer pixels, clipped to the viewport), with R2's tile
+    /// margins so sprites reaching in from outside are drawn too. Pixels the park doesn't
+    /// cover keep their previous contents.
+    pub fn draw_region(
+        &mut self,
+        fb: &mut Framebuffer,
+        view: &ParkView,
+        camera: &Camera,
+        time: RenderTime,
+        region: Rect,
+    ) {
+        self.last_time = time;
+        let region = region.intersect(Rect::of(fb));
+        let mut ops = std::mem::take(&mut self.ops);
+        ops.clear();
+        Scene { art: &self.art, view, camera, time }.build(region, &mut ops);
+        for op in &ops {
+            let Some(sprite) = self.data.sprite(op.sprite) else { continue };
+            let remap = self.colours.prepare(op.remap);
+            let opts = Blit { mirrored: op.mirrored, clip: Some(op.clip), remap };
+            blit::blit(fb, sprite, op.x, op.y, opts);
+        }
+        self.ops = ops;
+    }
+
+    /// Draws the footprint outline on top of a finished frame.
     pub fn draw_outline(&self, fb: &mut Framebuffer, camera: &Camera, outline: Outline) {
-        let _ = (fb, camera, outline);
+        outline::draw(fb, camera, outline.tile, outline.footprint);
     }
 
-    /// What's at framebuffer pixel (`fx`, `fy`), testing only things on `layers`.
-    /// Stub: the tile only.
+    /// What's at framebuffer pixel (`fx`, `fy`), testing only things on `layers` that are
+    /// drawn (an object hidden behind its layer marker isn't hit). Animated sprites are tested
+    /// in the frame of the last [`Self::draw`].
     pub fn pick(&self, view: &ParkView, camera: &Camera, fx: i32, fy: i32, layers: Layers) -> Pick {
-        let _ = (view, layers);
         let (x, y) = camera.tile_at(fx, fy);
-        Pick { tile: Tile::new(x, y), object: None, creature: None }
+        let mut pick = Pick { tile: Tile::new(x, y), object: None, creature: None };
+        let mut ops = Vec::new();
+        let scene = Scene { art: &self.art, view, camera, time: self.last_time };
+        scene.build(Rect::new(fx, fy, 1, 1), &mut ops);
+        for op in ops.iter().rev() {
+            let (slot, id, wanted) = match op.owner {
+                Owner::Ground => continue,
+                Owner::Object { id, category_byte } => {
+                    (&mut pick.object, id, scene::shown_object(layers, category_byte))
+                }
+                Owner::Creature { id, category_byte, visitor } => {
+                    (&mut pick.creature, id, scene::shown_creature(layers, visitor, category_byte))
+                }
+            };
+            if slot.is_some() || !wanted || !op.clip.contains(fx, fy) {
+                continue;
+            }
+            let Some(sprite) = self.data.sprite(op.sprite) else { continue };
+            if blit::hit(sprite, op.x, op.y, op.mirrored, fx, fy) {
+                *slot = Some(id);
+            }
+            if pick.object.is_some() && pick.creature.is_some() {
+                break;
+            }
+        }
+        pick
     }
 
     /// The 256 × 256 overview image (row-major palette indices) for the map window and the
-    /// setup preview, showing only `layers`. Stub: background only.
+    /// setup preview, showing only `layers`.
     pub fn overview(&self, view: &ParkView, layers: Layers, background: u8) -> Vec<u8> {
-        let _ = (view, layers);
-        vec![background; OVERVIEW_SIZE * OVERVIEW_SIZE]
+        overview::image(&self.art, view, layers, background)
+    }
+
+    /// The overview colour of one tile (`overview`'s per-tile rule), for incremental updates.
+    pub fn overview_colour(&self, view: &ParkView, layers: Layers, tile: Tile) -> u8 {
+        overview::tile_colour(&self.art, view, layers, tile)
+    }
+
+    /// Forgets the BEAUREGARD leftovers (indices 116 and 119), as restarting the game does.
+    pub fn reset_colours(&mut self) {
+        self.colours = ColourTable::default();
     }
 }
