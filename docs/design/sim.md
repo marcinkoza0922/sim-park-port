@@ -455,8 +455,9 @@ Decisions:
   `PlantDied` and `Removed` cover the rest.
 - **Disturbance never hits a plant.** Developed land is derived from the tile's fixed object
   and a plant *is* its tile's fixed object, so a plant is never on developed land. The rule is
-  implemented and tested on the pure update functions; `plants.md` question 2 asks whether
-  the original can have a plant on developed land at all.
+  implemented and tested on the pure update functions. R13 (`plants.md` question 2) confirmed
+  that the original can't have a plant on developed land either: the mark lives only while a
+  path or structure stands on the tile.
 - **Moisture** is the core's (map generation, `change_level`); plants only read it.
 - **Food marks** (`food.rs`) match `plants.md` §10 for plants: the fixed object's groups,
   alive or dead, so a dead plant keeps marking its tile. Its one documented lag (a grown
@@ -478,7 +479,8 @@ seeders have spread (about 400 bluebells, 260 blueberries, 45 daisies, 13 cattai
 65 young elms). The same test times American Elm growth on the real table:
 pole at 98–107 weeks, mature at 242–265 over five seeds (growth ages 96 and 240).
 
-Open questions: `plants.md` "Questions from implementation" 2 (developed land under a plant).
+Open questions: none (`plants.md` questions 2 and 3 answered by R13: developed land never
+lies under a plant, and grazing is what holds back O4's elm saplings).
 Kudzu spread over the player's data waits for 3E's kudzu start.
 
 (3B re-recorded the plants scenario as `0x5f26_d7d7_3f9d_0516`: with animals registered the
@@ -533,7 +535,8 @@ Decisions:
   is one draw. The fish draws its rand(3) before the conditions. Overpopulation draws only
   when *P* > *Q*. The near search draws its step, then its start; so does the wide search. A
   flyer draws the prey type, then the individual. Breeding: the season roll for every
-  visited individual, then (if short of food) the halving coin, rand(*b* + 1), and per young
+  visited individual, then rand(*b* + 1), then (if short of food) the halving coin, drawn
+  even when *n* = 0 (R13, `animals.md` question 1; before 3H the coin came first), and per young
   *x*, *y*, the form coin only when both forms are accepted and differ, the spawn's direction,
   then the health loss.
 - **Exact arithmetic in integers**: the overpopulation chance as rand(100) · *Q* <
@@ -550,10 +553,12 @@ Decisions:
   Other deaths are `Removal::Died`; a jumping fish vanishing is `Removal::Sim`.
 - **Food marks** are the core's derived ones (`food.rs`): the eater's own groups are on its
   own tile, as in the original, so a cannibal-capable animal examines its own tile.
-- **The food-shortage halving** (`objects.md` quirks; question 1 in `animals.md`): the
-  diet's balance is Σ (supply − demand) over the diet's groups 0–15 from the last census,
-  and "negative per individual" is taken as a balance below 0 with exactly one live
-  individual of the type at the pass.
+- **The food-shortage halving** (`objects.md` quirks; `animals.md` question 1, answered by
+  R13): the diet's balance is Σ (supply − demand) over the diet's groups 0–15 (14 and 15
+  included, fish not) from the last census, kept as an unsigned 32-bit wrapping sum and
+  divided, unsigned, by the type's live count when pass C reaches it; the quotient read as
+  signed must be negative (`FoodCensus::short_of_food`), which only a lone individual with a
+  negative balance gives. Heads halves the drawn *n*, rounding up.
 - **Individuals that join a type during pass C** (born of the same type) are visited by the
   same pass, as for plants; newborns only use up a season roll.
 - **No view rectangle** (no shell has sent `SetViewRect`, as in a script without `view`): no
@@ -585,8 +590,8 @@ flyers never change between up and down the screen, and that jumping fish appear
 at most 4 at once) only on water; by May '05 the cottontails have grown to about 90 while
 the deer died out, and a dozen attracted species have come and mostly gone.
 
-Open questions (in `animals.md`, "Questions from implementation"): the food-shortage
-halving's balance and population.
+Open questions: none (`animals.md` questions 1 and 2 answered by R13: the halving as above;
+the saved tallies in "Save format").
 
 (3C re-recorded the animals scenario as `0x5b5c_4d45_6bb6_ae65`: the bench's visitor now
 arrives and walks the meadow, drawing from the generator every tick, and on the new
@@ -624,12 +629,14 @@ old. Session state: none. A facility's state is the core's `InUse` on the object
 **For other subsystems** (`park_sim::visitors`):
 - `rent_gazebo(world, individual, count) -> Rental` (3D's gazebo rentals, §1b): one draw
   for a random Gazebo (178) among its individuals, then per individual (*g<sub>x</sub>* + 5 −
-  rand(10), *g<sub>y</sub>* + 5 − rand(10)) clamped to 1 … 126 until free land, at most 500
-  draws (`RENTAL_TRIES`); the creation draws; then the Gazebo goes to arriving with colour
-  set 0 (restarting if it was animating). `Rental::Placed` (pay the fee),
-  `NoGazebo` (no draw, nothing happened) or `Failed { placed }` (stopped quietly, those
-  placed stay, the Gazebo unchanged, no fee). The caller emits the rental's
-  `FacilitySound` before calling and pays the fee; `individual` is `ObjectType::VISITOR`
+  rand(10), *g<sub>y</sub>* + 5 − rand(10)) clamped to 1 … 126 until free land, at most 501
+  draws (`RENTAL_TRIES`: the first tile and 500 redraws); the creation draws; then the
+  Gazebo goes to arriving with colour set 0 (restarting if it was animating).
+  `Rental::Placed` (pay the fee), `NoGazebo` (no draw, nothing happened) or
+  `Failed { placed }`: an individual found no tile, so the rental stopped placing (those
+  placed stay) and finished as usual, the Gazebo arriving; the fee is paid all the same
+  (R13, `visitors.md` §1b; before 3H the Gazebo was left unchanged and nothing paid). The
+  caller emits the rental's `FacilitySound` before calling and pays the fee; `individual` is `ObjectType::VISITOR`
   or the Deer (111) for the Deer Hunter's club. Rented animals get the attraction rules.
 - `remark(world, id) -> Option<u32>` (3G's microphone, §9): 1000 + 100 *g* +
   rand(*c<sub>g</sub>*), *g* = colour set mod 4, *c* = (36, 16, 13, 9); `None` and no draw for
@@ -699,8 +706,8 @@ and the visitor out with its colours and the exit row, the mean `LLinger`, no `L
 Merry-Go-Round's sound, a bulldozed reservation, a reservation kept for good, stepping onto
 an unreserved structure, a rented Gazebo, visitors using a swing at the end of a path
 through full ticks; arrivals within three tiles, uniform over types then individuals, the
-fallback, lost arrivals, the corner tile; rentals (bounds, Deer, 500 draws and the draw
-count); litter's ground rules, replacing a flower without a death, the draw rules, trash-can
+fallback, lost arrivals, the corner tile; rentals (bounds, Deer, 501 draws and the draw
+count, the Gazebo arriving after a failure); litter's ground rules, replacing a flower without a death, the draw rules, trash-can
 arithmetic, the 2 % rate, a can keeping the area clean, litter on water, Garbage's regain;
 remarks, ages and their save section, *V*. `sim-harness` runs `scripts/visitors.sim`
 (`tests/visitors.rs`, hash `0xecb8_63a9_951a_bddc`; 3D re-recorded it as
@@ -744,16 +751,19 @@ Decisions:
 - **Integer shares.** *G*/*N* ≥ 0.75, *I*/*N* < 0.33, *p* < 0.2 *V* and the like are
   compared exactly in integers (100 *G* ≥ 75 *N*, 5 *p* < *V*), which equals the original's
   floating-point test for every count that can occur.
-- **Stale ratings** (`events.md` question 1): with *N* = 0 the promotion's mail rating is
-  set to 0, and so is the gazebo requests' with no Gazebo, rather than kept from the last
-  evaluation.
+- **Stale ratings** (`events.md` question 1, confirmed by R13): with *N* = 0 the promotion's
+  mail rating is set to 0, and so is the gazebo requests' with no Gazebo, rather than kept
+  from the last evaluation.
 - **Yes only where it asks.** Yes on a message without Yes/No, or already answered (the
   buttons are hidden in the original), just marks it read.
 - **Rentals** go through `visitors::rent_gazebo` (3C): the rental sound
   (`Event::FacilitySound` for the Gazebo) is emitted first, even with no Gazebo; the fee is
-  paid on `Rental::Placed`; with no Gazebo the message still counts as answered; a failed
-  rental (500 draws) pays nothing and leaves the message unread and unanswered.
-- **EMAIL** goes on after a failed rental (`events.md` question 2).
+  paid on `Rental::Placed` and `Rental::Failed`; with no Gazebo the message still counts as
+  answered. A rental whose individual finds no tile stops placing and finishes as usual: the
+  fee is paid, the Gazebo arrives, and the Yes completes, answered and read (R13,
+  `events.md` §4.5 and question 2; before 3H it paid nothing and left the message unread and
+  unanswered).
+- **EMAIL** goes on after a failed rental: nothing is aborted (`events.md` question 2).
 - **Money**: read-pay and rental fees go to Eco Awards and the money with no cap
   (`World::set_money`, `MoneyChanged`), the camping fee to Park Revenue.
 - **The terrain-hint transient** (Known transients): while a terrain hint is still pending
@@ -798,8 +808,8 @@ $80, 32 visitors around the Gazebo and its fee); the evaluation after the paused
 minutes promotes it to Owl (29); ten evaluations bring thirteen messages (gifts, a rental
 request, general mail), never the dead reminders.
 
-Open questions: `events.md` "Questions from implementation" 1 (stale ratings) and 2 (EMAIL
-after a failed rental).
+Open questions: none (`events.md` questions 1 and 2 answered by R13: stale ratings as the
+port had them; the failed rental changed in 3H).
 
 Scenario checks moved by the events subsystem's draws (its ratings and picks draw at every
 evaluation, and mail answered Yes changes the park): M4, plants, animals and visitors hashes
@@ -927,8 +937,9 @@ which burn out before spreading: 1/18 per acting tick), and a full burn lasts 68
 (median about 100 s) with fires living 16–27 s on average (spec: 22.5 s). The reference's
 115 s sits inside that range; one reference run can't test the early burn-out odds.
 
-Open questions: `hazards.md` "Questions from implementation" 1 (the kudzu note with no
-qualifying species) and 2 (rat placement after 500 refusals).
+Open questions: none (`hazards.md` questions 1 and 2 answered by R13: no note without a
+qualifying species, and "stop quietly" is what the original does after 500 refusals; it
+makes one more unchecked position draw first, which the port doesn't).
 
 ### Rizzo (3G)
 
@@ -941,7 +952,7 @@ events, whose mail ratings general mail's Rizzo rating is drawn from). The shell
 | Hook | Rule | Module |
 |---|---|---|
 | `evaluate(Census)` | after the events census: *Z* += counted species whose newest 50-year point is 0 after nine ≥ 2; *H* += natural types with a live individual and a starvation tally above 0 | `rate.rs` |
-| `evaluate(Rate)` | the Rizzo rating of all eleven sources in the list's order (§5): jokes `rand(20)`, advice (terrain mode while a hint is pending), promotion (kept at *N* = 0), nature facts, boss, getting started, trampling, general mail (kept during a disaster and 2 times in 3, else the mail rating 2 in 3, else 0), gazebo requests (kept with no Gazebo), the dead reminders 0 | `rate.rs` |
+| `evaluate(Rate)` | the Rizzo rating of all eleven sources in the list's order (§5): jokes `rand(20)`, advice (terrain mode while a hint is pending), promotion (0 at *N* = 0), nature facts, boss, getting started, trampling, general mail (kept during a disaster and 2 times in 3, else the mail rating 2 in 3, else 0), gazebo requests (kept with no Gazebo), the dead reminders 0 | `rate.rs` |
 | `evaluate(Schedule)` | §1: *c* + 1; a try starts when *c* is a multiple of *k* or a hint is pending, Rizzo is on and the try idle: *c* ← 0, peeking, tries 0, the idle timer restarts, the hint is cleared | `schedule.rs` |
 | `evaluate(Pass)` | §1–§2: waiting until the session clock is past the retry time (then peeking, or after six tries *k* ← min(*k* + 1, 5) and idle); peeking: off the park view a failure, else `rand(3)`, `rand(5)` and `Event::RizzoPeek`; both count the try and wait 6 s from this pass; appearing: *k* ← 2, the appearance is built and emitted, the idle timer restarts, the hint is cleared, idle | `schedule.rs`, `appearance.rs` |
 | `evaluate(Rerated)` | RIZME (§11): a bottom appearance from the fresh ratings, the try left alone | `rizzo.rs` |
@@ -982,10 +993,13 @@ Decisions:
   with Rizzo on. With the hint cleared at the start of a try, 3D's mail guard ("Events and
   mail (3D)") never finds it pending at a mail step and does nothing; it stays as written.
   Its test now runs with a registry without Rizzo.
-- **Promotion at *N* = 0** keeps its Rizzo rating (literal reading of §5.5; it starts at 1,
-  so an empty park's appearance can say 5004): `rizzo.md` question 1.
-- **RIZME's end** clears a pending hint too (§1 says the hint is cleared when an
-  appearance ends): question 2.
+- **Promotion at *N* = 0**: its Rizzo rating is 0, as its mail rating (R13, `rizzo.md`
+  question 1; before 3H it was kept, starting at 1, so an empty park could hear 5004).
+- **The terrain hint** is cleared when a scheduled try starts, when its appearance is built
+  and when it ends (`RizzoDone`), and by the Advice pick whenever it runs in terrain mode
+  (which also zeroes the refusal counter), in any appearance whose build reaches Advice,
+  RIZME's included. RIZME's end clears nothing (R13, `rizzo.md` question 2; before 3H it
+  did).
 - **The microphone**: a plant's voice *b* is its handle's low bit, as for animals; a tree
   stage reports as its mature tree (name, availability, tallies) with its own health; θ is
   0.2 × *U* computed in double and rounded to single precision; the content extra line's
@@ -1022,7 +1036,44 @@ money (the bench's visitor sits on the bench at the year-end on the new draws: 1
 with Rizzo Off (one tick per evaluation would keep tries waiting across evaluations); the
 harness's statement test expects no message.
 
-Open questions: `rizzo.md` "Questions from implementation" 1–4.
+Open questions: none (`rizzo.md` questions 1–4 answered by R13; 3 and 4 are the shell's,
+`game-shell.md` "Rizzo (3G)").
+
+### Wave 3 sync with R13 (3H)
+
+R13 answered wave 3's questions from implementation (commit `c0947f9`, "Answer (R13,
+2026-11-30)" and the corrections "cross-check with R13" in `plants.md`, `animals.md`,
+`events.md`, `hazards.md`, `objects.md`, `visitors.md`, `pda.md` and `rizzo.md`). What changed
+in the port (task 3H):
+
+| Answer | Change | Where |
+|---|---|---|
+| `events.md` §4.5, Q2; `visitors.md` §1b | a rental whose individual finds no tile (the first tile and 500 redraws) stops placing, then pays, sets the Gazebo arriving, and the Yes completes | `visitors/arrive.rs`, `events/read.rs` |
+| `animals.md` §13, Q2; `plants.md` §11 | the running total *U* isn't saved: 0 after a load or an open until the next final pass (θ = 0, no census marks); save version 5 | `save/park.rs`, `save.rs` |
+| `animals.md` Q1 | the halving coin after rand(*b* + 1), even when *n* = 0; the exact unsigned quotient | `animals/breeding.rs`, `animals/census.rs` |
+| `rizzo.md` §5.5, Q1 | the promotion's Rizzo rating is 0 at *N* = 0 | `rizzo/rate.rs` |
+| `rizzo.md` §1, §5.2, §11, Q2 | RIZME's end doesn't clear the terrain hint; the Advice pick in terrain mode does (and zeroes the counter) | `rizzo.rs`, `rizzo/lines.rs` |
+| `pda.md` Park Census, Q4; §10, Q8; §1, Q9 | the census sort; Play Again resets; the arrow repeat and the track click | `pda.md` (design) |
+| `rizzo.md` Q3, Q4 | the snack scene's leftover and its dismissal | `game-shell.md` "Rizzo (3G)" |
+| `animals.md` Q2 | `NSPC`'s cause tallies | `docs/formats/prk.md`, `park_formats::prk::Species` |
+
+Answers that confirmed the port: `events.md` Q1 (stale mail ratings), `hazards.md` Q1 (no
+kudzu note without a species) and Q2 (rats stop quietly; the original's one extra unchecked
+draw isn't made), `plants.md` Q2 (no plant on developed land) and Q3 (grazing holds back
+elm saplings), `pda.md` Q1–3 and Q5–7 (lists, alignments, the email header).
+
+Scenario hashes re-recorded: every one for save version 5. M4 (`0x4376_86b4_d76f_ec6f`, play
+unchanged, see "sim-harness"). Visitors (`0x8b07_df95_6a6f_bce3`): the park has no natural
+species, so the promotion's Rizzo rating is 0 instead of 1, which re-sorts Rizzo's sources
+from the first evaluation. Plants (`0x6e74_9565_3d18_2d02`), animals
+(`0x13c7_c3e2_4bb8_a125`), mail (`0xffda_2916_b4f2_4970`), hazards (`0x8e6b_b7ab_12fa_f8f6`)
+and Rizzo (`0x5c6f_1f56_65db_49d6`): the halving coin's new place shifts the draws as soon
+as a lone attracted arrival breeds short of food (checked by reverting the change: these
+five then match the old play). Loosened, not re-tuned: the mail scenario's mailbox at the
+end (at least 3, was 6: 5 on the new draws, 3 to 5 across map seeds where the park is
+promoted) and the plants scenario's seeders (at least 5 live of each, was 50, 50, 10 and 5:
+the grazed blueberries are down to 10 on the new draws, and bluebells end anywhere from 12
+to 300 across map seeds).
 
 ## Decisions made without a spec
 
@@ -1154,7 +1205,7 @@ checking against the original are repeated under [Open questions](#open-question
 the front, the weekly arrival (wave 3) takes the front, and adding to a full queue first
 drops the oldest entry at the back. A type already queued stays where it is.
 
-## Save format (version 4)
+## Save format (version 5)
 
 Little-endian throughout; counts are u32; strings are a u32 length and UTF-8 bytes. Enums are
 stored as their index in declaration order (`Difficulty`, `Climate` in setup-screen order,
@@ -1162,7 +1213,7 @@ stored as their index in declaration order (`Difficulty`, `Climate` in setup-scr
 
 | Part | Contents |
 |---|---|
-| header | `SPRK`, version u32 = 4 |
+| header | `SPRK`, version u32 = 5 |
 | sim | seed u32, generator state u32, tick in week u32, park open u8 |
 | hint | has-last u8, last tile state (level u8, edges u8, moist, developed, occupied u8 each), count u32, last refused species u16 (0 none) |
 | arrivals | count, type u16 each, newest (next to arrive) first |
@@ -1175,24 +1226,33 @@ stored as their index in declaration order (`Difficulty`, `Climate` in setup-scr
 | graph slots | 5 × type u16 (0 empty) |
 | mailbox | next id u32; count (at most 19); per message newest first: id u32, entry u16, step u32, read u8, answered u8 |
 | histories | sample counter u32; count; per type with any non-zero entry, ascending: type u16, then rings *A* (50), *B* (40), *C* (25), *D* (40), *E* (25) of u32, each newest first |
-| tallies | count; per type with any non-zero value, ascending: type u16, weekly sums 5 × u32, running values 5 × f32 bits, total f32 bits (causes in order climate, water, disturbance, predation, starvation) |
+| tallies | count; per type with any non-zero value, ascending: type u16, weekly sums 5 × u32, running values 5 × f32 bits (causes in order climate, water, disturbance, predation, starvation); the running total *U* isn't saved (version 5) |
 | subsystems | count; per subsystem: name, length u32, its park state |
 
 Loading checks the magic and version, every enum and flag, tiles on the map, footprints free
 and handles unique and below the next handle, and refuses trailing bytes or a subsystem
 section no registered subsystem claims. A later version bumps `SAVE_VERSION` and either
 converts or refuses older saves. Version 2 (2F) refuses version 1 saves, version 3
-(2I) refuses version 2, and version 4 (3S) refuses version 3: there is no converter, since
-they only existed during development. Version 4 also checks message ids (unique, below the
-next id), at most 19 messages, types in ascending order without 0 in the new sections, and
-finite floats.
+(2I) refuses version 2, version 4 (3S) refuses version 3, and version 5 (3H) refuses
+version 4: there is no converter, since they only existed during development. Version 4 also
+checks message ids (unique, below the next id), at most 19 messages, types in ascending order
+without 0 in the new sections, and finite floats.
+
+Version 5 drops the tallies' running total *U*. The original doesn't save it (R13,
+`animals.md` §13 and question 2, `plants.md` §11): a saved park keeps each type's running
+cause values and the current week's sums, and loading clears every tally and restores those,
+so after a load or an open *U* is 0 until the next final pass folds a week into it. Until
+then θ = 0.2 · *U* = 0 for the microphone (every non-zero cause qualifies) and the census
+shows no marks. (3S had decided to save *U*.)
 
 Version 3 dropped the MERRYMERRY flag and the free units, which are session state (see
 Placement and Money, cards and cheats). `Sim::state_hash` hashes the save followed by the
 session (3S): the free units (count, type u16 + units u16 each, in type order), the core
 `Session` (`Session::write`: clock, *I*, note, Rizzo, screen, view rectangle, stamps,
-MERRYMERRY, the evaluation state; not a format anyone reads back), then the subsystems'
-session sections (count; name, length u32, bytes).
+MERRYMERRY, the evaluation state; not a format anyone reads back), the subsystems'
+session sections (count; name, length u32, bytes), then (version 5) the tallies' running
+totals (count; type u16, *U* f32 bits, in type order), which the save leaves out but the
+state still holds.
 
 ## sim-harness
 
@@ -1308,7 +1368,30 @@ generator; money, the placed objects and dates are unchanged. 3G re-recorded it
 runs at the third, ignored), drawing from the generator; on the new draws the bench's
 visitor is sitting on the bench at the year-end, so it pays nothing (19,370): the script no
 longer expects 19,380 and `tests/m4.rs` accepts either. The placed objects and dates are
-unchanged.
+unchanged. 3H re-recorded it (`0x4376_86b4_d76f_ec6f`) for save version 5 (the tallies
+section without *U*, which moved to the hashed session part); the play is unchanged (the
+run's weekly lines are identical but for the hash).
+
+**The combined scenario** (`scripts/wave3.sim`, 3H; the wave's done condition in
+`parallel-work.md`): five years on the M4 map. Three species of each category (as in the
+mail scenario) promote the park to Duck at the first evaluation, read at once ($2,500); a
+grove of twelve elms and a meadow of daisies and bluebells with three cottontails and two
+deer; a path of 31 tiles with a swingset, an outhouse, a slide, a bench, a picnic table and a
+hot dog stand on it, a trash can and a gazebo, and a bench a week for ten weeks to queue
+visitors; Rizzo on and his peeks unanswered; a fire from the Disasters menu at step 110;
+random disasters on. Hash `0x42bb_8bc5_3304_7ee8`. On it the visitors make 39 visits and
+pay $90 at each year-end, the flowers grow to about 235 bluebells and 145 daisies, most elm
+saplings die and many revive (14 saplings and 4 poles at the end), about twenty species arrive and several breed, seven
+messages arrive, Rizzo makes two tries of six peeks, and the fire takes the swingset.
+`tests/wave3.rs` runs it twice (identical events and hash), replays its log, and checks what
+any run satisfies on it and on seven variants whose draws are shifted by 1–7 microphone
+reports on an elm (a coin each) at `# -- variants --`: step 250, the promotion on the first
+tick and its read-pay, peeks at least 49 ticks apart and never an appearance, the menu fire
+starting and taking something, no path burning, five year-ends paying 10 a visitor, no
+visitor, fire or Charred Ground on water at the end. Over the eight runs (all different
+hashes): every one has at least 5 facility visits (29–63 seen), park revenue, seeding and two
+messages, at least three quarters show breeding (a weekly count up by two), and the mean is at
+least 20 visits.
 
 ## Testing
 

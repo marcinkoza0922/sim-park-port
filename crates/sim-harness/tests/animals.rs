@@ -16,7 +16,7 @@ const SCRIPT: &str = include_str!("../scripts/animals.sim");
 
 /// The state hash at the end of the animals scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const ANIMALS_HASH: u64 = 0xe5ad_2c32_4860_2d97;
+const ANIMALS_HASH: u64 = 0x13c7_c3e2_4bb8_a125;
 
 /// The scenario's last step.
 const END: u32 = 257;

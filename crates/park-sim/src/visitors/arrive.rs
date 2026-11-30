@@ -9,8 +9,9 @@ use crate::tile::{Level, MAP_SIZE, Tile};
 use super::GAZEBO;
 use super::facility::start_rental;
 
-/// Draws per individual before a rental gives up (§1b).
-pub const RENTAL_TRIES: u32 = 500;
+/// Position draws per individual before a rental stops placing (§1b): the first tile and 500
+/// redraws.
+pub const RENTAL_TRIES: u32 = 501;
 
 /// Whether a new arrival may stand on `tile`: land, not occupied land (paths, Packed Earth
 /// and Garbage are fine).
@@ -78,8 +79,9 @@ pub enum Rental {
     Placed,
     /// The park has no Gazebo: nothing happened (no draw).
     NoGazebo,
-    /// An individual found no tile in [`RENTAL_TRIES`] draws: the rental stopped there. Those
-    /// already placed stay; the Gazebo is unchanged; no fee.
+    /// An individual found no tile in [`RENTAL_TRIES`] draws: the rental stopped placing
+    /// there (those already placed stay) and finished as usual, the Gazebo arriving: pay the
+    /// fee all the same (`events.md` §4.5, as corrected by R13).
     Failed { placed: u32 },
 }
 
@@ -88,9 +90,11 @@ pub enum Rental {
 /// rand(10), *g<sub>y</sub>* + 5 − rand(10)) clamped to 1 … 126 and redrawn until the tile
 /// is land and not occupied land; then the Gazebo goes straight to arriving with nobody
 /// inside. No sound, no money: the caller (3D's mail) queues the rental sound before and pays
-/// the fee on [`Rental::Placed`]. After 500 failed draws for one individual the rental stops
-/// quietly (decided in `parallel-work.md`, wave 3). Visitors start like any new visitor,
-/// animals like any new animal (with the attraction rules, as any individual added).
+/// the fee on [`Rental::Placed`] and [`Rental::Failed`]. When one individual's first tile and
+/// 500 redraws are all refused, the rental stops placing (that individual and the rest are not
+/// placed) and finishes as usual, the Gazebo arriving: the original catches its own error and
+/// nothing is shown (`visitors.md` §1b, corrected by R13). Visitors start like any new
+/// visitor, animals like any new animal (with the attraction rules, as any individual added).
 ///
 /// `individual` must be [`ObjectType::VISITOR`] or an animal type; anything else places
 /// nobody and fails.
@@ -104,14 +108,17 @@ pub fn rent_gazebo(world: &mut World<'_>, individual: ObjectType, count: u32) ->
     let Some(anchor) = world.state.view.object(gazebo).map(|o| o.anchor) else {
         return Rental::NoGazebo;
     };
+    let mut outcome = Rental::Placed;
     for placed in 0..count {
-        let Some(tile) = rental_tile(world, anchor) else { return Rental::Failed { placed } };
-        if world.spawn_creature(individual, tile, OnAdded::Apply).is_none() {
-            return Rental::Failed { placed };
+        let spawned = rental_tile(world, anchor)
+            .and_then(|tile| world.spawn_creature(individual, tile, OnAdded::Apply));
+        if spawned.is_none() {
+            outcome = Rental::Failed { placed };
+            break;
         }
     }
     start_rental(world, gazebo);
-    Rental::Placed
+    outcome
 }
 
 /// A tile for one rental individual, or `None` after [`RENTAL_TRIES`] failed draws.

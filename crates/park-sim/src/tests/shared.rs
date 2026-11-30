@@ -80,6 +80,35 @@ fn losses_are_tallied_on_the_report_type_and_decay_weekly() {
 }
 
 #[test]
+fn the_running_total_is_not_saved() {
+    // `animals.md` §13 (R13): a load or an open keeps the cause values and this week's sums,
+    // but *U* is 0 until the next final pass.
+    let mut sim = park();
+    world(&mut sim).record_loss(ELM, Cause::Climate, 6);
+    week(&mut sim);
+    world(&mut sim).record_loss(ELM, Cause::Water, 2);
+    let before = sim.tally(ELM);
+    assert_eq!(before.total.to_bits(), 6.0f32.to_bits());
+    let bytes = sim.save();
+    let mut opened = sim.clone();
+    opened.open(&bytes).unwrap();
+    for loaded in [Sim::load(sim.tables().clone(), &bytes).unwrap(), opened] {
+        let mut loaded = loaded;
+        let t = loaded.tally(ELM);
+        assert_eq!(t.total.to_bits(), 0, "U starts at 0");
+        assert_eq!(t.running, before.running);
+        assert_eq!(t.weekly, before.weekly);
+        week(&mut loaded);
+        // The next final pass folds this week in: 2 + 0 / 2.
+        assert_eq!(loaded.tally(ELM).total.to_bits(), 2.0f32.to_bits());
+    }
+    // The total is still part of the state hash.
+    let mut other = sim.clone();
+    other.state.tallies.clear_totals();
+    assert_ne!(other.state_hash(), sim.state_hash());
+}
+
+#[test]
 fn food_marks_follow_the_tile() {
     let mut sim = park();
     let t = tile(8, 8);

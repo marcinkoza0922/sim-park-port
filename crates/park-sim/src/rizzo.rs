@@ -85,14 +85,13 @@ impl Rizzo {
         }
     }
 
-    /// The shell finished playing an appearance (`rizzo.md` §1: the idle timer restarts after
-    /// a scheduled one; the terrain hint is cleared when an appearance ends).
+    /// The shell finished playing an appearance (`rizzo.md` §1): after a scheduled one the
+    /// idle timer restarts and the terrain hint is cleared. RIZME's end clears nothing (R13
+    /// question 2); its Advice pick in terrain mode may have (`lines::advice`).
     fn done(&mut self, world: &mut World<'_>) {
-        if let Some(origin) = self.session.playing.take() {
-            if origin == Origin::Scheduler {
-                let s = &mut world.state.session;
-                s.idle_since_ms = s.ms;
-            }
+        if self.session.playing.take() == Some(Origin::Scheduler) {
+            let s = &mut world.state.session;
+            s.idle_since_ms = s.ms;
             world.clear_terrain_hint();
         }
     }

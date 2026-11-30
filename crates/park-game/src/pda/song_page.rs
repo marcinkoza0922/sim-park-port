@@ -138,9 +138,7 @@ impl SongPage {
             State::Over => {
                 if PLAY_AGAIN.contains(x, y) {
                     c.sounds.play(sound::PLAY_AGAIN);
-                    // Back to the set-up, keeping the choices.
-                    let (players, level) = (self.game.players, self.game.level);
-                    self.game = Game::new(players, level);
+                    self.game.play_again();
                 }
             }
         }

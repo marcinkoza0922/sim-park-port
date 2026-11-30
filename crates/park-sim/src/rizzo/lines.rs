@@ -60,8 +60,13 @@ fn jokes(usage: &mut Usage) -> Option<u32> {
     usage.once(next, true).then_some(next)
 }
 
-/// Advice (§5.2).
+/// Advice (§5.2). In terrain mode the pick clears the terrain hint and zeroes the refusal
+/// counter, whether or not a terrain line is chosen, in any appearance, RIZME's included
+/// (R13 question 2).
 fn advice(world: &mut World<'_>, usage: &mut Usage, ctx: &Ctx<'_>) -> Option<u32> {
+    if ctx.terrain_mode {
+        world.clear_terrain_hint();
+    }
     if ctx.terrain_mode
         && let Some(record) = world.state.hint.species.and_then(|t| world.record(t))
     {

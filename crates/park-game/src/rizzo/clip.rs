@@ -88,6 +88,18 @@ impl Clip {
     /// Draws frame `index` (wrapping past the last) with its top-left at (`x`, `y`), clipped
     /// to the framebuffer, skipping [`TRANSPARENT`] pixels.
     pub fn draw(&self, fb: &mut Framebuffer, index: usize, x: i32, y: i32) {
+        self.draw_where(fb, index, x, y, |_, _| true);
+    }
+
+    /// [`Self::draw`] for the screen pixels where `keep(x, y)` holds.
+    pub fn draw_where(
+        &self,
+        fb: &mut Framebuffer,
+        index: usize,
+        x: i32,
+        y: i32,
+        keep: impl Fn(i64, i64) -> bool,
+    ) {
         let Some(pixels) = self.frames.get(index % self.frames.len().max(1)) else { return };
         for (row, src) in pixels.chunks(self.width.max(1)).enumerate() {
             let fy = i64::from(y) + i64::try_from(row).unwrap_or(0);
@@ -99,6 +111,9 @@ impl Clip {
                     continue;
                 }
                 let fx = i64::from(x) + i64::try_from(col).unwrap_or(0);
+                if !keep(fx, fy) {
+                    continue;
+                }
                 if let Some(d) = usize::try_from(fx).ok().and_then(|fx| dst.get_mut(fx)) {
                     *d = p;
                 }
@@ -133,5 +148,8 @@ mod tests {
         assert_eq!(fb.row_mut(3).unwrap(), &[9, 9, 1, 9]);
         clip.draw(&mut fb, 0, -1, -1);
         assert_eq!(fb.row_mut(0).unwrap(), &[4, 9, 9, 9]);
+        clip.draw_where(&mut fb, 0, 0, 1, |x, _| x != 0);
+        assert_eq!(fb.row_mut(1).unwrap(), &[9, 9, 9, 9]);
+        assert_eq!(fb.row_mut(2).unwrap(), &[9, 4, 9, 9]);
     }
 }

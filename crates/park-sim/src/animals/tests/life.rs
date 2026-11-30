@@ -89,16 +89,42 @@ fn a_lone_animal_short_of_food_may_halve_its_brood() {
     park.set_age(deer, 30);
     animals.census = FoodCensus::take(&park.world());
     assert!(animals.census.balance(species(&park.tables, DEER).diet) < 0);
-    // Season roll, the halving coin (heads: brood ⌈2/2⌉ = 1), then rand(2) young.
-    park.state.rng = rng_where(&[(8, &|d| d < 7), (2, &|d| d == 0), (2, &|d| d == 1)]);
+    assert!(animals.census.short_of_food(species(&park.tables, DEER).diet, 1));
+    // Season roll, rand(3) young = 2, then the halving coin (heads: ⌈2/2⌉ = 1; R13's order).
+    park.state.rng = rng_where(&[(8, &|d| d < 7), (3, &|d| d == 2), (2, &|d| d == 0)]);
     let born = spawned(&breed(&mut park, &animals, DEER));
     assert_eq!(born.len(), 1);
-    // Tails keeps the brood: rand(3).
+    // Tails keeps the drawn brood.
     let mut park = Park::new();
     let deer = park.animal(DEER, tile(10, 10), Dir::Se);
     park.set_age(deer, 30);
-    park.state.rng = rng_where(&[(8, &|d| d < 7), (2, &|d| d == 1), (3, &|d| d == 2)]);
+    park.state.rng = rng_where(&[(8, &|d| d < 7), (3, &|d| d == 2), (2, &|d| d == 1)]);
     assert_eq!(spawned(&breed(&mut park, &animals, DEER)).len(), 2);
+    // The coin is drawn even when n = 0: the season roll, rand(3) = 0 and the coin.
+    let mut park = Park::new();
+    let deer = park.animal(DEER, tile(10, 10), Dir::Se);
+    park.set_age(deer, 30);
+    park.state.rng = rng_where(&[(8, &|d| d < 7), (3, &|d| d == 0)]);
+    let mut after = park.state.rng;
+    for n in [8, 3, 2] {
+        after.below(n);
+    }
+    assert_eq!(spawned(&breed(&mut park, &animals, DEER)).len(), 0);
+    assert_eq!(park.state.rng, after);
+}
+
+#[test]
+fn the_shortage_quotient_is_unsigned_then_read_as_signed() {
+    let mut park = Park::new();
+    park.animal(DEER, tile(20, 20), Dir::Se);
+    park.animal(DEER, tile(21, 20), Dir::Se);
+    let census = FoodCensus::take(&park.world());
+    let diet = 1 << 4;
+    assert!(census.balance(diet) < 0);
+    assert!(census.short_of_food(diet, 1), "alone: negative");
+    assert!(!census.short_of_food(diet, 2), "two: the unsigned quotient is positive");
+    assert!(!census.short_of_food(diet, 0));
+    assert!(!census.short_of_food(0, 1), "no diet: balance 0");
 }
 
 #[test]

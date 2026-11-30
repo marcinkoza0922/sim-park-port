@@ -15,7 +15,7 @@ const SCRIPT: &str = include_str!("../scripts/rizzo.sim");
 
 /// The state hash at the end of the Rizzo scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const RIZZO_HASH: u64 = 0xb782_4665_ee76_3abb;
+const RIZZO_HASH: u64 = 0x5c6f_1f56_65db_49d6;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {

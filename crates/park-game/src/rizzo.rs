@@ -21,7 +21,7 @@ use park_sim::{Appearance, AppearanceSide, Command, Event, SnackScene};
 
 use self::clip::Clip;
 use self::layout::{Layout, Video};
-use self::play::{Picture, Player, Step};
+use self::play::{Frame, Part, Picture, Player, Step};
 use self::voice::VoiceChannel;
 use crate::common::Common;
 use crate::sound::{VoiceClip, id};
@@ -70,6 +70,9 @@ pub struct RizzoShell {
     /// A press hit the peek: it ends on the next update.
     clicked: bool,
     appearance: Option<(Player, AppearanceSide)>,
+    /// What an appearance left on screen (a dismissed snack scene's last frame), with the
+    /// park view's origin when it was left: it stays until the park view next redraws there.
+    residue: Option<(Frame, Option<(i32, i32)>)>,
     last_update: Option<u64>,
 }
 
@@ -120,6 +123,7 @@ impl RizzoShell {
                     self.voice.say(VoiceClip::Rizzo(*call), c.now, &mut c.sounds);
                 }
                 Event::RizzoAppearance(a) => {
+                    self.residue = None;
                     let player = self.player(a, c);
                     self.appearance = Some((player, a.side));
                 }
@@ -160,6 +164,7 @@ impl RizzoShell {
                 self.voice.say(VoiceClip::Rizzo(clip), now, &mut c.sounds);
             }
             if cue.done {
+                self.residue = player.residue().map(|f| (f, None));
                 self.appearance = None;
                 out.push(Command::RizzoDone);
             }
@@ -175,9 +180,44 @@ impl RizzoShell {
         out
     }
 
+    /// The park view, every update: a leftover frame goes once the park view redraws its
+    /// area, which the port takes as a scroll or an overlay (map, PDA) opening.
+    pub fn view(&mut self, origin: (i32, i32), overlay: bool) {
+        if let Some((_, seen)) = &mut self.residue {
+            match seen {
+                None if !overlay => *seen = Some(origin),
+                Some(o) if *o == origin && !overlay => {}
+                _ => self.residue = None,
+            }
+        }
+    }
+
+    /// What an appearance left on screen, if anything (tests, traces).
+    pub fn residue(&self) -> Option<&Frame> {
+        self.residue.as_ref().map(|(f, _)| f)
+    }
+
     /// Draws the peek or Rizzo over the screen.
     pub fn draw(&self, fb: &mut Framebuffer, c: &Common) {
+        if let Some((f, _)) = &self.residue {
+            f.clip.draw(fb, f.frame, f.at.0, f.at.1);
+        }
         if let Some((player, side)) = &self.appearance {
+            // The snack scene's last frame outside his area (which speech repaints) and
+            // outside the video on screen (the exit paints over it).
+            if let Some(f) = &player.leftover {
+                let inside = |(x, y, w, h): (i32, i32, i32, i32), px: i64, py: i64| {
+                    (i64::from(x)..i64::from(x) + i64::from(w)).contains(&px)
+                        && (i64::from(y)..i64::from(y) + i64::from(h)).contains(&py)
+                };
+                let video = match &player.picture {
+                    Picture::Video { clip, at, .. } => Some(clip.rect(at.0, at.1)),
+                    _ => None,
+                };
+                f.clip.draw_where(fb, f.frame, f.at.0, f.at.1, |px, py| {
+                    !inside(player.area, px, py) && video.is_none_or(|v| !inside(v, px, py))
+                });
+            }
             match &player.picture {
                 Picture::None => {}
                 Picture::Video { clip, frame, at } => clip.draw(fb, *frame, at.0, at.1),
@@ -208,21 +248,21 @@ impl RizzoShell {
         // Loaded now so drawing finds them.
         self.video(Video::Body, c);
         self.video(Video::Head, c);
-        let mut video = |v: Video, sound: Option<u32>, clear: bool, exit: bool| {
+        let mut video = |v: Video, sound: Option<u32>, part: Part| {
             let clip = self.video(v, c);
             let at = layout.place(v, clip.as_deref());
-            Step::Video { clip, at, sound, clear, exit }
+            Step::Video { clip, at, sound, part }
         };
         let bottom = a.side == AppearanceSide::Bottom;
         let mut steps = vec![];
-        steps.push(video(if bottom { Video::Heave } else { Video::JumpIn }, None, false, false));
+        steps.push(video(if bottom { Video::Heave } else { Video::JumpIn }, None, Part::Entry));
         steps.push(Step::Pause);
         if let Some(snack) = a.snack.filter(|_| bottom) {
             let v = match snack {
                 SnackScene::Pictee => Video::Pictee,
                 SnackScene::CatchFly => Video::CatchFly,
             };
-            steps.push(video(v, None, true, false));
+            steps.push(video(v, None, Part::Snack));
             steps.push(builtin(SNACK_LINE));
             steps.push(Step::Pause);
         }
@@ -236,8 +276,10 @@ impl RizzoShell {
         }
         steps.push(Step::Pause);
         let exit = if bottom { Video::JumpAway } else { Video::JumpOut };
-        steps.push(video(exit, Some(a.exit_sound), true, true));
-        Player::new(steps, builtin_parts(a.farewell))
+        steps.push(video(exit, Some(a.exit_sound), Part::Exit));
+        let (x, y) = layout.origin(a.side);
+        let area = (x, y, layout::AREA.0, layout::AREA.1);
+        Player::new(steps, builtin_parts(a.farewell), area)
     }
 }
 

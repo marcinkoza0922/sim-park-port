@@ -20,7 +20,7 @@ pub fn pay_eco_awards(world: &mut World<'_>, amount: Money) {
 /// The player left message `id` by `action` (`events.md` §4.3). First the read-pay rule: an
 /// unread paying message pays into Eco Awards. Then Leave, Back and No mark it read, Delete
 /// removes it, and Yes accepts (on an unanswered Yes/No message) and marks it answered and
-/// read, unless a rental aborted (then nothing is marked). An unknown id does nothing.
+/// read. An unknown id does nothing.
 pub fn leave(world: &mut World<'_>, id: MailId, action: MailAction) {
     let Some(message) = world.state.mailbox.get(id).copied() else { return };
     if !message.read
@@ -37,9 +37,7 @@ pub fn leave(world: &mut World<'_>, id: MailId, action: MailAction) {
         // Yes and No are shown only on an unanswered Yes/No message; anything else just reads.
         MailAction::Yes => match accept_of(message.entry).filter(|_| !message.answered) {
             Some(accept) => {
-                if !apply(world, accept) {
-                    return;
-                }
+                apply(world, accept);
                 true
             }
             None => false,
@@ -51,8 +49,8 @@ pub fn leave(world: &mut World<'_>, id: MailId, action: MailAction) {
     }
 }
 
-/// What Yes does (`events.md` §4.4). False when a rental aborted: someone found no tile.
-pub fn apply(world: &mut World<'_>, accept: Accept) -> bool {
+/// What Yes does (`events.md` §4.4).
+pub fn apply(world: &mut World<'_>, accept: Accept) {
     match accept {
         Accept::Rental(terms) => rental(world, terms),
         Accept::Gift { species, units } => {
@@ -62,37 +60,32 @@ pub fn apply(world: &mut World<'_>, accept: Accept) -> bool {
             } else {
                 free.insert(species, units);
             }
-            true
         }
         Accept::Camping(fee) => {
             let budget = &mut world.state.view.budget;
             budget.park_revenue = budget.park_revenue.saturating_add(fee);
             let money = world.state.view.money.saturating_add(fee);
             world.set_money(money);
-            true
         }
-        Accept::Nothing => true,
+        Accept::Nothing => {}
     }
 }
 
 /// A gazebo rental (`events.md` §4.5): the sound is queued first (even with no Gazebo), then
 /// the individuals are placed around a random Gazebo and the fee paid. With no Gazebo nothing
-/// else happens, and the message still counts as answered; an aborted rental pays nothing.
-fn rental(world: &mut World<'_>, terms: RentalTerms) -> bool {
+/// else happens. A rental whose individual finds no tile stops placing and finishes as usual:
+/// the fee is paid (R13). Either way the message counts as answered.
+fn rental(world: &mut World<'_>, terms: RentalTerms) {
     world.emit(Event::FacilitySound { sound: terms.sound, facility: GAZEBO });
     match rent_gazebo(world, terms.individual, terms.count) {
-        Rental::Placed => {
-            pay_eco_awards(world, terms.fee);
-            true
-        }
-        Rental::NoGazebo => true,
-        Rental::Failed { .. } => false,
+        Rental::Placed | Rental::Failed { .. } => pay_eco_awards(world, terms.fee),
+        Rental::NoGazebo => {}
     }
 }
 
 /// The EMAIL cheat (`events.md` Edge cases): accepts every Yes/No message in the mailbox,
-/// newest first, answered or not, read or not, without marking any. An aborted rental
-/// doesn't stop the others (the spec doesn't say; decided).
+/// newest first, answered or not, read or not, without marking any. A rental that finds no
+/// tile finishes as usual, so the cheat goes on (`events.md` question 2).
 pub fn accept_all(world: &mut World<'_>) {
     let accepts: Vec<Accept> =
         world.state.mailbox.messages().iter().filter_map(|m| accept_of(m.entry)).collect();

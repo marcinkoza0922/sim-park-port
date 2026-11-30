@@ -163,6 +163,26 @@ fn animals_report_by_food_types_and_the_unhappy_ones_by_cause() {
 }
 
 #[test]
+fn after_a_load_every_non_zero_cause_qualifies() {
+    // *U* isn't saved (`animals.md` §13, R13): θ = 0 until the next final pass.
+    let mut sim = sim();
+    let shrub = add(&mut sim, POOR_SHRUB, 1, (10, 10))[0];
+    set_health(&mut sim, shrub, 1);
+    let b = shrub.0 & 1;
+    // Disturbance 2 and starvation 2 are not above θ = 2 before the save.
+    sim.state.tallies.insert(POOR_SHRUB, tally([0.0, 3.0, 2.0, 3.0, 2.0]));
+    let clips = report(&mut sim, shrub);
+    assert!(!clips.contains(&(3021 + b)), "{clips:?}");
+    let mut loaded = Sim::load(sim.tables().clone(), &sim.save()).unwrap();
+    assert_eq!(threshold(&loaded.tally(POOR_SHRUB)).to_bits(), 0);
+    let clips = report(&mut loaded, shrub);
+    assert_eq!(clips[..3], [28_056, 3000 + b, 3032 + b]);
+    assert_eq!(clips[3], 3021 + b, "disturbance now qualifies");
+    assert!([3016 + b, 3018, 3019 + b].contains(&clips[4]), "{clips:?}");
+    assert!([3004 + b, 3009 + b, 3011 + b, 3015].contains(&clips[5]), "{clips:?}");
+}
+
+#[test]
 fn theta_is_a_fifth_rounded_to_single_precision() {
     let t = Tally { total: 10.0, ..Tally::default() };
     assert_eq!(threshold(&t).to_bits(), 2.0f32.to_bits());

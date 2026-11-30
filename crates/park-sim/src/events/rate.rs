@@ -21,8 +21,8 @@ pub fn coin(world: &mut World<'_>) -> bool {
 }
 
 /// Whether the park meets the criteria for the class after `class` (`events.md` §3.1), from
-/// the census and the identification count *I*. `None` when *N* = 0 (nothing is rated) and
-/// at Elk (no next class). Shares are compared exactly in integers (*G*/*N* ≥ 0.75 as
+/// the census and the identification count *I*. `None` when *N* = 0 and at Elk (no next
+/// class); both rate the source 0, the mail and the Rizzo side alike. Shares are compared exactly in integers (*G*/*N* ≥ 0.75 as
 /// 100 *G* ≥ 75 *N*).
 pub fn promotion_due(census: &Census, class: RangerClass, identified: u32) -> Option<bool> {
     let c = census;

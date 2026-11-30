@@ -17,7 +17,7 @@ const SCRIPT: &str = include_str!("../scripts/plants.sim");
 
 /// The state hash at the end of the plants scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const PLANTS_HASH: u64 = 0x0e77_5934_7fae_1c6a;
+const PLANTS_HASH: u64 = 0x6e74_9565_3d18_2d02;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
@@ -92,8 +92,11 @@ fn plants_scenario_is_stable_plausible_and_replays() {
     let counts = census(sim);
     let live = |n: u16| counts.get(&n).map_or(0, |c| c.0);
     let all = |n: u16| counts.get(&n).map_or(0, |c| c.0 + c.1);
-    for (n, at_least) in [(77, 50), (59, 50), (81, 10), (79, 5)] {
-        assert!(live(n) >= at_least, "type {n}: {:?}", counts.get(&n));
+    // (3H loosened the counts from 50, 50, 10 and 5: on R13's draws the grazed blueberries
+    // are down to 10, and across map seeds bluebells end anywhere from 12 to 300. Five
+    // from one planted shows the seeding.)
+    for n in [77, 59, 81, 79] {
+        assert!(live(n) >= 5, "type {n}: {:?}", counts.get(&n));
     }
     assert!(all(1) >= 10, "elm saplings: {:?}", counts.get(&1));
     // Cattails stay on water.

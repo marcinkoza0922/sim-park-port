@@ -50,10 +50,10 @@ pub fn breed(world: &mut World<'_>, species: &Species, census: &FoodCensus) {
     }
     let month = u8::try_from(world.state.view.calendar.month()).unwrap_or(0);
     let in_season = natural.breeds_in(month);
-    // Food-shortage brood halving (`objects.md` quirks): the diet's census balance divided by
-    // the population as an unsigned number is negative only for a lone individual.
-    let short =
-        world.state.view.live_count(species.object_type) == 1 && census.balance(species.diet) < 0;
+    // Food-shortage brood halving (`objects.md` quirks, `animals.md` question 1): computed
+    // once, before the individuals, on the live count at this moment.
+    let live = world.state.view.live_count(species.object_type);
+    let short = census.short_of_food(species.diet, live);
     let mut visited = 0u32;
     each_individual(world, species.object_type, |world, id| {
         visited += 1;
@@ -67,8 +67,12 @@ pub fn breed(world: &mut World<'_>, species: &Species, census: &FoodCensus) {
         if !season || individual.age <= BREEDING_AGE || individual.health <= max - max / 4 {
             return;
         }
-        let most = if short && world.state.rng.below(2) == 0 { brood.div_ceil(2) } else { brood };
-        let n = world.state.rng.below(most + 1);
+        // The brood draw, then (short of food only) the coin, drawn even when n = 0; heads
+        // halves the drawn n, rounding up (R13).
+        let mut n = world.state.rng.below(brood + 1);
+        if short && world.state.rng.below(2) == 0 {
+            n = n.div_ceil(2);
+        }
         let Some(parent) = world.state.view.creature(id).map(|c| c.tile) else { return };
         for _ in 0..n {
             place_offspring(world, species, offspring, parent);

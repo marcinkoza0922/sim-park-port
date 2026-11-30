@@ -60,19 +60,42 @@ pub struct Row {
     pub marks: Marks,
 }
 
-/// The rows of one list: every available plant (or animal) with a population, highest count
-/// first (equal counts in type order).
+/// The rows of one list: every available plant (or animal) with a population, in the order
+/// [`census_order`] leaves plants and animals together.
 pub fn rows(cat: &Catalogue, plants: bool) -> Vec<Row> {
-    let mut present: Vec<&Species> = cat
-        .iter()
-        .filter(|s| if plants { s.is_plant() } else { s.is_animal() })
-        .filter(|s| s.available && s.population > 0)
-        .collect();
-    present.sort_by_key(|s| std::cmp::Reverse(s.population));
-    present
+    let present: Vec<&Species> =
+        cat.iter().filter(|s| s.is_natural() && s.available && s.population > 0).collect();
+    census_order(present, |s| s.population)
         .into_iter()
+        .filter(|s| if plants { s.is_plant() } else { s.is_animal() })
         .map(|s| Row { text: format!("{} ({})", s.name, s.population), marks: marks(s) })
         .collect()
+}
+
+/// The census sort (`pda.md` Park Census, R13 question 4), not a stable sort: walk the list
+/// from the head comparing each entry with the one after it; one with a smaller count than
+/// its successor moves to the end, and the walk carries on from that successor. A walk runs to
+/// the list's current end (entries moved earlier in the same walk are compared again); walks
+/// repeat until one moves nothing. Highest count first; equal counts in the order the moves
+/// leave them. `items` comes in type order.
+pub fn census_order<T>(mut items: Vec<T>, count: impl Fn(&T) -> u32) -> Vec<T> {
+    loop {
+        let mut moved = false;
+        let mut i = 0;
+        // At a fixed `i` every move puts a larger count there, so each walk ends.
+        while let (Some(a), Some(b)) = (items.get(i), items.get(i + 1)) {
+            if count(a) < count(b) {
+                let item = items.remove(i);
+                items.push(item);
+                moved = true;
+            } else {
+                i += 1;
+            }
+        }
+        if !moved {
+            return items;
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -156,7 +179,61 @@ mod tests {
     use crate::pda::identa::tests::species;
 
     #[test]
-    fn sorted_by_count_then_type_order() {
+    fn census_order_reproduces_the_observed_columns() {
+        // R13's park (`pda.md` question 4), in type order.
+        let park = [
+            (51, "Alder", 4, true),
+            (58, "Bearberry", 3, true),
+            (77, "Bluebell", 3, true),
+            (86, "Buffalo Grass", 1, true),
+            (101, "Armadillo", 4, false),
+            (102, "Bat", 4, false),
+            (106, "Bobcat", 1, false),
+            (130, "Blue Jay", 4, false),
+            (131, "Bluebird", 4, false),
+            (141, "Hawk", 1, false),
+            (155, "Warbler", 1, false),
+            (157, "Alligator", 1, false),
+            (171, "Box Turtle", 4, false),
+        ];
+        let mut list: Vec<Species> = (1..=171).map(|t| species(t, Category::Mammal, 0)).collect();
+        for (t, name, count, plant) in park {
+            let category = if plant { Category::Tree } else { Category::Mammal };
+            let s = &mut list[usize::from(t) - 1];
+            *s = species(t, category, count);
+            s.name = name.into();
+        }
+        let cat = Catalogue::new(list);
+        let names = |plants| -> Vec<String> {
+            let rows = rows(&cat, plants).into_iter();
+            rows.map(|r| r.text.split(" (").next().unwrap().to_owned()).collect()
+        };
+        assert_eq!(names(true), ["Alder", "Bluebell", "Bearberry", "Buffalo Grass"]);
+        let animals = [
+            "Armadillo",
+            "Bat",
+            "Blue Jay",
+            "Bluebird",
+            "Box Turtle",
+            "Hawk",
+            "Bobcat",
+            "Alligator",
+            "Warbler",
+        ];
+        assert_eq!(names(false), animals);
+    }
+
+    #[test]
+    fn census_order_is_highest_first() {
+        let counts = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 0, 7];
+        let sorted = census_order(counts.to_vec(), |&c| c);
+        let mut expected = counts.to_vec();
+        expected.sort_by(|a, b| b.cmp(a));
+        assert_eq!(sorted, expected);
+    }
+
+    #[test]
+    fn sorted_by_count_plants_and_animals_together() {
         let mut list = vec![
             species(1, Category::GrassOrFlower, 1),
             species(2, Category::GrassOrFlower, 3),
@@ -184,6 +261,9 @@ mod tests {
         assert_eq!(marks(&s), Marks { red: true, mouth: true, skull: true });
         s.tallies.predation = 8.0;
         assert_eq!(marks(&s), Marks { red: true, mouth: false, skull: true });
+        s.tallies.total = 0.0;
+        assert_eq!(marks(&s), Marks::default(), "after a load U is 0 (R13): no marks");
+        s.tallies.total = 41.0;
         s.live = 0;
         assert_eq!(marks(&s), Marks::default(), "no individuals: no marks");
     }

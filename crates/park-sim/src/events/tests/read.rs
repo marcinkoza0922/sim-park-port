@@ -164,9 +164,9 @@ fn a_rental_without_a_gazebo_does_nothing_but_counts_as_answered() {
 }
 
 #[test]
-fn a_rental_that_finds_no_tile_aborts_unanswered() {
+fn a_rental_that_finds_no_tile_still_pays_and_completes() {
     let mut sim = sim();
-    add(&mut sim, GAZEBO, 1, (60, 60));
+    let gazebo = add(&mut sim, GAZEBO, 1, (60, 60))[0];
     // Water all around the gazebo: no tile within −4 … +5 is land.
     for x in 55..=66 {
         for y in 55..=66 {
@@ -179,11 +179,14 @@ fn a_rental_that_finds_no_tile_aborts_unanswered() {
     }
     let start = money(&sim);
     let id = deliver(&mut sim, 3);
+    let fee = rental_terms(3).unwrap().fee.0;
     mail(&mut sim, id, MailAction::Yes);
-    assert_eq!(money(&sim), start, "no fee");
+    assert_eq!(money(&sim).0, start.0 + fee, "the fee is paid (R13)");
     let m = *sim.mailbox().get(id).unwrap();
-    assert!(!m.read && !m.answered, "the buttons stay");
-    assert_eq!(sim.view().creatures().count(), 0);
+    assert!(m.read && m.answered, "the Yes completes");
+    assert_eq!(sim.view().creatures().count(), 0, "nobody placed");
+    let in_use = sim.view().object(gazebo).unwrap().in_use.unwrap();
+    assert_eq!(in_use.phase, UsePhase::Arriving, "the gazebo arrives");
 }
 
 #[test]

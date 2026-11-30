@@ -1,4 +1,4 @@
-//! The wave 3 park sections of the save (version 4): identified species, graph slots, the
+//! The wave 3 park sections of the save (version 5): identified species, graph slots, the
 //! mailbox, the population histories and the cause tallies. Layout: `docs/design/sim.md`,
 //! Save format.
 
@@ -49,7 +49,6 @@ pub fn write(w: &mut Writer, state: &State) {
         for u in tally.running {
             w.f32(u);
         }
-        w.f32(tally.total);
     }
 }
 
@@ -110,7 +109,8 @@ pub fn read(r: &mut Reader<'_>, state: &mut State) -> Result<(), LoadError> {
         state.histories.insert(t, history);
     }
     last = None;
-    for _ in 0..r.len(2 + 4 * 11)? {
+    // The running total *U* isn't saved: a load starts it at 0 (`animals.md` §13, R13).
+    for _ in 0..r.len(2 + 4 * 10)? {
         let t = object_type(r, "tally")?;
         if last.is_some_and(|l| l >= t) {
             return Err(corrupt("tallies out of order"));
@@ -123,7 +123,6 @@ pub fn read(r: &mut Reader<'_>, state: &mut State) -> Result<(), LoadError> {
         for u in &mut tally.running {
             *u = r.f32()?;
         }
-        tally.total = r.f32()?;
         state.tallies.insert(t, tally);
     }
     Ok(())
