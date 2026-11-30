@@ -14,6 +14,7 @@ otherwise.
 | `BACKGND.DWD`, sounds in `.SPD` (types 5, 10) | DiamondWare digitized audio | [dwd.md](dwd.md) | `park_formats::dwd` |
 | text in `.SPD` (types 1, 2, 6, 7, 8, 9) | animation definitions, encyclopedia, email, lip-sync scripts | todo | — |
 | object table in `.SPD` (type 3) | one record per plantable/placeable object | todo | — |
-| `DATA/*.SMK` | Smacker 2 video (public format; FFmpeg implements it). `SIMPARK.SMK` is a plain Windows BMP despite its name | — | M2 |
+| `DATA/*.SMK` | Smacker 2 video (public format; 19 files, no audio) | [smk.md](smk.md) | `park_smacker` (port of FFmpeg's) |
+| `DATA/SIMPARK.SMK` | the ranger certificate: a plain 8-bit Windows BMP despite its name | [bmp.md](bmp.md) | `park_formats::bmp` |
 | `SIMPARK.INI` | Windows INI: data paths, options | todo | — |
 | `*.PRK` | saved parks | todo | — |

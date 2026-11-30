@@ -7,9 +7,10 @@ binary is a placeholder.
 
 | Crate | Kind | Purpose |
 |---|---|---|
-| `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
-| `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`. |
-| `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd` targets. Nightly only: `cd fuzz && cargo +nightly fuzz run <target>`. |
+| `crates/park-formats` | library | Parsers for the original data: `.SPD` archives (`spd`, with a `Builder` for synthetic test data), sprites (`sprite`), palettes (`palette`), DiamondWare audio (`dwd`), Windows-1252 text (`text`), 8-bit Windows bitmaps (`bmp`), and finding the game files with case-insensitive lookup (`game_dir`). No dependencies beyond `thiserror`. |
+| `crates/park-smacker` | library, **LGPL-2.1-or-later** | Smacker video: a Rust port of FFmpeg 8.1.3's demuxer and video decoder, frame-exact with it. Frames come out as 8-bit indices plus the 256-colour palette. Provenance in its `PROVENANCE.md`; design in `docs/design/video-decoding.md`. |
+| `crates/park-tool` | binary | Command-line inspection and extraction: `ls`, `extract` (PNG/WAV/UTF-8), `sheet` (a sprite group on one image), `wav`, `smk` (video frames to PNG). |
+| `fuzz/` | cargo-fuzz project, outside the workspace | `spd`, `sprite`, `dwd`, `bmp`, `smacker` targets. Nightly only: `cd fuzz && cargo +nightly fuzz run <target>`. |
 
 ## Data flow
 

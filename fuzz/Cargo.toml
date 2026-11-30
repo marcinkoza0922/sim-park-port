@@ -15,6 +15,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 park-formats = { path = "../crates/park-formats" }
+park-smacker = { path = "../crates/park-smacker" }
 
 [[bin]]
 name = "spd"
@@ -33,6 +34,20 @@ bench = false
 [[bin]]
 name = "dwd"
 path = "fuzz_targets/dwd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "smacker"
+path = "fuzz_targets/smacker.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bmp"
+path = "fuzz_targets/bmp.rs"
 test = false
 doc = false
 bench = false
