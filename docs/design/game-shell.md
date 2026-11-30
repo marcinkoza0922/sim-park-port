@@ -8,8 +8,7 @@ of `clock-and-money.md` (R1), §11–§12 of `park-rendering.md` (R2) and "Tools
 screen tour). This note records how the shell is built, the decisions taken where the specs
 are silent, and how each screen compares with the original.
 
-Status: wave 2 (task 2C), built on 2A's `park-sim` and the contract stub of `park-render`:
-until 2B merges the park view draws black and the map previews are blank. The shell only
+Status: wave 2 (task 2C), on 2A's `park-sim` and 2B's `park-render`. The shell only
 consumes their public API.
 
 ## Requirements
@@ -117,19 +116,29 @@ own menu bar and message boxes use a regular 13 px face.
 
 ### Tooltips
 
-R3's placement: font B, black on white, a box 4 px larger than the text, centred on the
-control 5 px below it (cards: 19 px above), kept on screen. The port draws a one-pixel black
-border. A press hides the tooltip until the pointer reaches another control.
+R3's placement, checked against the original: black on white, a box 4 px larger than the
+text, no border, centred on the control (centre = left + width / 2, minus half the box, each
+halved on its own) and 5 px below it, shown at once. Where the original disagrees with R3 the
+port follows what was observed (questions below):
+- the font is Arial 12 regular (`FontId::Small`), not font B (Arial 16): the reference's
+  "Back" box is 31 × 18 with 9 px capitals;
+- the box is kept 1 px inside the right and bottom edges, not 5: a card's tooltip ends on row
+  478 and the Computer button's isn't pushed left;
+- card tooltips are below the card (pushed up by the edge rule), not above.
+The tooltip hides when a tool, card or PDA tab is chosen and reappears only on another control;
+other presses (layer buttons, show/hide toggles) keep it.
 
 ### Menu bar and message boxes
 
 The original shows its Windows menu bar while the pointer is in the top 10 px of an in-game
-screen, and uses Windows message boxes. The port draws both itself in a Windows 95 style
-(system colours 7, 248, 255, 0): the bar appears when the pointer enters the top 10 px and
-stays while it is over the 19 px bar or a menu is open. Menus and items are R3's. Enabled
-now: Park > New, Open..., Save..., Exit; Options > Pause Simulation, Sound Off, Background
-Sounds Off (with check marks). Greyed: Minimize (no platform API), the Disasters menu (wave
-3), Rizzo Off (3G), About (credits not specified). Message boxes are modal, centred, with the
+screen, and uses Windows message boxes. The port draws both itself, the bar in the colours
+seen in the reference (white bar rows 0–18, the open title on blue, palette 41; white drop-downs
+with a grey border and separators, palette 71; 18 px items). It appears when the pointer
+enters the top 10 px and stays while the pointer is over the bar or a menu is open. Menus and
+items are R3's plus Page Setup... and Print... seen in the reference. Enabled now: Park >
+New, Open..., Save..., Exit; Options > Pause Simulation, Sound Off, Background Sounds Off
+(with check marks). Greyed: Minimize (no platform API), Page Setup and Print (no printing),
+the Disasters menu (wave 3), Rizzo Off (3G), About (credits not specified). Message boxes are modal, centred, with the
 original's texts; Enter picks the first button, Escape cancels, a button's initial letter
 picks it.
 
@@ -161,8 +170,9 @@ not needed: loading takes no visible time.
 `INTRO.SMK` and `BOSS.SMK` are found through `[smacker] path` in `SIMPARK.INI` (falling back
 to `DATA`), decoded by `park-smacker` and drawn centred with their own palette. A missing or
 undecodable file counts as finished; the player's rip has 864-byte single blank frames, which
-show black for one frame time. The title (sprite 2) stays 500 ms: the original shows it while
-building its data, which the port has done before the logo.
+show black for one frame time. The title (sprite 2) stays 200 ms: the original shows it while
+building its data (the reference is at the main menu 2.5 s after its window appears, the logo
+taking 2 s), which the port has done before the logo.
 
 ### Saved parks
 
@@ -187,10 +197,17 @@ already gone. See the requests below.
 - The name field takes letters, digits, space and punctuation (and non-ASCII letters, which
   Windows-1252 has), up to 16 characters; each typed character, Backspace and Enter included,
   plays 20072.
-- The climate gauges on the location screen: R3 leaves their drawing unstudied; the port draws
-  the two tubes (sprites 88, 89) with a blue rain column and a red temperature span, and the
-  values from R1's climate table.
-- Tool buttons: Park Map and Computer leave the active tool as it is (only the strip closes).
+- The climate gauges on the location screen (R3 leaves them unstudied) are laid out as
+  measured on four regions: tubes 88 at (510, 198) and 89 at (536, 198); the rain column
+  (palette 210) at x 514–527 ending on row 267, ⌊rain × 66 / 60⌋ rows tall; the temperature
+  span (palette 144) at x 540–546, row 253 − ⌈T / 2⌉ for T °F from the high to the low; the
+  values in Arial 12 centred vertically on the column ends (rain right-aligned to x 505,
+  temperatures from x 555); "Rain" and "in/yr" centred on x 517, "Temp" on 552, "°F" on 544,
+  rows 182 and 276. Values from R1's climate table.
+- "New map" is top-aligned in its rectangle (observed; R3 gives only the right alignment).
+- Tool buttons: Park Map and Computer drop the active tool as well as closing the strip
+  (observed: the arrow cursor after closing them, and the next category click opens its
+  strip).
 - The PDA (task 3F fills it): the body, the welcome page with its text, the tab highlights and
   the page backgrounds that R3 names; clicking outside closes it (20022), tabs play 20029.
 - The card strip shows `Sim::cards` (availability, price with free units, rating).
@@ -205,7 +222,8 @@ already gone. See the requests below.
   both boundary slopes), steps, limits and timing, card paging and memory, card frames and
   captions, date and money formatting, season icons, the map window's geometry, its diamond,
   the origin formula against the ideal inverse and a round trip, cheat words, the mail flag,
-  the PDA frame and tabs, message boxes, the menu bar.
+  the PDA frame and tabs, message boxes, the menu bar, the climate gauges' rows against
+  the original's.
 - `tests/flow.rs` (needs the player's files, skipped otherwise): a headless run from the logo
   through the menus into the park view checking screens, sounds and commands; a key during
   the logo skipping the intro; category tools, the strip, paging, card selection, planting by
@@ -217,8 +235,104 @@ already gone. See the requests below.
 
 ## Comparison with the original
 
-(See below; filled in from the comparison sessions.)
+### Method
+
+1. One input script drives both games. `park-game --script tour.txt --out ours/` runs it
+   headless (seed 1); a throwaway shell loop sends the same lines to `ref-driver` (`click`,
+   `move`, `type`, `sleep`, `shot --cursor`) and saves the reference's screens. The verbs are
+   `ref-driver`'s, so a script reads the same on both sides. Scripts and screenshots stay in
+   the worktree's `target/scratch/`, never in the repository.
+2. `cargo run -p park-game --example shot_diff -- ours.png ref.png out.png [x y w h]` counts
+   differing pixels (whole frame or a rectangle), gives their bounding box, and writes
+   ours | reference | differences in red for inspection.
+3. Where a difference shows, crops are compared pixel by pixel: bounding boxes of one palette
+   colour (text in 151, 110, black), and character maps of a region by colour. That is how the
+   tooltip, gauge, menu and card numbers above were measured.
+
+Known sources of difference that aren't the shell's: the reference renders Arial through
+Wine's font engine, so glyphs differ by a pixel here and there (sizes and positions agree);
+both games generate their maps from different random sequences; the reference's clock runs
+on wall time while the headless run is exact, so dates drift apart in long sessions.
+
+### Results (session 2026-11-30, reference install `~/simpark-reference-2c`)
+
+| Screen | Pixels differing | Verdict |
+|---|---|---|
+| Logo (sprite 1) | 0 | identical |
+| Title / timing | – | the reference reaches the main menu ≤ 2.5 s after its window; the title now stays 200 ms |
+| Main menu, hover colours | 1.0 % | text only: same positions (±1 px), the reference's bold glyphs ~10 % heavier |
+| Name and difficulty | 2.4 % | text only (titles in bold 24 differ by a few pixels in width); name field exact; tooltip placement exact |
+| Park location (4 regions) | 1.0 % | gauges now match to the pixel (fills, tubes, values); the rest is title and region-name glyphs |
+| Park map choice | 7.7 % | the maps differ (different random sequences); title, "New map" (after top-aligning it), back arrow and target agree |
+| Park view, columns, compass, panel | 0.25 % | identical except the date and money glyphs (see below) |
+| Category tooltip, card strip, page 2, selected card outline, card tooltip | 0.3–2.2 % | identical layout; page 2 of Trees orders four cards differently (a `park-sim` matter, below) |
+| Park map window, layer off, tooltip | 10 % | the maps differ; panel, frame, buttons, button states and the tooltip agree; the view rectangle is 27 rows in the reference, 27–28 in ours |
+| After closing the map | 0.25 % | the left column shows the layer change (R3's suspected quirk doesn't happen); no strip; arrow cursor |
+| PDA welcome | 1.3 % | frame, page and text in place; text glyphs only |
+| Eye | 0.25 % | sprite 9 (closed eye) shows while the panels are hidden: answers R3's open question |
+| Menu bar, Park menu | 0.9 % / 2.4 % | layout and colours close; Wine's menu font is smaller than ours |
+| Exit question | – | "Do you want to save your game before leaving SimPark?" with Yes/No/Cancel, as R3 says; the port's box is centred, Windows' sits top-left |
+
+Observations that settle or contradict a spec or the screen tour:
+- **Tooltips appear at once** (captured 150 ms after hovering), as R3 says; O1's "after about
+  1 s" doesn't hold. Font and edge margin differ from R3 (see Tooltips).
+- **No edge scrolling**: two seconds with the pointer on x = 639 moved nothing, as R2 says; O1
+  reported scrolling there.
+- **Compass timing**: holding "down" 500 ms moved the view 5 steps, holding "up" 300 ms 2
+  steps, which fits a first step after 100 ms better than R2's immediate first step. `ref-driver`
+  adds its own latency, so this is a question, not a change: the port keeps R2's rule.
+- **Date and money**: the reference draws them heavier and about 1 px taller than Arial
+  semibold 12, and their right edges don't line up the same way for different strings ("May
+  '00" ends on x 98, "Jul '01" on 101, both amounts on 100). The port keeps R3's right
+  alignment at the panel's right edge − 2.
+
+## Requests and adapters
+
+- **`park-platform`**: a cursor API (set the pointer to an image with a hotspot, or back to the
+  arrow) for the tool cursors, which need the executable's cursor resources (a PE resource
+  reader in `park-formats`); a way to veto `CloseRequested` so closing the window can ask
+  about saving; minimising the window (Park > Minimize).
+- **`park-sim`**: the email count (the new-mail flag; `reactions::mail_count` returns 0 for
+  now); Trees page 2 order: the reference shows ... White Fir, White Oak, White Pine,
+  Sycamore, while `Sim::cards` sorts Sycamore before White Fir by name.
+- **`park-render`**: none; `draw`, `draw_outline`, `pick` and `overview` are used as is.
+- Local adapters left in the shell: `reactions::mail_count` (above). The card adapter written
+  before 2A merged is gone.
 
 ## Open questions
 
-(See below.)
+- Fonts: the bundled Liberation Sans is the closest free match to Arial, but its bold is lighter
+  than what the reference shows for weights 600 and 900. A heavier face (or synthetic
+  emboldening) could be tried if it matters.
+- The port has no file dialogs: saves go to the save directory under the park's name. A
+  picker belongs with options and settings (wave 4).
+- When exactly the music plays (and whether winter and disaster ambience are other sounds) is
+  open; the port plays `BACKGND.DWD` from the name screen on.
+- D6: which park-view size to choose for a larger window. Everything is laid out from the
+  view's rectangle, but the shell still uses the framebuffer's 640 × 480.
+
+## Questions for research
+
+1. Tooltip font: R3 says font B (Arial 16), the reference shows Arial ~12 (capitals 9 px,
+   "Back" in a 31 × 18 box). Which font does the tooltip window use?
+2. Tooltip edge margin: R3 says right and bottom edges at most screen − 5; the reference keeps a
+   card's tooltip to row 478 and doesn't push the Computer button's (right edge 636). What is
+   the rule?
+3. Card tooltips: R3 lists cards among the controls that may put the tooltip 19 px above; the
+   reference puts them below (pushed up). Which controls use "above", if any?
+4. Park Map and Computer buttons: do they drop the active tool? (The reference shows the arrow
+   after closing them.)
+5. Compass: is the first scroll step taken on the press, or after 100 ms?
+6. Date and money: alignment of the two lines (right edge, centred, or a fixed pen position)
+   and the font's real weight and size.
+7. "New map": the label is top-aligned in the reference; R3 gives right alignment only.
+   Confirm the vertical alignment flags of the launch labels.
+8. Climate gauges: the layout above is measured; is it all hard-coded (positions, 66 px for
+   60 in/yr, 2 °F per pixel, row 253 = 0 °F)?
+9. Name field: does every typed character play 20072, including Backspace and Enter?
+10. Ambient calls: what is the "has a call" flag in the object record (the port uses "sound
+    21000 + type exists"), and which IDs are drawn from (R3 open question 14)?
+11. Music: when does `BACKGND.DWD` start and stop, and what are R1's winter and disaster
+    ambience tracks?
+12. Trees card order: why is Sycamore (types 133, 138, 170) last on page 2 of Trees in the
+    reference, after White Pine? (Sorted only within a range? Appended later?)
