@@ -25,10 +25,7 @@ impl Camera {
     /// Works for off-map positions too (the map edge).
     pub fn anchor(&self, x: i32, y: i32) -> (i32, i32) {
         let (cx, cy) = (x - self.origin.0, y - self.origin.1);
-        (
-            self.viewport.x + HALF_TILE_W * (cx - cy),
-            self.viewport.y + HALF_TILE_H * (cx + cy + 1),
-        )
+        (self.viewport.x + HALF_TILE_W * (cx - cy), self.viewport.y + HALF_TILE_H * (cx + cy + 1))
     }
 
     /// The tile whose diamond contains framebuffer pixel (`fx`, `fy`), possibly off the map.

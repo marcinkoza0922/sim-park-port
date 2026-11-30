@@ -80,22 +80,53 @@ pub fn blit(fb: &mut Framebuffer, sprite: &Sprite, x: i32, y: i32, opts: Blit<'_
     if area.is_empty() {
         return;
     }
-    let (w, fb_w) = (usize::from(sprite.width), fb.width());
+    let to_usize = |v: i32| usize::try_from(v).unwrap_or(0);
+    let (w, fb_w) = (usize::from(sprite.width), to_usize(Rect::of(fb).width));
+    let n = to_usize(area.width);
+    // The first image column drawn (leftmost on screen, or rightmost when mirrored).
+    let first = if opts.mirrored { target.right() - 1 - area.x } else { area.x - target.x };
+    let first = to_usize(first);
     let (indices, opacity) = (sprite.indices(), sprite.opacity());
     let pixels = fb.pixels_mut();
     for sy in area.y..area.bottom() {
-        let src_row = usize::try_from(sy - target.y).unwrap_or(0) * w;
-        let dst_row = usize::try_from(sy).unwrap_or(0) * usize::try_from(fb_w).unwrap_or(0);
-        for sx in area.x..area.right() {
-            let col = if opts.mirrored { target.right() - 1 - sx } else { sx - target.x };
-            let src = src_row + usize::try_from(col).unwrap_or(0);
-            if !opacity.get(src).copied().unwrap_or(false) {
-                continue;
+        let row = to_usize(sy - target.y) * w;
+        let src = if opts.mirrored {
+            row + first + 1 - n..row + first + 1
+        } else {
+            row + first..row + first + n
+        };
+        let dst_start = to_usize(sy) * fb_w + to_usize(area.x);
+        let (Some(src_i), Some(src_o), Some(dst)) =
+            (indices.get(src.clone()), opacity.get(src), pixels.get_mut(dst_start..dst_start + n))
+        else {
+            continue;
+        };
+        if opts.mirrored {
+            copy_row(dst, src_i.iter().rev().zip(src_o.iter().rev()), opts.remap);
+        } else {
+            copy_row(dst, src_i.iter().zip(src_o), opts.remap);
+        }
+    }
+}
+
+/// Copies one row's opaque pixels, through `remap` if given.
+fn copy_row<'s>(
+    dst: &mut [u8],
+    src: impl Iterator<Item = (&'s u8, &'s bool)>,
+    remap: Option<&[u8; 256]>,
+) {
+    match remap {
+        None => {
+            // Branch-free, so the compiler can vectorise it.
+            for (d, (&i, &o)) in dst.iter_mut().zip(src) {
+                *d = if o { i } else { *d };
             }
-            let Some(&index) = indices.get(src) else { continue };
-            let colour = opts.remap.and_then(|r| r.get(usize::from(index)).copied()).unwrap_or(index);
-            if let Some(px) = pixels.get_mut(dst_row + usize::try_from(sx).unwrap_or(0)) {
-                *px = colour;
+        }
+        Some(table) => {
+            for (d, (&i, &o)) in dst.iter_mut().zip(src) {
+                if o {
+                    *d = table.get(usize::from(i)).copied().unwrap_or(i);
+                }
             }
         }
     }
