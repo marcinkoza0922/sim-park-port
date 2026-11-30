@@ -260,10 +260,11 @@ reviewed specs, not just the policy.
   - At most **three** implementation worktrees building at once, with `CARGO_BUILD_JOBS=6`.
   - At most **four** research tasks running Ghidra, each with `MAXMEM=1536M`.
   - At most **one** reference-game instance until 2E lands, then two.
-- **Reference-game lock**: until 2E makes the sound sink per-root, a task takes
-  `mkdir ~/simpark-reference.lock` (atomic) before `ref-driver start`, writes its task ID into
-  `owner` inside it, and removes it after `ref-driver stop`. A task that finds it taken works
-  on something else and retries later.
+- **Reference-game lock** (retired by 2E): every install root (`SIMPARK_REF`) now has its
+  own sound sink and session state, so instances under different roots run side by side with
+  no lock, at most **two** at a time. Before `ref-driver start`, count the running ones with
+  `pactl list short sinks | grep -c simpark_ref_` (one sink per running instance); at two, work
+  on something else and retry later. Never start two instances on the same root.
 - **Batch 1** (after step 0): 2A, 2B, 2C; R5, R6, R7; O2 (reference instance).
   - Launched 2026-11-30 with three research tasks rather than four: with three Rust builds
     and the reference game also running, memory was the limit. R11 moves to batch 2.
