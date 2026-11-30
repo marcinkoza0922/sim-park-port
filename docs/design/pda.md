@@ -55,14 +55,30 @@ and tooltips to them. Each page is a struct with `press`, `draw` and, where need
   search), built by the adapter: per type, name, category, availability, identified mark,
   graph population, own live count, max health, cause tallies, call. The email page drives
   only the `Mail` commands; what a message does (money, gifts, rentals) is the sim's.
-- **Lists** (observed, see Comparison): rows are filled only where complete; the track between
-  the arrows is filled in colour *A*; the thumb shows only when the list scrolls. Items
-  alternate by item index, empty rows by row. The checklist's items start with *B*.
-  Held arrows repeat after 300 ms, then every 100 ms (not specified); a press on the track
-  pages towards it.
-- **Name That Song**: Play Again returns to the set-up keeping the player count and the
-  difficulty (the spec says only "back to the set-up screen"; leaving and reopening the page
-  gives the defaults, as specified).
+- **Lists** (observed, see Comparison; confirmed by R13, `pda.md` questions 1–3 and 9):
+  rows are filled only where complete; the track between the arrows is filled in colour *A*;
+  the thumb shows only when the list scrolls. Items alternate by item index, empty rows by
+  row. The checklist's items start with *B* (R13: its rows are coloured by screen position,
+  which for its two lists at *y* 118 is exactly that swap). An arrow press scrolls one row at
+  once; while held, the arrow gets one tick per 125 ms frame, at least 30 ms after the last
+  tick or the press, and the sixth and later ticks scroll a row (a first repeat 0.65–0.78 s
+  after the press, then 8 rows a second). The port takes its frames on a 125 ms grid of
+  shell time: the original's frames have a phase of their own that a press can't see. A
+  press on the track above or below the thumb scrolls one row, without repeating. Dragging
+  the thumb isn't done yet (R13 says it can be dragged; how its position maps to rows isn't
+  specified).
+- **Name That Song**: Play Again builds a fresh set-up, one player, Easy, as when the page
+  is first built (R13, `pda.md` §10 and question 8; before 3H the port kept the choices).
+- **Park Census order** (R13, `pda.md` Park Census and question 4): plants and animals are
+  sorted together in type order by the census's own procedure (`census::census_order`): walk
+  from the head, moving a species with a smaller count than the one after it to the end and
+  carrying on from that successor, each walk to the list's current end, until a walk moves
+  nothing; then the list is split into the two columns. Highest count first, ties in the order
+  the moves leave them; this reproduces the reference's observed columns (a unit test).
+  Before 3H the port kept equal counts in type order.
+- **Census marks after a load**: the tallies' running total *U* isn't saved (R13,
+  `animals.md` §13), so a census opened after a load and before the next weekly final pass
+  shows no marks; the page needs nothing for it.
 - **The About box** is a field of the park view, drawn over everything (the PDA included),
   with its own 100 ms scroll timer on shell time. While it is up, only OK and the menu bar
   react and typed characters are ignored; the sim keeps ticking. The credits' top line, partly
@@ -133,16 +149,19 @@ at weights 600 and 900 is wider and heavier than Liberation Sans Bold (and, by i
 than Arial Bold), so its multi-line labels break earlier. Positions and line heights agree.
 
 Found by the comparison and adopted (also put to research in `pda.md`, Questions from
-implementation): the list track fill, the unfilled partial row, the checklist's item colours,
-Identa's empty list, the budget balance's vertical centring, the graph x labels' top
-alignment, the years frame under its number, the email header's word positions
-(91, 237, 391, 494; the original pads one label with spaces).
+implementation, and confirmed by R13): the list track fill, the unfilled partial row, the
+checklist's item colours, Identa's empty list, the budget balance's vertical centring (R13:
+every budget label and value is vertically centred, as the port draws them), the graph x
+labels' top alignment, the years frame under its number, the email header's word positions
+(91, 237, 391, 494; the original draws one string with 21, 19 and 13 spaces between the
+words, which gives those positions with its font; the port keeps the four positions so its
+own font's widths don't move them).
 
 Not compared yet (need states the tour doesn't reach): the Identa result boxes, a Yes/No
 message, Name That Song's game-over page.
 
 ## Open questions
 
-- Census order of equal counts (`pda.md` question): the reference shows them neither in type
-  nor in name order; the port keeps type order.
 - Printing (the three print buttons show their tooltips and do nothing).
+- Dragging a list's thumb (R13, `pda.md` §1: the thumb can be dragged): not done; how the
+  pointer's position maps to the rows scrolled isn't in the spec.

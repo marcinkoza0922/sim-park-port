@@ -264,12 +264,23 @@ already gone. See the requests below.
   next step starts where the last one ended. Lines take their type 8 and 9 entries (first
   text line; a missing or bad one is `R1,W99,E`), the others the built-in mouth scripts and
   the rest-pose gesture. The body and head are drawn at Rizzo's origin and origin + (62, 42).
-  Between parts the last picture stays (the entry's last frame during its pause); the snack
-  scene and the exit clear Rizzo first (`rizzo.md` question 3).
+  Between parts the last picture stays (the entry's last frame during its pause). Before the
+  snack scene the park view is redrawn (the entry picture goes), and the scene's last frame
+  stays on screen outside Rizzo's area (196 × 312 at his origin), which speech repaints,
+  through the snack line, greeting and lines, until the exit video paints over it or the
+  final redraw (R13, `rizzo.md` question 3; only `CATFLY01` reaches outside his area, and
+  `JUMPDIS1`'s rectangle covers all of it). The exit clears Rizzo first, which looks the same
+  as the original's composing over the park captured before the appearance.
 - **Dismissal**: any press before the exit starts (one made during a pause counts when the
   pause ends) cuts to the farewell 2200 + *a* with its built-in script, then the end, with no
-  exit video or sound; further presses are ignored. During the snack scene the port stops the
-  scene at once (`rizzo.md` question 4). Keys are ignored while he speaks; during a peek they
+  exit video or sound; further presses are ignored. The snack scene can't be stopped (R13,
+  `rizzo.md` question 4): a press during it gets the farewell in full while the scene is held
+  (its frame stays outside his area), then the park view is redrawn, the scene plays its
+  remaining frames, 2703's sound plays with no picture, and after the 250 ms pause the
+  appearance ends without a redraw. Its last frame then stays over the park view
+  (`RizzoShell::residue`) until the park view next redraws there, which the port takes as
+  the view scrolling or an overlay (map, PDA, About box) opening; the original's own
+  redraws of that area aren't specified. (Before 3H the port stopped the scene at once.) Keys are ignored while he speaks; during a peek they
   reach the cheat buffer, and a RIZME appearance plays over the peek, which resumes after.
 - **The clock stall** (`park/rizzo_stall.rs`): while a peek or an appearance is on screen
   the park view runs no frames (no ticks, scrolling or ambient checks) and the time
