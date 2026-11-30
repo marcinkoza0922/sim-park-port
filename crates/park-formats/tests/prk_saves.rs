@@ -84,6 +84,13 @@ fn every_save_parses_and_matches_the_spec() {
         if let (Some(lo), Some(hi)) = (weeks.iter().min(), weeks.iter().max()) {
             assert!(hi - lo <= 2, "{at}: week counts {weeks:?}");
         }
+        // The cause tallies (R13): nothing feeds old age, and the week's total is the sum.
+        for s in &park.species {
+            assert_eq!(s.running[5], 0, "{at}: {s:?}");
+            let sum: u32 = s.week[..5].iter().map(|&v| u32::from(v)).sum();
+            assert_eq!(sum, u32::from(s.week[5]), "{at}: {s:?}");
+            assert!(s.running.iter().all(|&b| f32::from_bits(b).is_finite()), "{at}");
+        }
 
         for e in &park.emails {
             assert!(e.entry().is_some(), "{at}: {e:?}");

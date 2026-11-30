@@ -26,21 +26,25 @@ pub struct History {
     pub position: u32,
 }
 
+/// The causes of the cause tallies, in the order the record stores them (`animals.md` §13;
+/// R13, `animals.md` question 2).
+pub const CAUSES: [&str; 6] =
+    ["climate", "disturbance", "water", "starvation", "predation", "old age"];
+
 /// The `NSPC` chunk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Species {
     /// +0x00: the object type number.
     pub kind: u32,
-    /// +0x10, +0x14: two 32-bit fields that look like single-precision floats (0 for plants
-    /// and some animals). Meaning unknown.
-    pub unknown10: u32,
-    pub unknown14: u32,
-    /// +0x22, +0x26: two equal small numbers on animals that arrived or have been in the
-    /// park for a while; 0 on plants. Meaning unknown.
-    pub unknown22: u16,
-    pub unknown26: u16,
-    /// +0x28: a bit set; 0x60, 0xd0, 0xe0 seen on plants, 0x88 and 0x8c on animals.
-    pub flags: u16,
+    /// +0x04 … +0x18: the running cause values, single-precision bits, in [`CAUSES`] order
+    /// (old age is always 0). The running total is not saved.
+    pub running: [u32; 6],
+    /// +0x1C … +0x26: the current, not yet folded week's losses per cause (climate,
+    /// disturbance, water, starvation, predation) and their total.
+    pub week: [u16; 6],
+    /// +0x28: a copy of the type's flag byte; a load reads back only bit 0, the "identified"
+    /// mark. Seen: 0x60, 0xd0, 0xe0 on plants, 0x88 and 0x8c on animals.
+    pub flags: u8,
     /// +0x19e: weeks since the game was launched (not reset by a new park). Each week it
     /// goes up by one, then ring *k* samples if it is a multiple of [`RING_PERIOD`]`[k]`.
     pub weeks: u32,
@@ -57,14 +61,15 @@ impl Species {
             return Err(r.error(format!("{} bytes, expected {LEN}", body.len())));
         }
         let kind = r.u32()?;
-        r.bytes(12)?;
-        let unknown10 = r.u32()?;
-        let unknown14 = r.u32()?;
-        r.bytes(0x22 - 0x18)?;
-        let unknown22 = r.u16()?;
-        r.u16()?;
-        let unknown26 = r.u16()?;
-        let flags = r.u16()?;
+        let mut running = [0u32; 6];
+        for v in &mut running {
+            *v = r.u32()?;
+        }
+        let mut week = [0u16; 6];
+        for v in &mut week {
+            *v = r.u16()?;
+        }
+        let flags = r.u8()?;
         r.bytes(HISTORY_OFFSET - r.pos())?;
         let mut rings = Vec::with_capacity(RING_CAPACITY.len());
         for capacity in RING_CAPACITY {
@@ -92,10 +97,8 @@ impl Species {
             .map_err(|v: Vec<History>| r.error(format!("{} histories", v.len())))?;
         Ok(Self {
             kind,
-            unknown10,
-            unknown14,
-            unknown22,
-            unknown26,
+            running,
+            week,
             flags,
             weeks,
             histories,
@@ -114,5 +117,29 @@ impl Species {
         (0..count)
             .filter_map(|i| ring.samples.get((newest + len + 1 + i - count) % len).copied())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prk::build::Builder;
+
+    #[test]
+    fn cause_tallies_sit_after_the_type() {
+        let mut body = Builder::species_body(59, 10, &[3; 10]);
+        // Starvation 19.5 and predation 2 running; this week 5 starvation, total 5; flags.
+        body[0x10..0x14].copy_from_slice(&19.5f32.to_bits().to_le_bytes());
+        body[0x14..0x18].copy_from_slice(&2.0f32.to_bits().to_le_bytes());
+        body[0x22..0x24].copy_from_slice(&5u16.to_le_bytes());
+        body[0x26..0x28].copy_from_slice(&5u16.to_le_bytes());
+        body[0x28] = 0x8d;
+        let s = Species::parse(&body).unwrap();
+        assert_eq!(s.kind, 59);
+        let running = s.running.map(f32::from_bits);
+        assert_eq!(running, [0.0, 0.0, 0.0, 19.5, 2.0, 0.0]);
+        assert_eq!(s.week, [0, 0, 0, 5, 0, 5]);
+        assert_eq!(s.flags, 0x8d);
+        assert_eq!(s.weekly().len(), 10);
     }
 }

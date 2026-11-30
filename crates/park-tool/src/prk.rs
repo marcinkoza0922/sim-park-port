@@ -176,18 +176,16 @@ fn write_individual(out: &mut impl Write, ind: &Individual, name: &str) -> anyho
 
 fn write_species(out: &mut impl Write, s: &Species, name: &str, all: bool) -> anyhow::Result<()> {
     let weekly: Vec<String> = s.weekly().iter().map(u16::to_string).collect();
+    let running: Vec<String> = s.running.iter().map(|&b| f32::from_bits(b).to_string()).collect();
+    let week: Vec<String> = s.week.iter().map(u16::to_string).collect();
     writeln!(
         out,
-        "  {:>3} {:<20} flags {:#06x} u10 {:#010x} ({}) u14 {:#010x} ({}) u22 {} u26 {} weeks {}",
+        "  {:>3} {:<20} flags {:#04x} running [{}] week [{}] weeks {}",
         s.kind,
         name,
         s.flags,
-        s.unknown10,
-        f32::from_bits(s.unknown10),
-        s.unknown14,
-        f32::from_bits(s.unknown14),
-        s.unknown22,
-        s.unknown26,
+        running.join(" "),
+        week.join(" "),
         s.weeks
     )?;
     writeln!(out, "      weekly (oldest first): {}", weekly.join(" "))?;

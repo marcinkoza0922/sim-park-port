@@ -225,15 +225,20 @@ out; sorted by type number. Paths and structures have none. (high)
 | Offset | Size | Field | Confidence |
 |---|---|---|---|
 | 0x00 | u32 | type number | high |
-| 0x04 | 12 | 0 | medium |
-| 0x10 | f32 | probably a cause tally (`animals.md` §13): single precision, halving week by week without new losses; non-zero on animals that starved or fought (a starving Hawk 19.4), so likely the starvation running value (O3b, `ecology-comparison.md`) | low–medium |
-| 0x14 | f32 | probably the predation running value: same behaviour, non-zero on plants that were eaten (decaying to 10⁻¹⁰ months later) (O3b) | low–medium |
-| 0x18 | 10 | 0 | medium |
-| 0x22 | u16 | unknown; 0 on plants, 2–12 on some animals | low |
-| 0x24 | u16 | 0 | medium |
-| 0x26 | u16 | equal to +0x22 in every save | low |
-| 0x28 | u16 | flags: 0x60 (American Elm), 0xd0 (Bearberry), 0xe0 (Bluebell) on plants; 0x88 or 0x8c on animals | low |
-| 0x2a | 12 | 0 | medium |
+| 0x04 | f32 | running cause value (`animals.md` §13, `plants.md` §11): climate | high |
+| 0x08 | f32 | running value: disturbance | high |
+| 0x0c | f32 | running value: water | high |
+| 0x10 | f32 | running value: starvation (the feeding formula's losses and fight damage; a starving Hawk 19.4, O3b) | high |
+| 0x14 | f32 | running value: predation (being eaten; non-zero on eaten plants, decaying to 10⁻¹⁰ months later, O3b) | high |
+| 0x18 | f32 | running value: old age, which nothing feeds: always 0 | high |
+| 0x1c | u16 | this week's losses, not yet folded: climate | high |
+| 0x1e | u16 | this week's losses: disturbance | high |
+| 0x20 | u16 | this week's losses: water | high |
+| 0x22 | u16 | this week's losses: starvation (2–12 on some animals: saves made part-way through a week) | high |
+| 0x24 | u16 | this week's losses: predation | high |
+| 0x26 | u16 | this week's losses: their total (equal to +0x22 in the saves seen) | high |
+| 0x28 | u8 | a copy of the type's flag byte: 0x60 (American Elm), 0xd0 (Bearberry), 0xe0 (Bluebell) on plants; 0x88 or 0x8c on animals. A load reads back only bit 0, the "identified" mark (`pda.md`) | high for the load, low for the other bits |
+| 0x29 | 13 | 0 | medium |
 | 0x36 | 5 rings | population histories, below | high for ring 0, medium for the others |
 | 0x19e | u32 | weeks counter (see below) | high |
 | 0x1a2 | 5 × (u32, u32) | per ring: capacity, position | high |
@@ -248,6 +253,14 @@ out; sorted by type number. Paths and structures have none. (high)
 | 2 | 0xea | 25 | 10 weeks | ≈ 5 years |
 | 3 | 0x11c | 40 | 50 weeks | ≈ 42 years |
 | 4 | 0x16c | 25 | 100 weeks | ≈ 52 years |
+
+**Cause tallies** (answered by R13, `animals.md` question 2; corrected 2026-11-30 from O3b's
+"probably"): the running values are single precision, the week's sums 16-bit. The running
+**total** *U* is not in the record: loading a park clears every tally of every type and
+restores these values, so after a load *U* is 0 until the next weekly final pass. Values are
+kept on the type a loss is recorded on (an animal's land form, a tree's mature stage), so the
+other stages' and forms' records hold zeros. Over the 78 saves of O2 and O3b, old age is
+always 0 and +0x26 is always the sum of +0x1c … +0x24. (high)
 
 Rings 1–4 hold **integer averages** of the oldest entries of the ring before, as `pda.md` §9
 describes (ring 1: the five oldest of ring 0; ring 2: the two oldest of ring 1; and so on), not
@@ -378,7 +391,8 @@ describes for loading.
 ## Open questions
 
 - `EML ` +0x08 (perhaps "declined", if declining was not registered by the click).
-- `NSPC` +0x22, +0x26, +0x28; +0x10 and +0x14 only probably (see the record table).
+- `NSPC` +0x28: what its bits other than bit 0 (identified) are. (+0x04 … +0x26 answered by
+  R13: the cause tallies.)
 - The animal motion codes and facings, against R2 §8 and the animation definitions.
 - The week phase numbering.
 - Exactly where the view is placed when a park is loaded right after launch.
