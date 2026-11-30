@@ -143,6 +143,22 @@ impl FoodCensus {
             .fold(0, i64::saturating_add)
     }
 
+    /// Whether a type whose diet is `diet` and which has `live` individuals is short of food
+    /// for breeding (`animals.md` question 1, R13): the diet's balance kept as an unsigned
+    /// 32-bit number (wrapping), divided, unsigned, by the live count, and the quotient read as
+    /// signed is negative. So only a lone individual with a negative balance is short.
+    pub fn short_of_food(&self, diet: u32, live: usize) -> bool {
+        let Ok(live) = u32::try_from(live) else { return false };
+        if live == 0 {
+            return false;
+        }
+        let low = |v: u64| u32::try_from(v & u64::from(u32::MAX)).unwrap_or(0);
+        let wrapped = (0..16).filter(|g| diet & (1 << g) != 0).fold(0u32, |sum, g| {
+            sum.wrapping_add(low(self.supply(g)).wrapping_sub(low(self.demand(g))))
+        });
+        (wrapped / live).cast_signed() < 0
+    }
+
     /// What remains of the park-wide insect and fish totals.
     pub fn park_pools(&self) -> (u32, u32) {
         (self.insects, self.fish)
