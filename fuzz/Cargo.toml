@@ -99,3 +99,17 @@ path = "fuzz_targets/rizzo_script.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "object_table"
+path = "fuzz_targets/object_table.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ini"
+path = "fuzz_targets/ini.rs"
+test = false
+doc = false
+bench = false

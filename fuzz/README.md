@@ -64,6 +64,11 @@ makes:
   and unknown keys, CRLF and LF, markup, `|` breaks, whitespace around tokens) plus each
   rejection. `call_text` and `rizzo_script` try every group or track, so only blank input is
   rejected by the first and either track may accept for the second.
+- **object_table**: one record of each shape (tree stages, shrub, water flower, flying bird,
+  water form, mammal with an empty name, structures with and without the extra byte) plus the
+  rejections (`docs/formats/object-table.md`).
+- **ini**: the shipped file's shape, comments, quoting, stray lines, path forms and
+  Windows-1252 (`docs/formats/ini.md`); the reader accepts everything.
 
 Every seed is marked valid or invalid. `gen_seeds` (and the unit tests,
 `cargo +nightly test --manifest-path fuzz/Cargo.toml --lib`) fail if a seed no longer parses the

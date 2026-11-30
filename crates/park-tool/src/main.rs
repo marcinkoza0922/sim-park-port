@@ -2,7 +2,9 @@
 
 mod encode;
 mod extract;
+mod ini;
 mod list;
+mod objects;
 mod sheet;
 mod smk;
 mod source;
@@ -96,6 +98,20 @@ enum Command {
         #[arg(long)]
         last: Option<u32>,
     },
+    /// Show the object table (SIMPARK.SPD type 3): one row per object type.
+    Objects {
+        /// Only this type number, with every field
+        #[arg(long)]
+        id: Option<u16>,
+        /// Comma-separated values instead of a table
+        #[arg(long)]
+        csv: bool,
+    },
+    /// Show the parsed SIMPARK.INI and where its paths resolve.
+    Ini {
+        /// INI file [default: SIMPARK.INI in the game directory]
+        file: Option<PathBuf>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -143,6 +159,11 @@ fn run(cli: Cli, out: &mut impl io::Write) -> anyhow::Result<()> {
         Command::Smk { input, out: dir, first, last } => {
             smk::run(out, &input, &dir, smk::Range { first, last })
         }
+        Command::Objects { id, csv } => {
+            let format = if csv { objects::Format::Csv } else { objects::Format::Table };
+            objects::run(out, &source::open(game_dir, "main")?, id, format)
+        }
+        Command::Ini { file } => ini::run(out, game_dir, file.as_deref()),
     }
 }
 
