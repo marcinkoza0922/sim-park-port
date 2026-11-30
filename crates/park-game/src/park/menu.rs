@@ -59,6 +59,7 @@ impl MenuModel for Model {
                 | MenuCmd::Pause
                 | MenuCmd::SoundOff
                 | MenuCmd::MusicOff
+                | MenuCmd::RizzoOff
                 | MenuCmd::About
                 // 3E: the Disasters menu.
                 | MenuCmd::Fire
@@ -128,6 +129,11 @@ impl ParkScreen {
             }
             MenuCmd::SoundOff => c.sounds.set_effects(!c.sounds.effects_on()),
             MenuCmd::MusicOff => c.sounds.set_music(!c.sounds.music_on()),
+            // 3G: toggles Rizzo; the item gets no check mark (`long-runs.md` §8).
+            MenuCmd::RizzoOff => {
+                let on = !c.sim.session().rizzo_on;
+                send(c, Command::SetRizzo(on));
+            }
             // 3E: a disaster at once (paused or not), and the No Disasters toggle.
             MenuCmd::Fire | MenuCmd::Kudzu | MenuCmd::GarbageDump | MenuCmd::AlienInvasion => {
                 if let Some(kind) = disaster(cmd) {
@@ -175,7 +181,7 @@ impl ParkScreen {
     }
 
     /// The tool's action at framebuffer pixel (`x`, `y`) (`interface.md`, Cursor modes).
-    pub(super) fn act(&self, x: i32, y: i32, c: &mut Common) {
+    pub(super) fn act(&mut self, x: i32, y: i32, c: &mut Common) {
         let Some(tool) = self.tool else { return };
         if !matches!(self.overlay, Overlay::None) {
             return;
@@ -200,16 +206,17 @@ impl ParkScreen {
             }
             Tool::Microphone => {
                 let target = pick.creature.or(pick.object);
-                let Some(id) = target else { return };
-                c.sounds.play(id::TOOL);
-                let t = c.sim.view().object(id).map(|o| o.object_type);
-                if t.is_some_and(|t| reactions::is_kudzu(&c.sim, t)) {
-                    c.sounds.play(id::KUDZU);
+                if target.is_none() {
+                    return;
                 }
+                c.sounds.play(id::TOOL);
+                // 3G: what follows (Kudzu's sound, a remark, a report) comes from the sim.
                 Command::Microphone { tile, target }
             }
         };
-        send(c, command);
+        // 3G: microphone reports and remarks go to Rizzo's voice channel.
+        let events = send(c, command);
+        self.rizzo.events(&events, c);
     }
 
     /// The selected card's type for a category tool (from the open strip, else from the
@@ -238,9 +245,11 @@ mod tests {
         };
         assert!(m.checked(MenuCmd::Pause) && !m.checked(MenuCmd::SoundOff));
         assert!(m.checked(MenuCmd::MusicOff));
-        assert!(m.enabled(MenuCmd::Exit) && m.enabled(MenuCmd::Fire));
+        assert!(
+            m.enabled(MenuCmd::Exit) && m.enabled(MenuCmd::Fire) && m.enabled(MenuCmd::RizzoOff)
+        );
         assert!(!m.checked(MenuCmd::Fire) && m.checked(MenuCmd::Kudzu));
         assert!(!m.checked(MenuCmd::GarbageDump) && m.checked(MenuCmd::AlienInvasion));
-        assert!(m.checked(MenuCmd::NoDisasters) && !m.enabled(MenuCmd::RizzoOff));
+        assert!(m.checked(MenuCmd::NoDisasters) && !m.checked(MenuCmd::RizzoOff));
     }
 }

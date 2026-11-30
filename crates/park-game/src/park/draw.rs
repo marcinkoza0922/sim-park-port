@@ -42,6 +42,8 @@ impl ParkScreen {
                 }
             }
         }
+        // 3G: Rizzo's peeks and appearances over the screen, under the menus.
+        self.rizzo.draw(fb, c);
         if let Some(a) = &self.about {
             a.draw(fb, c);
         }

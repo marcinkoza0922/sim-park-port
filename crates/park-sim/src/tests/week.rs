@@ -46,10 +46,14 @@ fn climate_events_follow_continental_cool() {
         for e in week(&mut sim) {
             match e {
                 Event::VegetationChanged(v) => seen.push((sim.view().calendar.step, v)),
+                // Mail and Rizzo's peeks come at the evaluations (3G: the old trajectory
+                // happened to bring no mail).
                 Event::ColdLevelChanged(_)
                 | Event::DateChanged(_)
                 | Event::YearEnd(_)
-                | Event::MoneyChanged(_) => {}
+                | Event::MoneyChanged(_)
+                | Event::MailArrived(_)
+                | Event::RizzoPeek { .. } => {}
                 other => panic!("unexpected {other:?}"),
             }
         }

@@ -415,12 +415,11 @@ leaving, vanishing and replacement).
 
 ### Known transients
 
-- With no Rizzo subsystem yet, a pending terrain hint (three refusals in a row) forces an
+- ~~With no Rizzo subsystem yet, a pending terrain hint (three refusals in a row) forces an
   evaluation on every running tick for as long as Rizzo is on, since nothing clears the
-  hint until an appearance starts. 3D guards its mail step (one at once, then one per
-  120 s while the hint stays pending; "Events and mail (3D)"), so the mailbox isn't flooded,
-  but the ratings still draw and the census (with *D*) is recomputed every tick until 3G
-  clears the hint.
+  hint until an appearance starts.~~ 3G clears it when a try starts, so it forces one
+  evaluation (or, during a try, one per pass until the try ends, as the original does);
+  3D's mail guard is then a no-op.
 - ~~With no visitors subsystem, visitor arrivals are lost.~~ 3C places them.
 
 ### Plants (3A)
@@ -931,6 +930,100 @@ which burn out before spreading: 1/18 per acting tick), and a full burn lasts 68
 Open questions: `hazards.md` "Questions from implementation" 1 (the kudzu note with no
 qualifying species) and 2 (rat placement after 500 refusals).
 
+### Rizzo (3G)
+
+`park-sim/src/rizzo.rs` and `rizzo/` (`rizzo.md` R10; the census of `events.md` §2, the
+tallies of `plants.md` §11 and `animals.md` §13, the report rules of `animals.md` §15,
+remarks of `visitors.md` §9): the `Rizzo` subsystem, **last** in the registry (after
+events, whose mail ratings general mail's Rizzo rating is drawn from). The shell side is in
+[`game-shell.md`](game-shell.md), "Rizzo (3G)".
+
+| Hook | Rule | Module |
+|---|---|---|
+| `evaluate(Census)` | after the events census: *Z* += counted species whose newest 50-year point is 0 after nine ≥ 2; *H* += natural types with a live individual and a starvation tally above 0 | `rate.rs` |
+| `evaluate(Rate)` | the Rizzo rating of all eleven sources in the list's order (§5): jokes `rand(20)`, advice (terrain mode while a hint is pending), promotion (kept at *N* = 0), nature facts, boss, getting started, trampling, general mail (kept during a disaster and 2 times in 3, else the mail rating 2 in 3, else 0), gazebo requests (kept with no Gazebo), the dead reminders 0 | `rate.rs` |
+| `evaluate(Schedule)` | §1: *c* + 1; a try starts when *c* is a multiple of *k* or a hint is pending, Rizzo is on and the try idle: *c* ← 0, peeking, tries 0, the idle timer restarts, the hint is cleared | `schedule.rs` |
+| `evaluate(Pass)` | §1–§2: waiting until the session clock is past the retry time (then peeking, or after six tries *k* ← min(*k* + 1, 5) and idle); peeking: off the park view a failure, else `rand(3)`, `rand(5)` and `Event::RizzoPeek`; both count the try and wait 6 s from this pass; appearing: *k* ← 2, the appearance is built and emitted, the idle timer restarts, the hint is cleared, idle | `schedule.rs`, `appearance.rs` |
+| `evaluate(Rerated)` | RIZME (§11): a bottom appearance from the fresh ratings, the try left alone | `rizzo.rs` |
+| `command` | `Microphone` (§10): a visitor's remark (`visitors::remark`), Kudzu (`MicKudzu`), a plant's or animal's report (`MicReport`); `RizzoPeekEnded { clicked }`; `RizzoDone` | `mic.rs`, `rizzo.rs` |
+| `cheat("RIZME")` | asks for a re-rating; `Event::Cheat` | `rizzo.rs` |
+
+**Park state** (the `rizzo` save section): the line usage records (§4), by clip: count;
+clip u32, uses, period, period counter, maximum uses (u8 each). New and Open start from the
+park's own (a new park none). **Session state** (`save_session`): whether the last rating
+was in terrain mode, whether a peek was shown at the last pass, the last peek's side, which
+appearance the shell is playing (the scheduler's or RIZME's), a pending RIZME. *k*, *c*,
+the try, *Z*, *H* and the ratings are the core's (`Evaluation`).
+
+**Appearance** (§3, §6): the line limit (`rand(5)`), the stable sort, the walk asking each
+source rated above 0 for a line (pick lists in `lines.rs`, the nature facts in `facts.rs`,
+records in `usage.rs`; conditions and their draws are evaluated before the record is
+consulted), with the first line three discarded draws and `rand(32768)` for greeting,
+farewell and exit; then the snack roll (bottom only, `rand(30)`, a coin for the scene) and
+per later line `rand(3)` for a filler and `rand(14)` for which. `Appearance` carries the
+snack and the fillers (a core change, flagged: `SnackScene`, `Appearance::{snack, fillers,
+with_snack, with_fillers}`).
+
+Decisions:
+- **The sim doesn't wait for the shell.** A peek counts as ignored when it is emitted (the
+  try is already waiting, its retry 6 s from the pass); `RizzoPeekEnded { clicked: true }`
+  before the next pass turns it into an appearance, a later answer is ignored. An appearance
+  ends, for the scheduler, when it is built (the try is idle, the hint cleared); the shell
+  plays it while no ticks run, and `RizzoDone` restarts the idle timer (after a scheduled
+  one only) and clears the hint again. So a sim nobody answers (`sim-harness`, a script that
+  never says `peek-ended`) sees every peek ignored, as an unattended original does; the shell
+  sends `Elapsed` for the stall before its answer, so the idle time and the retries see the
+  time Rizzo was on screen.
+- **One state change per pass, but a retry falls through:** a waiting try whose time has
+  come peeks on the same pass, so peeks come 49 ticks (6.125 s) apart without a shell,
+  about 6.1 s apart with one (the stall's `Elapsed` moves the clock).
+- **The terrain hint** is "pending" for the ratings at three refusals (`HINT_AFTER`)
+  whether or not Rizzo is on (only RIZME can then read it); the core forces evaluations only
+  with Rizzo on. With the hint cleared at the start of a try, 3D's mail guard ("Events and
+  mail (3D)") never finds it pending at a mail step and does nothing; it stays as written.
+  Its test now runs with a registry without Rizzo.
+- **Promotion at *N* = 0** keeps its Rizzo rating (literal reading of §5.5; it starts at 1,
+  so an empty park's appearance can say 5004): `rizzo.md` question 1.
+- **RIZME's end** clears a pending hint too (§1 says the hint is cleared when an
+  appearance ends): question 2.
+- **The microphone**: a plant's voice *b* is its handle's low bit, as for animals; a tree
+  stage reports as its mature tree (name, availability, tallies) with its own health; θ is
+  0.2 × *U* computed in double and rounded to single precision; the content extra line's
+  "good" is the card rating for the park's climate. A natural type with no card, a
+  structure, or a facility in use says nothing (the shell's 20010 still plays).
+- **Draw order** where the spec leaves it: ratings in list order after the mail ratings;
+  general mail draws `rand(3)` (kept unless 0) then `rand(3)` (< 2 the mail rating); getting
+  started's coin picks 2000 on heads, 2001 and 2004 likewise; a snack's coin picks `PICTEE`
+  on heads; trampling's `rand(3)` before its walk; the 2606/2607 coins only with four
+  messages or more.
+
+Tests: `rizzo/tests/` on the core's synthetic table plus the species the facts and the
+report name: the scheduler (the first try at the third evaluation with peeks 49 ticks
+apart, *k* 3 → 4 → 5 → 5 over 18 evaluations, a clicked peek and *k* = 2, a late answer,
+other screens, fire eating a due appearance and abandoning a try, Rizzo Off, the terrain
+hint's try and its 2100 line, the storm during a try without mail, the idle timer, RIZME off
+and in a fire and during a waiting try, records across New and Open); every source's rating;
+the records (periods, uses, first limits, the save section); every pick list; building
+(order, limit odds, the greeting draw after three discards, all twelve greeting–exit pairs,
+snack and filler odds, no line); every microphone branch. `sim-harness` runs
+`scripts/rizzo.sim` (`tests/rizzo.rs`, hash `0xb782_4665_ee76_3abb`): five species on the
+M4 map, an ignored first try (six peeks), a clicked peek at the seventh evaluation (7005
+among the lines), a terrain hint (three Water Lilies) with its peek at once and 2100 first,
+the microphone on a new deer and on the elm, RIZME, a try failing on the PDA, a year with
+Rizzo Off, and a last ignored try; the test checks each phase's events.
+
+Scenario checks moved by Rizzo's draws (ratings at every evaluation, tries skipping mail
+steps and clearing hints): M4, plants, animals, visitors, mail and hazards hashes
+re-recorded. Loosened, not re-tuned: plants' elm pair (both died on the new draws; one
+reaching maturity and one dying is checked); animals' "nothing at 200" (the cottontails
+boom to about 390, 3C's one-in-eight boom) became a runaway bound of 1,000; M4's year-end
+money (the bench's visitor sits on the bench at the year-end on the new draws: 19,370 or
+19,380); the core's climate-events test ignores mail and peeks; 3D's mail-odds test runs
+with Rizzo Off (one tick per evaluation would keep tries waiting across evaluations); the
+harness's statement test expects no message.
+
+Open questions: `rizzo.md` "Questions from implementation" 1–4.
+
 ## Decisions made without a spec
 
 Each of these is a reasonable reading where a spec is silent or ambiguous; the ones worth
@@ -1210,7 +1303,12 @@ subsystem rates its sources and makes the mail step at the three evaluations of 
 mailbox; money (`expect money 19380`), the placed objects and dates are unchanged. 3E
 re-recorded it (`0x50ae_1a0a_0d96_142c`): the hazards subsystem rolls for a disaster after
 every week (`rand(4)` and the case's test; no disaster starts in the run), drawing from the
-generator; money, the placed objects and dates are unchanged.
+generator; money, the placed objects and dates are unchanged. 3G re-recorded it
+(`0x9b55_22b7_de02_3f0d`): Rizzo rates his sources at each evaluation (and a peek cycle
+runs at the third, ignored), drawing from the generator; on the new draws the bench's
+visitor is sitting on the bench at the year-end, so it pays nothing (19,370): the script no
+longer expects 19,380 and `tests/m4.rs` accepts either. The placed objects and dates are
+unchanged.
 
 ## Testing
 

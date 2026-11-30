@@ -235,11 +235,25 @@ pub struct Appearance {
     pub farewell: u32,
     /// Exit sound 1800 + *e*.
     pub exit_sound: u32,
+    /// The snack scene before the greeting (bottom side only, 1 in 30), then clip 2703.
+    pub snack: Option<SnackScene>,
+    /// Per line, the filler clip (6000–6013) spoken before it: always `None` for the first
+    /// line, 1 in 3 for the others. As long as `lines`.
+    pub fillers: Vec<Option<u32>>,
+}
+
+/// The rare snack scene of a bottom appearance (`rizzo.md` §6 step 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SnackScene {
+    /// `PICTEE`: Rizzo sits and eats.
+    Pictee,
+    /// `CATFLY01`: Rizzo sits and catches a fly.
+    CatchFly,
 }
 
 impl Appearance {
-    /// An appearance with these clips (for shells and tests outside the crate, which can't
-    /// build a `#[non_exhaustive]` struct).
+    /// An appearance with these clips, no snack and no fillers (for shells and tests outside
+    /// the crate, which can't build a `#[non_exhaustive]` struct).
     pub fn new(
         side: AppearanceSide,
         greeting: u32,
@@ -247,7 +261,23 @@ impl Appearance {
         farewell: u32,
         exit_sound: u32,
     ) -> Self {
-        Self { side, greeting, lines, farewell, exit_sound }
+        let fillers = vec![None; lines.len()];
+        Self { side, greeting, lines, farewell, exit_sound, snack: None, fillers }
+    }
+
+    /// With a snack scene.
+    #[must_use]
+    pub fn with_snack(mut self, snack: Option<SnackScene>) -> Self {
+        self.snack = snack;
+        self
+    }
+
+    /// With these fillers (padded or cut to the number of lines).
+    #[must_use]
+    pub fn with_fillers(mut self, mut fillers: Vec<Option<u32>>) -> Self {
+        fillers.resize(self.lines.len(), None);
+        self.fillers = fillers;
+        self
     }
 }
 

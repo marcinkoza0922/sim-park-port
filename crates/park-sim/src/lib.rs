@@ -30,9 +30,10 @@ mod money;
 mod motion;
 mod object;
 mod paths;
-mod plants;
 mod place;
+mod plants;
 mod remove;
+mod rizzo;
 mod rng;
 mod save;
 mod session;
@@ -60,6 +61,7 @@ pub use clock::{
 };
 pub use command::{
     Appearance, AppearanceSide, Card, Command, Event, GraphSlots, Rating, Refusal, Removal,
+    SnackScene,
 };
 pub use evaluation::{
     Census, EVALUATION_MS, Evaluation, RizzoScheduler, RizzoTry, RunningTotals, Source, Sources,

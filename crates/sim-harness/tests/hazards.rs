@@ -19,7 +19,7 @@ const SCRIPT: &str = include_str!("../scripts/hazards.sim");
 
 /// The state hash at the end of the hazards scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const HAZARDS_HASH: u64 = 0x2611_7d3e_92ae_e5e1;
+const HAZARDS_HASH: u64 = 0xfa24_4dff_44f6_a1dd;
 
 /// The Fire Hydrant of the script.
 const HYDRANT: (i32, i32) = (55, 42);

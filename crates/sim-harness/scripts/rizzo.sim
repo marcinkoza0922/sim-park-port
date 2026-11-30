@@ -1,0 +1,61 @@
+# Rizzo over five years (wave 3, task 3G; docs/design/sim.md "Rizzo (3G)"). Map seed 1996
+# (as M4), an Easy Continental Warm park; (30–50, 30–55) is dry high land on that map.
+# Evaluations come every 120 s of session time (960 ticks): the first on the first tick.
+# Nobody answers a peek here unless the script says so, which counts as ignored.
+seed 1996
+newmap
+newpark "Rizzo Park" easy continental-warm
+
+# A few species to talk about.
+place "American Elm" 30 30
+place "Blueberry" 32 33
+place "Daisy" 34 36
+place "Deer" 30 39
+place "Robin" 32 42
+
+# Evaluations at ticks 0, 960 and 1920: the third starts the first try, six peeks about 6 s
+# apart, all ignored, so the interval goes from 3 to 4 evaluations.
+tick 2400
+expect evaluations 3
+
+# The next try comes at the seventh evaluation (tick 5760): its first peek is clicked, and
+# Rizzo appears on the next tick (the new park's nature fact 7005 among his lines).
+tick 3360
+tick 1
+peek-ended clicked
+tick 1
+rizzo-done
+
+# A terrain hint: three water lilies refused on the same land tile. The next tick makes an
+# evaluation at once, a try starts and the hint is cleared; the peek is clicked and the
+# first line is "This plant needs to be in the water" (2100).
+place "Water Lily" 40 40
+place "Water Lily" 40 40
+place "Water Lily" 40 40
+tick 1
+peek-ended clicked
+tick 1
+rizzo-done
+
+# Microphone reports: on a new deer (content, at full health) and on the elm (handle 1).
+place "Deer" 36 39
+mic 36 39 last
+mic 30 30 1
+
+# RIZME: an appearance at once from the bottom, no peek.
+cheat RIZME
+rizzo-done
+
+# On the PDA the next try fails without peeks; Rizzo Off silences him for a year.
+screen pda
+week 30
+screen park
+rizzo off
+week 48
+rizzo on
+
+# On again: the next try (k = 3 after the failed one) starts at the third evaluation after
+# the PDA's, with peeks nobody answers. To Apr '06 (step 300).
+until 300
+expect step 300
+dump

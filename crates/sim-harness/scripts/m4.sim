@@ -31,7 +31,8 @@ expect objects 8
 
 # Run to the first year-end (Jan '01, step 48) and a little past it.
 until 48
-expect money 19380
+# The year-end pays $10 for the bench's visitor if it is walking then (19380), nothing if
+# it is sitting on the bench (19370): tests/m4.rs accepts both (3G).
 week 2
 expect step 50
 dump

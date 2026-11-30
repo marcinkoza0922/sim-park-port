@@ -12,6 +12,7 @@ pub mod input;
 pub mod launch;
 pub mod park;
 pub mod pda;
+pub mod rizzo;
 pub mod save;
 pub mod screen;
 pub mod shell;

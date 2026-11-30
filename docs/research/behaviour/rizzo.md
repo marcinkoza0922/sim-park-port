@@ -807,4 +807,21 @@ Open questions:
 
 ## Questions from implementation
 
-None yet.
+1. **(3G) The promotion's Rizzo rating at *N* = 0.** §5.5 says nothing is rated when
+   *N* = 0, and §5 that ratings start at 1 and keep their value when not set. Read
+   literally, an empty park's first appearance of a program run can say 5004 ("a promotion
+   email from the boss is waiting") when fewer than three higher sources have a line, with no
+   such email. Does the Rizzo rating stay at its old value (the port's reading), or is it set
+   to 0 as `events.md` question 1 has the port do for the mail rating?
+2. **(3G) The terrain hint after a RIZME appearance.** §1 clears the hint "when an
+   appearance ends"; does that include an appearance RIZME started (the port: yes), or only
+   the scheduler's (whose end also restarts the idle timer)?
+3. **(3G) What is on screen between the parts of an appearance.** During the 250 ms pause
+   after the entry video, is its last frame still shown (the port keeps it), and when the exit
+   video starts, is Rizzo's last speaking picture still under its transparent pixels (the
+   port removes it first; `JUMPDIS1` is larger than his area)? The same for the snack
+   scene's last frame (`CATFLY01` reaches outside his area) once the snack line starts (the
+   port removes it).
+4. **(3G) Dismissed during the snack scene.** The edge case says the scene runs to its end,
+   then 2703 starts with no Rizzo drawn (medium confidence). The port stops the scene and
+   speaks the farewell at once, as for the entry. Is the scene really unstoppable?
