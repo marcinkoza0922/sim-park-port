@@ -32,6 +32,60 @@ fn natural_cards_sort_by_name_people_stuff_keeps_table_order() {
 }
 
 #[test]
+fn the_sort_leaves_the_last_type_at_the_end() {
+    // Table order: Sycamore's record comes last, so it stays after White Pine (`objects.md`,
+    // Sort quirk). Types without a card aren't in the list, so they never take its place.
+    let mut b = TableBuilder::default();
+    let tree = || Natural::new(TREE, LAND, 50);
+    b.natural(10, "White Pine", tree(), true)
+        .natural(11, "American Elm", tree(), true)
+        .natural(12, "Magnolia", tree(), true)
+        .natural(13, "Sycamore", tree(), true)
+        .natural(14, "Cardless", tree(), false)
+        .structure(20, 0, "Swingset", LAND, 100, 2, 1, (0, 1), true)
+        .structure(21, 0, "Bench", LAND, 100, 0, 1, (1, 0), true);
+    let sim = park_with(b.build());
+    let names = |category| {
+        sim.cards(category)
+            .iter()
+            .map(|c| sim.tables().record(c.object_type).unwrap().name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(Category::Tree), ["American Elm", "Magnolia", "White Pine", "Sycamore"]);
+    assert_eq!(names(Category::PeopleStuff), ["Swingset", "Bench"], "table order");
+}
+
+#[test]
+fn merrymerry_lasts_until_the_next_park_unless_wolf() {
+    let mut sim = park();
+    sim.apply(Command::Cheat("MERRYMERRY".into()));
+    assert!(sim.is_available(MERRY_GO_ROUND));
+    let new_park = |sim: &mut crate::Sim| {
+        sim.apply(Command::NewPark {
+            name: "Next".into(),
+            difficulty: crate::Difficulty::Easy,
+            climate: Climate::Maritime,
+        });
+    };
+    new_park(&mut sim);
+    assert!(!sim.merry_cheat() && !sim.is_available(MERRY_GO_ROUND), "Park > New");
+    // Opening a park loses it too; the saved class decides.
+    sim.apply(Command::Cheat("MERRYMERRY".into()));
+    let skink = sim.save();
+    sim.view_mut().ranger_class = RangerClass::Wolf;
+    let wolf = sim.save();
+    sim.open(&skink).unwrap();
+    assert!(!sim.is_available(MERRY_GO_ROUND), "Open, Skink");
+    sim.apply(Command::Cheat("MERRYMERRY".into()));
+    sim.open(&wolf).unwrap();
+    assert!(!sim.merry_cheat() && sim.is_available(MERRY_GO_ROUND), "Open, Wolf");
+    assert_eq!(sim.view().ranger_class, RangerClass::Wolf, "the class is saved");
+    // Park > New starts at Skink again.
+    new_park(&mut sim);
+    assert_eq!(sim.view().ranger_class, RangerClass::Skink);
+}
+
+#[test]
 fn ranger_class_unlocks_the_gated_cards() {
     let mut sim = park();
     let unlocked =

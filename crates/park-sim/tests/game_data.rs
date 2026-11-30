@@ -67,7 +67,19 @@ fn every_category_shows_its_cards() {
                 .iter()
                 .map(|c| tables.record(c.object_type).unwrap().name.as_bytes())
                 .collect();
-            assert!(names.is_sorted(), "{category:?} {names:?}");
+            // Sorted except the category's last type in table order, which stays at the end
+            // (`objects.md`, Sort quirk).
+            let (last, head) = names.split_last().unwrap();
+            assert!(head.is_sorted(), "{category:?} {names:?}");
+            let expected_last = match category {
+                Category::Tree => "Sycamore",
+                Category::Shrub => "Winterberry",
+                Category::GrassOrFlower => "Violet",
+                Category::Mammal => "Wolf",
+                Category::Bird => "Woodpecker",
+                _ => "Snapping Turtle",
+            };
+            assert_eq!(*last, expected_last.as_bytes(), "{category:?}");
         }
         shown += cards.len();
     }

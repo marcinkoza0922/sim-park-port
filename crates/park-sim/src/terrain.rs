@@ -9,21 +9,35 @@ use crate::object::ObjectId;
 use crate::state::World;
 use crate::tile::{Dir, Level, Tile};
 
-/// The edge mask of `tile` from its real edge neighbours (sides off the map never set). The
-/// generator's row-wrap quirk applies only to generated maps; edits use true neighbours
-/// (`docs/design/sim.md`, Edge masks after edits).
+/// The neighbour whose kind decides `tile`'s `dir` side of the edge mask. NE and SW are the
+/// real neighbours (the *y* edges don't wrap). NW and SE are the previous and next tiles in
+/// storage order, as in the map generator: at *x* = 0 the NW side looks at the last tile of
+/// the row above, and at *x* = 127 the SE side at the first tile of the row below
+/// (`objects.md`, Terrain changes; `park-rendering.md` §3).
+pub fn mask_neighbour(tile: Tile, dir: Dir) -> Option<Tile> {
+    match dir {
+        Dir::Ne | Dir::Sw => tile.neighbour(dir),
+        Dir::Nw => tile.index().checked_sub(1).and_then(Tile::from_index),
+        Dir::Se => Tile::from_index(tile.index() + 1),
+    }
+}
+
+/// The edge mask of `tile` with the storage-order neighbours of [`mask_neighbour`], exactly
+/// as the generator computes it.
 pub fn edit_edges(level_at: impl Fn(Tile) -> Level, tile: Tile) -> u8 {
-    edge_mask(level_at(tile), |d| tile.neighbour(d).map(&level_at))
+    edge_mask(level_at(tile), |d| mask_neighbour(tile, d).map(&level_at))
 }
 
 impl World<'_> {
     /// Changes `tile` to `level` and applies the consequences:
     /// - the tile becomes moist if it is now water;
-    /// - its edge mask and its neighbours' are recomputed;
+    /// - its edge mask is recomputed, and each mask neighbour's facing bit is set or cleared
+    ///   (row-wrap neighbours at *x* = 0 and 127, [`mask_neighbour`]);
     /// - objects and creatures on it that can't stand on the new level are removed (a
     ///   structure goes with its whole footprint);
     /// - deep water never touches land along an edge: new land turns deep neighbours shallow,
-    ///   new deep water turns land neighbours shallow, and each such change cascades.
+    ///   new deep water turns land neighbours shallow, and each such change cascades. The
+    ///   cascade uses the real neighbours only: it never crosses the row wrap.
     ///
     /// `cause` is reported for the tile itself; cascaded changes and removals report
     /// [`Removal::Terrain`].
@@ -37,13 +51,7 @@ impl World<'_> {
             terrain.level = new;
             terrain.moist |= new.is_water();
             self.state.view.set_terrain(t, terrain);
-            for n in std::iter::once(t).chain(Dir::ALL.into_iter().filter_map(|d| t.neighbour(d))) {
-                let view = &self.state.view;
-                let edges = edit_edges(|x| view.level(x), n);
-                let mut nt = view.terrain(n);
-                nt.edges = edges;
-                self.state.view.set_terrain(n, nt);
-            }
+            self.update_masks(t);
             self.emit(Event::TerrainChanged { tile: t, level: new, cause });
             self.remove_unsupported(t);
             for d in Dir::ALL {
@@ -55,6 +63,25 @@ impl World<'_> {
                     queue.push_back((n, Level::Shallow, Removal::Terrain));
                 }
             }
+        }
+    }
+
+    /// After `tile`'s level changed: recomputes its own edge mask, and sets or clears the
+    /// facing bit of each mask neighbour (the other bits of a neighbour's mask are left as
+    /// stored).
+    fn update_masks(&mut self, tile: Tile) {
+        let view = &self.state.view;
+        let mut own = view.terrain(tile);
+        own.edges = edit_edges(|x| view.level(x), tile);
+        self.state.view.set_terrain(tile, own);
+        for d in Dir::ALL {
+            let Some(n) = mask_neighbour(tile, d) else { continue };
+            let facing = d.opposite();
+            let view = &self.state.view;
+            let mut nt = view.terrain(n);
+            let bit = edge_mask(nt.level, |e| (e == facing).then_some(own.level));
+            nt.edges = (nt.edges & !facing.bit()) | bit;
+            self.state.view.set_terrain(n, nt);
         }
     }
 

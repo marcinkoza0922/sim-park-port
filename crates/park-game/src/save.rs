@@ -7,8 +7,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use park_sim::{Sim, Tables};
-
 use crate::common::Common;
 
 /// Extension of the port's saved parks.
@@ -48,13 +46,11 @@ pub fn latest(dir: &Path) -> Option<PathBuf> {
         .map(|(_, p)| p)
 }
 
-/// Loads a saved park, replacing the sim. Returns a message for the player on failure.
+/// Loads a saved park into the session's sim (`Sim::open`: the session's free units carry
+/// over, as in the original). Returns a message for the player on failure.
 pub fn open(c: &mut Common, path: &Path) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sim = Sim::load(Tables::from_game_data(&c.data), &bytes)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    c.sim = sim;
-    Ok(())
+    c.sim.open(&bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]
