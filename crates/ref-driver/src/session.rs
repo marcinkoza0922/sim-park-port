@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail, ensure};
 
-use crate::audio;
 use crate::display::{self, GameWindow};
 use crate::paths::Layout;
 use crate::wine;
+use crate::{audio, guard};
 
 /// Where the game runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +35,8 @@ pub struct Session {
     pub pulse_module: Option<u32>,
     /// That sink's name (per install root), if one was loaded.
     pub sink: Option<String>,
+    /// The desktop's default sink when the session started.
+    pub default_sink: Option<String>,
 }
 
 impl Session {
@@ -45,7 +47,9 @@ impl Session {
         };
         let module = self.pulse_module.map_or_else(String::new, |m| format!("pulse_module={m}\n"));
         let sink = self.sink.as_ref().map_or_else(String::new, |s| format!("sink={s}\n"));
-        format!("mode={mode}\npid={}\ndisplay={}\n{module}{sink}", self.pid, self.display)
+        let default =
+            self.default_sink.as_ref().map_or_else(String::new, |s| format!("default_sink={s}\n"));
+        format!("mode={mode}\npid={}\ndisplay={}\n{module}{sink}{default}", self.pid, self.display)
     }
 
     fn parse(text: &str) -> Result<Self> {
@@ -64,6 +68,7 @@ impl Session {
             display: field("display")?.to_owned(),
             pulse_module: optional("pulse_module").map(str::parse).transpose()?,
             sink: optional("sink").map(str::to_owned),
+            default_sink: optional("default_sink").map(str::to_owned),
         })
     }
 
@@ -125,6 +130,7 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
     let mut log = File::create(layout.logs().join("session.log"))?;
 
     let sink = layout.sink_name();
+    let default_sink = audio::default_sink();
     let pulse_module = if opts.sound {
         None
     } else {
@@ -137,6 +143,15 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
         }
     };
     let sink = pulse_module.map(|_| sink);
+    if sink.is_some()
+        && let Some(before) = &default_sink
+    {
+        // Give the sound server a moment to pick a default, then undo it if it took ours.
+        sleep(Duration::from_millis(300));
+        if let Some(taken) = audio::restore_default(before)? {
+            writeln!(log, "ref-driver: default sink became {taken}; set back to {before}")?;
+        }
+    }
 
     let mut cmd = match opts.mode {
         Mode::Headless => {
@@ -152,16 +167,26 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
         .current_dir(&game)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
-        .stderr(log)
+        .stderr(log.try_clone()?)
         .process_group(0);
     wine::configure(&mut cmd, layout);
     if let Some(sink) = &sink {
-        cmd.env("PULSE_SINK", sink);
+        cmd.env("PULSE_SINK", sink).env("PULSE_PROP", audio::STREAM_PROPERTIES);
     }
     let child = cmd.spawn().context("spawning the game (is gamescope/wine installed?)")?;
     let pid = child.id();
     // The child is a group leader that outlives us; `stop` reaps it by process group.
     drop(child);
+    if let Some(sink) = &sink {
+        let guard = guard::Options {
+            sink: sink.clone(),
+            leader: pid,
+            default_before: default_sink.clone(),
+        };
+        if let Err(e) = guard::spawn(layout, &guard) {
+            writeln!(log, "ref-driver: no sound guard ({e:#})")?;
+        }
+    }
 
     let deadline = Instant::now() + opts.timeout;
     let display = match opts.mode {
@@ -178,7 +203,7 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
             sleep(Duration::from_millis(200));
         },
     };
-    let session = Session { mode: opts.mode, pid, display, pulse_module, sink };
+    let session = Session { mode: opts.mode, pid, display, pulse_module, sink, default_sink };
     fs::write(layout.session_file(), session.to_text())?;
     loop {
         if session.window().is_ok() {
@@ -194,6 +219,9 @@ pub fn start(layout: &Layout, opts: &StartOptions) -> Result<Session> {
 /// Stops the session (if any) and every Wine process in the reference prefix.
 pub fn stop(layout: &Layout) -> Result<()> {
     let session = Session::load(layout)?;
+    // End a background recording cleanly before its sink goes away. Best effort: the group
+    // kill below ends it anyway, and its file is valid either way.
+    let _stopped = crate::record::stop_background(layout);
     if let Some(s) = &session {
         let _ = signal_group(s.pid, "TERM");
     }
@@ -220,8 +248,14 @@ pub fn stop(layout: &Layout) -> Result<()> {
     }
 }
 
-fn pid_alive(pid: u32) -> bool {
+/// Whether process `pid` exists.
+pub fn pid_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Milliseconds since the Unix epoch.
+pub fn unix_millis() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
 }
 
 /// Sends `signal` to process group `pid`. Best effort: false if the group was already gone.
@@ -245,10 +279,12 @@ mod tests {
             display: ":3".to_owned(),
             pulse_module: None,
             sink: None,
+            default_sink: None,
         };
         assert_eq!(Session::parse(&s.to_text()).unwrap(), s);
         s.pulse_module = Some(536_870_916);
         s.sink = Some("simpark_ref_x_0123abcd".to_owned());
+        s.default_sink = Some("alsa_output.pci-0000_04_00.1.hdmi-stereo".to_owned());
         assert_eq!(Session::parse(&s.to_text()).unwrap(), s);
         Session::parse("mode=other\npid=1\ndisplay=:0").unwrap_err();
     }
