@@ -14,6 +14,7 @@
 //! | `shot FILE` | writes the frame as PNG (relative to the output directory) |
 //! | `expect SCREEN` | fails unless the screen is `SCREEN` (e.g. `park`, `main-menu`) |
 //! | `trace [LABEL]` | adds a [trace line](Headless::trace_line) to [`Headless::trace`] |
+//! | `focus out` / `focus in` | the window loses or regains activation (the park view's frames stop meanwhile) |
 //!
 //! Each input is followed by 40 ms of shell time, like `ref-driver`'s pause between events
 //! (a `click` holds the press instead of pausing after it).
@@ -230,6 +231,12 @@ impl Headless {
                     }
                     self.trace.push(entry);
                 }
+                // `ref-driver focus-out` / `focus-in`: the window loses or regains activation.
+                "focus" => match rest.trim() {
+                    "out" => self.shell.set_active(false),
+                    "in" => self.shell.set_active(true),
+                    _ => return Err(syntax()),
+                },
                 "expect" => {
                     let got = self.shell.screen.name();
                     if got != rest.trim() {

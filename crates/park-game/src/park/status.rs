@@ -49,20 +49,29 @@ pub fn draw(fb: &mut Framebuffer, c: &Common, layout: &ParkLayout) {
     c.sprite(fb, PANEL, panel.x, panel.y);
     let (sx, sy) = layout.season();
     c.sprite(fb, season_sprite(view.calendar.season()), sx, sy);
-    // Between the icon's right edge and the panel's right edge − 2; upper and lower halves.
-    let left = sx + 28;
-    let right = panel.right() - 2;
-    let half = panel.height / 2;
-    let upper = Rect::new(left, panel.y, right - left, half);
-    let lower = Rect::new(left, panel.y + half, right - left, panel.height - half);
-    for (rect, text) in [(upper, date_text(view.calendar)), (lower, money_text(view.money))] {
-        // The label inset is 2 px; widen so the text ends exactly at the right edge.
-        let r = Rect::new(rect.x - 2, rect.y - 2, rect.width + 4, rect.height + 4);
-        Label::centred(r, &text, FontId::A, colour::PANEL_TEXT)
+    let [date, money] = boxes(panel, sx);
+    for (rect, text) in [(date, date_text(view.calendar)), (money, money_text(view.money))] {
+        Label::centred(rect, &text, FontId::A, colour::PANEL_TEXT)
             .plain()
             .align(HAlign::Right, VAlign::Centre)
             .draw(fb, &c.fonts);
     }
+}
+
+/// The date and money label boxes (`interface.md`, Date and money, R12): from the season
+/// icon's right edge to the panel's right edge − 2, split at the panel's middle row, the date
+/// from the panel's top + 2 and the money to its bottom − 2. On 640 × 480: (39, 10)–(105, 25)
+/// and (39, 25)–(105, 41). Each line is right-aligned (its advance ending 2 px inside, at
+/// x 103) and centred vertically.
+pub fn boxes(panel: Rect, season_x: i32) -> [Rect; 2] {
+    let (left, right) = (season_x + 28, panel.right() - 2);
+    let middle = (panel.y + panel.bottom()).div_euclid(2);
+    let top = panel.y + 2;
+    let bottom = panel.bottom() - 2;
+    [
+        Rect::new(left, top, right - left, middle - top),
+        Rect::new(left, middle, right - left, bottom - middle),
+    ]
 }
 
 #[cfg(test)]
@@ -85,6 +94,19 @@ mod tests {
         assert_eq!(money_text(Money(999)), "$999");
         assert_eq!(money_text(Money(1_000_000)), "$1,000,000");
         assert_eq!(money_text(Money(i32::MIN)), "$-2,147,483,648");
+    }
+
+    #[test]
+    fn label_boxes_follow_r12() {
+        let layout = ParkLayout::new(Rect::new(0, 0, 640, 480));
+        let [date, money] = boxes(layout.panel(), layout.season().0);
+        assert_eq!((date.x, date.y, date.right(), date.bottom()), (39, 10, 105, 25));
+        assert_eq!((money.x, money.y, money.right(), money.bottom()), (39, 25, 105, 41));
+        let fonts = crate::text::Fonts::new();
+        let label =
+            Label::centred(date, "May '00", FontId::A, 110).align(HAlign::Right, VAlign::Centre);
+        let (x, _, _) = label.lines(&fonts)[0];
+        assert_eq!(x + fonts.width(FontId::A, "May '00"), 103, "the advance ends at x 103");
     }
 
     #[test]

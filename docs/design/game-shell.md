@@ -9,7 +9,9 @@ screen tour). This note records how the shell is built, the decisions taken wher
 are silent, and how each screen compares with the original.
 
 Status: wave 2 (task 2C), on 2A's `park-sim` and 2B's `park-render`. The shell only
-consumes their public API.
+consumes their public API. 2I brought it in line with R12's answers (music, frames stopping
+in the background and behind message boxes, the compass's first step, tooltips, labels, the
+date and money boxes).
 
 ## Requirements
 
@@ -72,12 +74,18 @@ down and leaving it starts it again (R3, "Sound system around the menus").
 - One `Game::update` is 25 ms of shell time (`Pacing::fixed(40.0)`). Every timer is in shell
   milliseconds: the 2 s logo, video frames, the 125 ms compass steps, the 125 ms sim tick, the
   5 s mail check and 500 ms flashes, the 10 s ambient calls.
-- The sim ticks when 125 ms of shell time have passed in the park view, unless the park is
-  paused (`Command::SetPaused`) or a message box is up (Windows message boxes are
-  task-modal, so the original's clock stops behind them). The PDA and the map window don't
-  stop the clock (O1 saw time pass in the PDA).
-- The renderer's `RenderTime` is shell time since the park view opened, so idle animation
-  runs while paused, as the contract allows.
+- The park view runs a **frame** every 125 ms of shell time: the compass step, then the sim
+  tick unless the park is paused (`Command::SetPaused`). The PDA and the map window don't
+  stop it (O1 saw time pass in the PDA).
+- **Frames stop** while the window isn't the active application or a message box is open
+  (settled by R12, `clock-and-money.md` "Background and modal dialogs"): the date, the sim,
+  the compass, the fires' animation, the mail check and the ambient calls all stand still,
+  and the time isn't caught up: the next frame comes 125 ms after the return. "Active" is
+  `park-platform`'s `Event::Focus` (and `Suspended`/`Resumed` on Android), kept in
+  `Common::active`; those events already existed, so `park-platform` is unchanged. Headless
+  scripts can say `focus out` and `focus in`, like `ref-driver`.
+- The renderer's `RenderTime` is the time the view has run frames for, so idle animation
+  runs while the park is paused, as the contract allows, but not in the background.
 
 ### Input
 
@@ -116,15 +124,14 @@ own menu bar and message boxes use a regular 13 px face.
 
 ### Tooltips
 
-R3's placement, checked against the original: black on white, a box 4 px larger than the
-text, no border, centred on the control (centre = left + width / 2, minus half the box, each
-halved on its own) and 5 px below it, shown at once. Where the original disagrees with R3 the
-port follows what was observed (questions below):
-- the font is Arial 12 regular (`FontId::Small`), not font B (Arial 16): the reference's
-  "Back" box is 31 × 18 with 9 px capitals;
-- the box is kept 1 px inside the right and bottom edges, not 5: a card's tooltip ends on row
-  478 and the Computer button's isn't pushed left;
-- card tooltips are below the card (pushed up by the edge rule), not above.
+R3's placement as R12 corrected it, which is what 2C had observed: font B, Arial 12 regular
+(the reference's "Back" box is 31 × 18 with 9 px capitals), black on white, a box 4 px
+larger than the text, no border, centred on the control (left = ⌊(left + right) / 2⌋ −
+⌊*w* / 2⌋ − 2) with its top 5 px below the control, shown at once. A box that would reach the
+right or bottom edge is moved to end one pixel before it (a card's tooltip ends on row 478;
+the Computer button's isn't pushed left). Only the PDA's Identa-Species answer buttons (3F)
+put it above, with its top at the control's top − 19; every other control, cards included,
+uses below.
 The tooltip hides when a tool, card or PDA tab is chosen and reappears only on another control;
 other presses (layer buttons, show/hide toggles) keep it.
 
@@ -158,9 +165,11 @@ not needed: loading takes no visible time.
   species (20065; People Stuff refusals are silent), CATSNDOGS (4003), MERRYMERRY (20061).
   Each sound plays at most once per command.
 - The scroll loop 20001 plays at high priority while the compass or the map is held.
-- Music: `BACKGND.DWD` streams and loops from the name screen on, unless Background Sounds
-  Off. R1 mentions separate ambience tracks for winter and disasters, but only one music file
-  exists; which sounds those are is a question for research.
+- **Music** (settled by R12, `interface.md` question 26): `BACKGND.DWD` streams and loops
+  only while the park view is open (new or loaded park), unless Background Sounds Off. The
+  launch screens are silent. Leaving the park view (Park > New, Open, quitting) stops it, and
+  the next park view starts it from the beginning, so Park > Open restarts it. Winter has no
+  track of its own. While any fire exists sound 2005 loops on top (wave 3, 3E).
 - Ambient calls every 10 s (R3): up to 20 random picks among all object types with the
   shell's own generator; the "has a call" flag is taken to be "sound 21000 + type exists".
 - `--mute` and the headless mode open no device.
@@ -196,7 +205,7 @@ already gone. See the requests below.
   the headless mode uses 1.
 - The name field takes letters, digits, space and punctuation (and non-ASCII letters, which
   Windows-1252 has), up to 16 characters; each typed character, Backspace and Enter included,
-  plays 20072.
+  plays 20072 (confirmed by R12, which adds that character 255, ÿ, acts as Backspace).
 - The climate gauges on the location screen (R3 leaves them unstudied) are laid out as
   measured on four regions: tubes 88 at (510, 198) and 89 at (536, 198); the rain column
   (palette 210) at x 514–527 ending on row 267, ⌊rain × 66 / 60⌋ rows tall; the temperature
@@ -204,16 +213,20 @@ already gone. See the requests below.
   values in Arial 12 centred vertically on the column ends (rain right-aligned to x 505,
   temperatures from x 555); "Rain" and "in/yr" centred on x 517, "Temp" on 552, "°F" on 544,
   rows 182 and 276. Values from R1's climate table.
-- "New map" is top-aligned in its rectangle (observed; R3 gives only the right alignment).
+- Labels follow R12's alignment rule (`interface.md`, Text labels): a 2 px inset only at
+  an edge the text is aligned to, none when centred, a multi-line block placed as a whole.
+  "Choose a Park Map" is top-aligned and "New map" right- and top-aligned, as observed.
+  Word wrap in multi-line labels isn't implemented: no launch label needs it.
 - The park map's visible-area rectangle is clipped to the park view, not to the map image:
   near the map's corners it hangs past the image, over the panel (or above it), and the
   layer buttons are drawn over it, its lines showing only through their see-through pixels
   (observed by O2 and O3a: `m4-comparison.md`, difference D; `park-rendering.md` §12).
-- The compass scrolls one step per 125 ms frame, 8 a second, with the first step on the
-  press: observed twice (O2, O3a), against the specs' 100 ms (see the observations below).
+- The compass scrolls one step per 125 ms frame, 8 a second, the first on the first frame
+  after the press (0–125 ms later), and a direction that resumes after the eye or the outer
+  ring steps on the next frame (settled by R12, `park-rendering.md` §11). A hold of
+  1000 ms gives exactly 8 steps.
 - Tool buttons: Park Map and Computer drop the active tool as well as closing the strip
-  (observed: the arrow cursor after closing them, and the next category click opens its
-  strip).
+  (observed, and confirmed by R12).
 - The PDA (task 3F fills it): the body, the welcome page with its text, the tab highlights and
   the page backgrounds that R3 names; clicking outside closes it (20022), tabs play 20029.
 - The card strip shows `Sim::cards` (availability, price with free units, rating).
@@ -229,14 +242,16 @@ already gone. See the requests below.
   captions, date and money formatting, season icons, the map window's geometry, its diamond,
   the origin formula against the ideal inverse and a round trip, cheat words, the mail flag,
   the PDA frame and tabs, message boxes, the menu bar, the climate gauges' rows against
-  the original's.
+  the original's, label alignment (R12's insets), the date and money boxes.
 - `tests/flow.rs` (needs the player's files, skipped otherwise): a headless run from the logo
   through the menus into the park view checking screens, sounds and commands; a key during
   the logo skipping the intro; category tools, the strip, paging, card selection, planting by
   dragging (one `Place` per tile) and the bulldozer (one `Bulldoze` per move); a held compass,
   the eye, the map window moving the view and closing with `SetLayers`, WARBUCKS, and Park >
   Exit in the first week; the map rectangle at the bottom scroll limit, past the image and
-  under the layer buttons.
+  under the layer buttons; frames stopping while the window is inactive and behind a message
+  box (no catch-up); the music only in the park view, restarted by Park > Open and stopped by
+  Park > New.
 - `park-game --script FILE --out DIR [--trace] [--trace-every MS]` runs a script headless and
   writes the `shot` frames (format in `headless.rs`). Trace lines (a `trace [LABEL]` script
   line, or one every MS of shell time) print the shell time, the screen, and with a park
@@ -298,8 +313,8 @@ Observations that settle or contradict a spec or the screen tour:
 - **No edge scrolling**: two seconds with the pointer on x = 639 moved nothing, as R2 says; O1
   reported scrolling there.
 - **Compass timing**: holding "down" 500 ms moved the view 5 steps, holding "up" 300 ms 2
-  steps, which fits a first step after 100 ms better than R2's immediate first step. `ref-driver`
-  adds its own latency, so this is a question, not a change: the port keeps R2's rule.
+  steps. R12 explains both: the first step waits for the next frame (0–125 ms), so a hold of
+  *T* ms gives about 1 + ⌊(*T* − δ) / 125⌋ steps.
 - **Compass speed** (settled by 2H): later runs read the origin from the park map's
   rectangle and found **8 steps per second**, not the specs' 10: 1000 ms held gave 8 steps
   (three times), 2000 ms 16 and 500 ms 4 (O2, `verify-wave1.md` R2 item 4; O3a,
@@ -309,8 +324,11 @@ Observations that settle or contradict a spec or the screen tour:
   question 15).
 - **Date and money**: the reference draws them heavier and about 1 px taller than Arial
   semibold 12, and their right edges don't line up the same way for different strings ("May
-  '00" ends on x 98, "Jul '01" on 101, both amounts on 100). The port keeps R3's right
-  alignment at the panel's right edge − 2.
+  '00" ends on x 98, "Jul '01" on 101, both amounts on 100). R12 explains it: the boxes are
+  (39, 10)–(105, 25) and (39, 25)–(105, 41), each line right-aligned with its **advance**
+  ending at x 103 and centred vertically; where the ink ends depends on the last glyph's
+  side bearing. Since 2I the port uses those boxes (`status::boxes`); before, the text ended
+  at x 105 and sat a pixel off vertically.
 
 ## Requests and adapters
 
@@ -319,8 +337,7 @@ Observations that settle or contradict a spec or the screen tour:
   reader in `park-formats`); a way to veto `CloseRequested` so closing the window can ask
   about saving; minimising the window (Park > Minimize).
 - **`park-sim`**: the email count (the new-mail flag; `reactions::mail_count` returns 0 for
-  now); Trees page 2 order: the reference shows ... White Fir, White Oak, White Pine,
-  Sycamore, while `Sim::cards` sorts Sycamore before White Fir by name.
+  now). (The Trees page 2 order is fixed: R12's sort quirk is in `Sim::cards` since 2I.)
 - **`park-render`**: none; `draw`, `draw_outline`, `pick` and `overview` are used as is.
 - Local adapters left in the shell: `reactions::mail_count` (above). The card adapter written
   before 2A merged is gone.
@@ -332,34 +349,28 @@ Observations that settle or contradict a spec or the screen tour:
   emboldening) could be tried if it matters.
 - The port has no file dialogs: saves go to the save directory under the park's name. A
   picker belongs with options and settings (wave 4).
-- When exactly the music plays (and whether winter and disaster ambience are other sounds) is
-  open; the port plays `BACKGND.DWD` from the name screen on.
 - D6: which park-view size to choose for a larger window. Everything is laid out from the
   view's rectangle, but the shell still uses the framebuffer's 640 × 480.
 
 ## Questions for research
 
-1. Tooltip font: R3 says font B (Arial 16), the reference shows Arial ~12 (capitals 9 px,
-   "Back" in a 31 × 18 box). Which font does the tooltip window use?
-2. Tooltip edge margin: R3 says right and bottom edges at most screen − 5; the reference keeps a
-   card's tooltip to row 478 and doesn't push the Computer button's (right edge 636). What is
-   the rule?
-3. Card tooltips: R3 lists cards among the controls that may put the tooltip 19 px above; the
-   reference puts them below (pushed up). Which controls use "above", if any?
-4. Park Map and Computer buttons: do they drop the active tool? (The reference shows the arrow
-   after closing them.)
-5. Compass: is the first scroll step taken on the press, or one frame (125 ms) later? The
-   port steps once per 125 ms frame from the press (8 a second, as observed).
-6. Date and money: alignment of the two lines (right edge, centred, or a fixed pen position)
-   and the font's real weight and size.
-7. "New map": the label is top-aligned in the reference; R3 gives right alignment only.
-   Confirm the vertical alignment flags of the launch labels.
+Answered by R12 (`interface.md` questions 20–27; struck through) and still open:
+
+1. ~~Tooltip font~~: Arial 12 regular (font B corrected).
+2. ~~Tooltip edge margin~~: a box reaching the edge ends one pixel before it.
+3. ~~Card tooltips~~: below; only the Identa-Species answer buttons put it above.
+4. ~~Park Map and Computer buttons~~: they drop the active tool.
+5. ~~Compass first step~~: on the first frame after the press. Changed in 2I.
+6. ~~Date and money~~: boxes (39, 10)–(105, 25) and (39, 25)–(105, 41), right-aligned with a
+   2 px inset, centred vertically, Arial semibold 12. Changed in 2I.
+7. ~~"New map"~~: top- and right-aligned; every other launch label is centred vertically
+   except "Choose a Park Map" (top).
 8. Climate gauges: the layout above is measured; is it all hard-coded (positions, 66 px for
    60 in/yr, 2 °F per pixel, row 253 = 0 °F)?
-9. Name field: does every typed character play 20072, including Backspace and Enter?
-10. Ambient calls: what is the "has a call" flag in the object record (the port uses "sound
-    21000 + type exists"), and which IDs are drawn from (R3 open question 14)?
-11. Music: when does `BACKGND.DWD` start and stop, and what are R1's winter and disaster
-    ambience tracks?
-12. Trees card order: why is Sycamore (types 133, 138, 170) last on page 2 of Trees in the
-    reference, after White Pine? (Sorted only within a range? Appended later?)
+9. ~~Name field sounds~~: every character plays 20072 first; ÿ also deletes. Added in 2I.
+10. ~~Ambient calls~~: a run-time flag, "sound 21000 + type exists", drawn over all loaded
+    types, as built.
+11. ~~Music~~: park view only, restarted by Open; no winter track; fire adds loop 2005.
+    Changed in 2I.
+12. ~~Trees card order~~: a sort that stops one short (`objects.md` Sort quirk). Fixed in
+    `park-sim` by 2I.

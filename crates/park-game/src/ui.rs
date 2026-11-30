@@ -33,8 +33,12 @@ pub enum VAlign {
     Bottom,
 }
 
-/// A text label (`interface.md`, Text labels): a rectangle, a text whose "|" starts a new
-/// line, a font, a colour and an alignment with a 2-pixel inset.
+/// A text label (`interface.md`, Text labels, as corrected by R12): a rectangle, a text whose
+/// "|" starts a new line, a font, a colour and an alignment. Top, bottom, left and right
+/// alignment keep a 2-pixel inset from the edge; centring has none. A block of *n* lines is
+/// placed as a whole (*n* line heights tall), and each line is aligned horizontally on its
+/// own. (The original's multi-line labels also word-wrap to the rectangle; no launch label
+/// needs it, so the port doesn't.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Label<'a> {
     pub rect: Rect,
@@ -47,7 +51,7 @@ pub struct Label<'a> {
     pub shadow: bool,
 }
 
-/// Label inset on every side.
+/// Label inset from an edge the text is aligned to.
 pub const LABEL_INSET: i32 = 2;
 
 impl<'a> Label<'a> {
@@ -75,29 +79,38 @@ impl<'a> Label<'a> {
         self
     }
 
-    pub fn draw(&self, fb: &mut Framebuffer, fonts: &Fonts) {
-        let inner = Rect::new(
-            self.rect.x + LABEL_INSET,
-            self.rect.y + LABEL_INSET,
-            self.rect.width - 2 * LABEL_INSET,
-            self.rect.height - 2 * LABEL_INSET,
-        );
+    /// Where each line's pen starts (left edge, top of the cell), with its text:
+    /// - top *y* = top + 2, bottom *y* = bottom − *h* − 2, centred *y* = top +
+    ///   ⌊(height − *h*)/2⌋, *h* the block's height;
+    /// - left *x* = left + 2, right *x* = right − *w* − 2, centred *x* = left +
+    ///   ⌊(width − *w*)/2⌋, *w* the line's width.
+    pub fn lines(&self, fonts: &Fonts) -> Vec<(i32, i32, &'a str)> {
+        let r = self.rect;
         let line_h = fonts.line_height(self.font);
         let lines: Vec<&str> = self.text.split('|').collect();
         let block = line_h * i32::try_from(lines.len()).unwrap_or(1);
         let top = match self.v {
-            VAlign::Top => inner.y,
-            VAlign::Centre => inner.y + (inner.height - block) / 2,
-            VAlign::Bottom => inner.bottom() - block,
+            VAlign::Top => r.y + LABEL_INSET,
+            VAlign::Centre => r.y + (r.height - block).div_euclid(2),
+            VAlign::Bottom => r.bottom() - block - LABEL_INSET,
         };
-        for (i, line) in lines.iter().enumerate() {
+        let mut y = top;
+        let mut out = Vec::with_capacity(lines.len());
+        for line in lines {
             let w = fonts.width(self.font, line);
             let x = match self.h {
-                HAlign::Left => inner.x,
-                HAlign::Centre => inner.x + (inner.width - w) / 2,
-                HAlign::Right => inner.right() - w,
+                HAlign::Left => r.x + LABEL_INSET,
+                HAlign::Centre => r.x + (r.width - w).div_euclid(2),
+                HAlign::Right => r.right() - w - LABEL_INSET,
             };
-            let y = top + line_h * i32::try_from(i).unwrap_or(0);
+            out.push((x, y, line));
+            y += line_h;
+        }
+        out
+    }
+
+    pub fn draw(&self, fb: &mut Framebuffer, fonts: &Fonts) {
+        for (x, y, line) in self.lines(fonts) {
             if self.shadow {
                 fonts.draw_shadowed(fb, self.font, x, y, line, self.colour);
             } else {
@@ -212,5 +225,29 @@ mod tests {
         let (first, last) = (rows[0], rows[rows.len() - 1]);
         assert!(first > 15 && last < 85, "{first}..{last}");
         assert!(rows.windows(2).any(|w| w[1] - w[0] > 1), "a gap between the lines");
+    }
+
+    #[test]
+    fn alignment_insets_only_at_the_aligned_edges() {
+        let fonts = Fonts::new();
+        let font = FontId::C;
+        let (w, h) = (fonts.width(font, "New map"), fonts.line_height(font));
+        // "New map": right- and top-aligned (R12: text at y 232, its advance box ending at
+        // x 558).
+        let new_map = Label::centred(ltrb(415, 230, 560, 270), "New map", font, 151)
+            .align(HAlign::Right, VAlign::Top);
+        assert_eq!(new_map.lines(&fonts), [(558 - w, 232, "New map")]);
+        let r = ltrb(10, 20, 111, 61);
+        let at = |h_align, v_align| Label::centred(r, "New map", font, 1).align(h_align, v_align);
+        let centred = at(HAlign::Centre, VAlign::Centre).lines(&fonts)[0];
+        assert_eq!((centred.0, centred.1), (10 + (101 - w) / 2, 20 + (41 - h) / 2), "no inset");
+        let corner = at(HAlign::Left, VAlign::Bottom).lines(&fonts)[0];
+        assert_eq!((corner.0, corner.1), (12, 61 - h - 2));
+        // A two-line block is placed as a whole, one line height apart.
+        let two = Label::centred(r, "Start a|New Park", font, 1).lines(&fonts);
+        assert_eq!(
+            (two[0].1, two[1].1),
+            (20 + (41 - 2 * h).div_euclid(2), 20 + (41 - 2 * h).div_euclid(2) + h)
+        );
     }
 }
