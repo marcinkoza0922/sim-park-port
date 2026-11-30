@@ -226,8 +226,8 @@ out; sorted by type number. Paths and structures have none. (high)
 |---|---|---|---|
 | 0x00 | u32 | type number | high |
 | 0x04 | 12 | 0 | medium |
-| 0x10 | u32 | unknown; mostly 0 on plants, small single-precision floats on animals (0.03, 2.0, 7.0, 8.0, …), changing weekly | low |
-| 0x14 | u32 | unknown, same kind of values | low |
+| 0x10 | f32 | probably a cause tally (`animals.md` §13): single precision, halving week by week without new losses; non-zero on animals that starved or fought (a starving Hawk 19.4), so likely the starvation running value (O3b, `ecology-comparison.md`) | low–medium |
+| 0x14 | f32 | probably the predation running value: same behaviour, non-zero on plants that were eaten (decaying to 10⁻¹⁰ months later) (O3b) | low–medium |
 | 0x18 | 10 | 0 | medium |
 | 0x22 | u16 | unknown; 0 on plants, 2–12 on some animals | low |
 | 0x24 | u16 | 0 | medium |
@@ -241,19 +241,25 @@ out; sorted by type number. Paths and structures have none. (high)
 
 **Population histories.** Five rings of `u16` counts, back to back from 0x36:
 
-| Ring | Offset | Capacity | One sample every | Spans |
+| Ring | Offset | Capacity | One entry per | Spans |
 |---|---|---|---|---|
-| 0 | 0x36 | 50 | week | ≈ 1 year |
+| 0 | 0x36 | 50 | week (the sample) | ≈ 1 year |
 | 1 | 0x9a | 40 | 5 weeks | ≈ 4 years |
 | 2 | 0xea | 25 | 10 weeks | ≈ 5 years |
 | 3 | 0x11c | 40 | 50 weeks | ≈ 42 years |
 | 4 | 0x16c | 25 | 100 weeks | ≈ 52 years |
 
+Rings 1–4 hold **integer averages** of the oldest entries of the ring before, as `pda.md` §9
+describes (ring 1: the five oldest of ring 0; ring 2: the two oldest of ring 1; and so on), not
+samples (corrected 2026-11-30 from O3b's saves, `ecology-comparison.md`: a Daisy's ring 1 read
+3, 6, 6, 6, 6, 7, 9, 9, 9, where 3 = (0 + 0 + 6 + 6 + 6) / 5 spans the planting week).
+
 - A sample is the number of living individuals of the species when the weekly pass reaches
   it (planting seven elms gave 7s; a shrub that died gave 1s then 0s). (high)
 - The **weeks counter** (+0x19e) is kept per record and goes up by one each time the
   species is sampled, normally once a week. Ring 0 takes every sample; ring *k* also takes
-  one when the counter becomes a multiple of its period (1, 5, 10, 50, 100). The counter is
+  an entry (the average above) when the counter becomes a multiple of its period (1, 5, 10,
+  50, 100). The counter is
   not reset by Park > New: it continues from the previous park's value, and a record
   created later (a species arriving) starts with the current value. The ring
   **positions** count the samples each ring has taken since the record was created,
@@ -372,7 +378,7 @@ describes for loading.
 ## Open questions
 
 - `EML ` +0x08 (perhaps "declined", if declining was not registered by the click).
-- `NSPC` +0x10, +0x14, +0x22, +0x26, +0x28.
+- `NSPC` +0x22, +0x26, +0x28; +0x10 and +0x14 only probably (see the record table).
 - The animal motion codes and facings, against R2 §8 and the animation definitions.
 - The week phase numbering.
 - Exactly where the view is placed when a park is loaded right after launch.
