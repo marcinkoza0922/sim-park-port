@@ -27,10 +27,14 @@ of the group that contains it (type 0 resources across `SIMPARK.SPD` and `COMPUT
 two archives never overlap). Confidence: high.
 
 A sprite's hotspot is added to the position the game draws it at (top-left = position +
-hotspot). For interface images the hotspot is mostly (0,0); the compass arrows (sprites 9–17)
+hotspot). Put the other way round, the anchor point lies at (−hotspot x, −hotspot y) from the
+image's top-left, which is why object sprites carry negative hotspots. When a sprite is drawn
+mirrored left–right, its right edge is at position − hotspot x and its left edge at position −
+hotspot x − width (the top is unchanged). For interface images the hotspot is mostly (0,0); the compass arrows (sprites 9–17)
 and the location-screen region highlights (sprites 400–408) carry positive hotspots that place
 them inside their parent image. Control rectangles are sized from the sprite's width and height.
-Confidence: high for the rule; medium that all interface sprites follow it.
+Confidence: high for the rule (including the mirrored case); medium that all interface sprites
+follow it.
 
 | Sprite | Archive, group, frame | Size | Use |
 |---|---|---|---|
@@ -43,8 +47,10 @@ Confidence: high for the rule; medium that all interface sprites follow it.
 | 98 | COMPUTER 88, 10 | 640×480 | park map choice background |
 | 99 | COMPUTER 88, 11 | 64×22 | back arrow drawn on the park map choice screen |
 | 300 | COMPUTER 300, 0 | 576×475 | PDA body with its tab bar |
-| 302–321 | COMPUTER 300, 2–21 | ~502×351 | PDA page backgrounds (see PDA) |
-| 312 | COMPUTER 300, 12 | 25×17 | new-mail flag |
+| 302, 303, 305, 306, 308, 309, 315, 321 | COMPUTER 300, frames 2, 3, 5, 6, 8, 9, 15, 21 | ~502×351 | PDA page backgrounds: Identa-Species, Species Checklist, Budget, Park Information, Change Park Location, Park Census, Population Graphs, Name That Song |
+| 314 | COMPUTER 300, 14 | 502×351 | PDA welcome page background |
+| 312 | COMPUTER 300, 12 | 25×17 | new-mail flag in the park view; also one of the two email-list icons |
+| 313 | COMPUTER 300, 13 | 28×18 | the other email-list icon (read/unread pairing not studied) |
 | 337–343 | COMPUTER 300, 37–43 | ~50×26 | PDA tab highlights |
 | 344 | COMPUTER 300, 44 | 502×351 | hidden colour mask of the location map (hit testing only) |
 | 400–408 | COMPUTER 400, 0–8 | various | highlight of the selected climate region |
@@ -65,13 +71,26 @@ Confidence: high for the rule; medium that all interface sprites follow it.
 | 2900–2906 | SIMPARK 2900, 0–6 | 45×46 | park map layer buttons, layer on |
 | 2910–2916 | SIMPARK 2900, 10–16 | 45×46 | park map layer buttons, layer off |
 | 3100–3102 | SIMPARK 3100, 0–2 | 53×67 | card frames: green, cyan, blue |
-| 8000 + *object ID* | SIMPARK 8003 / 8201 | 54×68 | card picture of an object (object ID from the object table) |
+| 8000 + *object ID* | SIMPARK 8003 / 8201 | 54×68 | card picture of an object (object ID: see Object IDs below) |
+
+Other frames of COMPUTER group 300 (sizes 18×18 to 480×366) belong to the PDA's inner pages and
+were not identified.
+
+### Object IDs
+
+Every species and placeable object has one numeric ID, the same number throughout the
+interface: card picture = sprite 8000 + ID, ambient call = sound 21000 + ID, spoken species name
+(microphone) = Rizzo voice 28000 + ID, and the IDs named in the cheat words below. The game
+looks objects up by this ID. That it equals the record number in the object table (type 3) is
+likely but not checked here; R4 owns that mapping. Confidence: high that it is one ID space.
 
 ### Sounds
 
 All interface sounds are DWD entries of `SOUNDZ.SPD` type 5, addressed the same way (sound
 number = group ID + entry index). Sound 20001 (group 20001, entry 0) is a loop used while
-scrolling. Sound 20061 is an empty slot in the retail data.
+scrolling. Sound 20061 is an empty slot in the retail data. Sound 4003 is `SOUNDZ.SPD` group
+4000, entry 3. Confidence for the whole table: high (each trigger was traced; the description of
+what a sound *sounds like* was not checked).
 
 | Sound | Played when |
 |---|---|
@@ -103,6 +122,7 @@ scrolling. Sound 20061 is an empty slot in the retail data.
 
 All interface strings are embedded in the executable (visible text, quoted below). INI keys
 read by the interface: `[smacker] path` (video folder), `[TUTORIAL] path` (tutorial program).
+Confidence: high.
 
 ### Executable resources
 
@@ -126,7 +146,8 @@ The cursor number always equals the active tool's button number. Confidence: hig
 
 ### Fonts
 
-Text is drawn with Windows fonts (character height in pixels):
+Text is drawn with Windows fonts. Heights are em heights in pixels (Windows "character
+height": the cell height minus internal leading), not cell heights:
 
 | Font | Face, weight, height | Used by |
 |---|---|---|
@@ -244,6 +265,8 @@ Background sprite 94. Text colour 151; selected difficulty colour 56.
 | Back | (84,365)–(148,388) | tooltip "Back"; the arrow is part of the background |
 | Next | (470,360)–(560,410) | tooltip "Next"; the curved arrow in the background |
 
+Confidence for this section: high.
+
 - Typing: every typed character plays sound 20072. Backspace deletes the last character (the
   name may become empty). Printable characters (letters, digits, space, punctuation) are
   appended while the name is shorter than 16 characters; others are ignored. Enter does nothing.
@@ -287,6 +310,9 @@ for the mechanism and table, medium for the gauge layout.
 
 ### Park map choice screen
 
+Confidence for this section: high (layout, actions, sounds); terrain generation itself is not
+covered here.
+
 Background sprite 98. Entering this screen creates the park (128×128 tiles, with the chosen
 region, name and difficulty) and generates its terrain.
 
@@ -313,7 +339,7 @@ on top:
 | Compass | (547,8)–(632,93) | sprite 8 |
 | Tool column | (587,126)–(630,354) | five 43×44 buttons, 2 px apart, at y = 126, 172, 218, 264, 310 |
 | Category column | (0,80)–(54,400) | seven rows 46 px apart |
-| Card strip | bottom, (30,412)–(*w*,480) | only while a category is chosen |
+| Card strip | bottom, (30,412)–(63 + 54·*n*, 480), *n* = cards on the current page (at most 10, so at most 603) | only while a category is chosen |
 | New-mail flag | (10,450), 25×17 | sprite 312; only while flashing |
 | Menu strip | (0,0)–(640,10) | invisible hover zone |
 
@@ -381,9 +407,13 @@ Confidence: high (layout and paging), medium (sorting, the kind field).
 
 ### Compass (scrolling and the eye)
 
-Centre (589,50). Distance *d* from the centre decides the zone: *d* < 12 is the eye, 12 ≤ *d*
-< 84 is the arrow ring (this includes the corners of the 85×85 image), beyond that the click
-falls through to the park view.
+Centre (589,50). A press only reaches the compass when it lands inside its 85×85 image
+rectangle; presses elsewhere go to the park view as usual. Within the image, the distance *d*
+from the centre decides the zone: *d* < 12 is the eye, everything else is the arrow ring (the
+ring test is *d* < 84, which covers the whole square including its corners, about 60 px from the
+centre). During a held scroll the pointer may leave the image: while 12 ≤ *d* < 84 it keeps
+steering; at *d* < 12 or *d* ≥ 84 scrolling pauses (no lit arrow) until the pointer comes back
+into range.
 
 - Eye (click): plays 20015 and toggles "hide panels": hides and disables the tool column and
   the category column and closes the card strip, drops the active tool. Clicking again brings
@@ -431,6 +461,14 @@ Panel sprite 64 at (8,8). Inside:
 
 Confidence: high.
 
+### Ambient calls
+
+Every 10 seconds the park view tries up to 20 times to pick a species at random (uniformly among
+all species IDs). The first pick that is marked as having a call (a flag in its object record)
+and has at least one individual in the park plays sound 21000 + its ID from `SOUNDZ.SPD`
+(group 21102, so only IDs 102–156 can sound, and only those whose slot is filled). If none of the
+20 picks qualifies, nothing plays. Confidence: high.
+
 ### New-mail flag
 
 Every 5 seconds the park view checks the number of email messages. If it grew, the flag (sprite
@@ -448,10 +486,24 @@ down per tile step; exact conversion belongs to the renderer spec).
 | none (arrow) | nothing | nothing |
 | Net (30) | picks the animal under the pointer (only mammals, birds, reptiles count); if there is one, plays 20026 and removes it from the park. Free. | repeats on every move |
 | Bulldozer (31) | picks a plant or people-stuff object under the pointer, else whatever is on the tile; objects of kind 2 or 3 are refused silently; otherwise plays 20027 and removes it. With nothing on the tile, it tries to clear the ground itself (paths or similar, see R4) and plays 20027 if that worked. Free. | repeats on every move |
-| Microphone (32) | picks any object under the pointer and plays 20010, then: a visitor (category 0) plays a random voice line from one of four `RIZZO.SPD` sound groups, 1000 (36 lines), 1100 (16), 1200 (13) or 1300 (9), the group chosen by a 2-bit value of that visitor; an object of kind 4 plays 4003; a plant or animal plays its species sound | no repeat |
+| Microphone (32) | picks any object under the pointer and plays 20010, then: a person (an object whose seven category bits are all zero: visitors and other people walking the park) plays a random voice line from one of four `RIZZO.SPD` type 5 sound groups, 1000 (36 lines), 1100 (16), 1200 (13) or 1300 (9), the group chosen by a 2-bit value of that person; an object of kind 4 plays 4003; a plant or animal "speaks" (see Microphone on plants and animals) | no repeat |
 | Trees, Shrubs, Grasses (50–52) | places the selected card's object on the tile (rules below) | repeats on each new tile |
 | Mammals, Birds, Reptiles (53–55) | places the selected animal on the tile | no repeat |
 | People Stuff (56) | places the selected object (rules below); a footprint highlight follows the pointer | repeats on each new tile |
+
+Microphone on plants and animals: only for objects that are available to the player. The game
+queues a short spoken report and plays it in order:
+1. the species name: Rizzo voice clip 28000 + object ID (`RIZZO.SPD` type 10, group 28003);
+2. if the individual's condition is at least 60% of its maximum, one or two "content" lines
+   (Rizzo voice groups 2900–3000 range), varying with how many of its kind are around and, for
+   kind-8 objects, a random extra line;
+3. otherwise lines naming each problem (water, climate, predation, food, age, and so on) that
+   accounts for more than 20% of its total unhappiness, with a random choice among 2–4 variants
+   per problem.
+Each line exists in two voice variants (adjacent clip numbers); which variant an individual uses
+is fixed per individual but effectively arbitrary. Confidence: medium for the structure, low for
+the exact clip choice (the line selection is simulation-dependent; R10 and the happiness spec
+should own it).
 
 Placement of plants and animals:
 1. Cost = the object's price, or 0 while it has free placements left (then one is used).
@@ -475,16 +527,34 @@ Success plays 20025 and adds the cost to people-stuff spending. Confidence: medi
 Opened from the Park Map button. Shows the park view behind a framed panel:
 
 - Map area: a square of side ⅔ × min(window width, height) = 320 for 640×480, at (160,55); the
-  overview bitmap (256×256 for a 128×128 park) is scaled into it. Panel frame 5 px around it,
+  overview bitmap (2*W*×2*H* pixels for a *W*×*H* park, so 256×256) is scaled into it by
+  nearest neighbour: destination pixel (*u*, *v*) shows source pixel (⌊*u*·2*W*/320⌋,
+  ⌊*v*·2*H*/320⌋), no smoothing, every pixel copied (no transparency). For 256→320 every fourth
+  source pixel, starting with the first, appears twice. Panel frame 5 px around it,
   (155,50)–(485,431), filled with colour 93, with two border lines (98 inside, 101 outside).
 - The main view's visible area is drawn as a rectangle in colour 253.
 - Seven layer buttons in a row below the map at y = 380, x = 162 + 45·*i*, 45×46: sprites
   2900–2906 when the layer is on, 2910–2916 when off; tooltips "Trees on/off" … "People Stuff
   on/off" (same category order and bits as the left column). Clicking toggles that layer on the
   map, plays 20011 and redraws.
-- Pressing inside the diamond-shaped map (|*dx*| + |*dy*| < 160 from the map centre) starts a
-  drag: loop sound 20001 plays, the viewport rectangle is centred on the pointer and follows it,
-  the view origin is recomputed from it (clamped). Releasing stops it.
+- Pressing anywhere on the panel other than a layer button starts a drag: the mouse is
+  captured and loop sound 20001 plays. While dragging, whenever the pointer is inside the
+  diamond-shaped map (|*dx*| + |*dy*| < 160 from the map centre, i.e. half the map side), the
+  viewport rectangle is moved so its centre is at the pointer and the view origin is recomputed
+  from the rectangle's top-left; outside the diamond the rectangle stays put. Releasing stops it.
+  There is no clamp: the origin is whatever the conversion below gives, so the rectangle can
+  hang partly off the map.
+- Conversion from the rectangle's top-left (*r*ₓ, *r*ᵧ) to the view origin, with *W*×*H* the
+  park size, *S* = 320 the map side and (160,55) the map's top-left:
+  - *p* = ⌊(*r*ₓ − 160)·2*W*/*S*⌋, *q* = ⌊(*r*ᵧ − 55)·2*H*/*S*⌋ (overview-bitmap pixels);
+  - *D* = √(*W*² + *H*²);
+  - *A* = (*q*/(2*H*) + ½)·*W* + *p*∖2 − *W*, *B* = (*p*/(2*W*) − ½)·*H* + *q*∖2, where *n*∖2 is
+    integer halving toward zero;
+  - *C* = (½ − *q*/(2*H*))·*W* + *p*∖2 − *W*, *E* = (½ − *p*/(2*W*))·*H* + *q*∖2;
+  - origin *x* = trunc(*W*/*D* · √(*A*² + *B*²)), origin *y* = trunc(*H*/*D* · √(*C*² + *E*²));
+  - then origin *x* is negated if (1 − *p*/*W*)·*H* > *q*, and origin *y* is negated if
+    (*p*/*W* − 1)·*H* > *q*.
+  Confidence: medium (read as written; worth checking numerically against the original).
 - Clicking anywhere outside the panel closes the map; the park view returns at the new
   position, with the map's layer choice as its visibility filter.
 - While animal layers are on, the map refreshes as animals move.
@@ -541,10 +611,10 @@ its effect happens at once:
 |---|---|---|
 | WARBUCKS | money set to $100,000 | high |
 | CATSNDOGS | sound 4003, then 2,500 tries to drop a random species on a random tile, kept where the ground suits it | high |
-| PAVEME | every plant or animal is removed and a paved-tile object (object 174) put in its place | medium |
-| SDI | removes every object of type 196 | medium |
+| PAVEME | every plant or animal is removed and an object with ID 174 (presumably pavement) put in its place | medium |
+| SDI | removes every placed object whose ID is 196 | medium |
 | HIALIENS | starts the alien invasion | medium |
-| MERRYMERRY | sound 20061 (empty) and makes object 181 available with a price of 200 | low |
+| MERRYMERRY | sound 20061 (empty) and makes the object with ID 181 available with a price of 200 | low |
 | BEAUREGARD | toggles a hidden flag (effect unknown) | low |
 | RIZME | shows a Rizzo screen | low |
 | EMAIL | walks all species and marks something on each (unknown) | low |
@@ -606,10 +676,10 @@ studied).
 | Cards per page | slots across the window − 1 = 10 | hard-coded slot width 54 | high |
 | Maximum cards per category | 32 | hard-coded | high |
 | Compass scroll step interval | 100 ms | hard-coded | high |
-| Compass eye radius, ring radius | 12, 42 (ring counted up to 84) | hard-coded | high |
+| Compass zones (distance from centre) | eye below 12; arrow ring 12 up to 84; 84 or more ignored (the press itself must be inside the 85×85 image) | hard-coded | high |
 | Email check interval | 5,000 ms | hard-coded | high |
 | Mail flag flash | 16 changes, 500 ms each | hard-coded | high |
-| Ambient creature call | every 10,000 ms, up to 20 tries | hard-coded | medium |
+| Ambient creature call (see Park view, ambient calls) | every 10,000 ms, up to 20 tries | hard-coded | high |
 | Menu strip height | 10 px | hard-coded | high |
 | Tooltip offset | 5 px below (or 19 px above) | hard-coded | high |
 | Tutorial wait | 10,000 ms | hard-coded | high |
@@ -657,6 +727,12 @@ studied).
 14. Type WARBUCKS in the park view: money becomes $100,000.
 15. Ctrl+V: "Version 1.0000" box.
 16. Screenshot palette indices 0, 253 and 255 on screen (expected black, magenta, white).
+17. Zoom into any launch-screen label: each glyph has a black copy offset one pixel up and to
+    the left (the shadow), with the coloured text on top.
+18. Use the microphone on a tree: expect its name spoken, then one or more lines about how it
+    is doing. Wait in a quiet park with birds: a call every 10 s or so at most.
+19. On the park map, drag the rectangle to each corner of the diamond and note the main view's
+    position afterwards (checks the conversion and the lack of a clamp).
 
 ## Confidence and open questions
 
@@ -685,29 +761,105 @@ From the wave 1 spec review (2026-11-29):
 1. **Hotspot sign.** This spec puts the sprite's top-left at position + hotspot, while
    `docs/formats/sprite.md` describes the hotspot as an anchor measured from the top-left, which
    implies position − hotspot. Which is right?
+
+   **Answer:** top-left = position + hotspot is right; it is how the game's sprite drawing
+   works. It doesn't contradict an anchor reading: the anchor point lies at (−hotspot) from the
+   top-left, which is why object sprites have negative hotspots such as (−40,−41) for an 80×41
+   tile (anchor 40 px right of and 41 px below the top-left, i.e. the bottom centre). So
+   sprite.md's "position − hotspot" wording is the one to correct: draw at position + hotspot,
+   or equivalently position − anchor with anchor = −hotspot. Mirrored drawing: right edge at
+   position − hotspot x. Body updated (Sprite IDs). Confidence: high.
 2. **Compass hit zone.** The ring is counted up to d < 84, but the image is 85×85. Must a click
    also fall inside the compass rectangle, or do clicks below the compass, in the park view,
    scroll too? Please also clarify the constants row "12, 42 (ring counted up to 84)".
+
+   **Answer:** the press must land inside the compass's 85×85 rectangle; clicks below or beside
+   it go to the park view and do not scroll. Inside the square every point is under 84 px from
+   the centre (the corners are about 60 px away), so the 84 limit only matters during a held
+   scroll, when the pointer may wander off the compass: from 12 up to 84 px it keeps steering,
+   beyond 84 px (or back inside 12) scrolling pauses until it returns. 42 is the image's
+   half-width, used to build the limit (84 = 2 × 42); it is not a separate zone boundary in
+   behaviour. Body (Compass) and the constants row rewritten. Confidence: high.
 3. **People Stuff anchor.** The footprint's largest x and largest y are the pointer tile's, but
    the object is created at (x − s + 1, y), i.e. the smallest x with the largest y. Is that
    intended (an isometric anchor)?
+
+   **Answer:** that is what the game does: it checks the *s*×*s* square ending at the pointer
+   tile and records the object at (pointer *x* − *s* + 1, pointer *y*). With the screen-to-tile
+   mapping (moving right on screen raises tile *x* and lowers tile *y*), smallest *x* with
+   largest *y* is the footprint's leftmost tile on screen, so it reads as the anchor tile the
+   object's sprite hangs from. Whether that was the designers' intent can't be read from
+   behaviour; reproduce it as is and let the renderer and objects specs (R2, R4) confirm that a
+   multi-tile object's sprite anchors on that tile. Confidence: high (behaviour), low (intent).
 4. **Visitor category.** The microphone row says "visitor (category 0)", which doesn't fit the
    category bit scheme (1, 2, 4, …). What is meant?
+
+   **Answer:** "category 0" meant an object whose category field has none of the seven bits set,
+   i.e. it is not a tree, shrub, grass, mammal, bird, reptile or people-stuff item. Those are the
+   people walking the park (visitors and the like). Body reworded. Confidence: medium (that all
+   such objects are people).
 5. **Object vs type IDs.** The cheat words refer to "object 174", "object 181" and "type 196".
    Are these the same kind of ID (object-table record numbers)?
+
+   **Answer:** yes, all three are the same object ID, the one also used for card pictures
+   (8000 + ID), ambient calls (21000 + ID) and spoken species names (28000 + ID). PAVEME and
+   MERRYMERRY look an object up by that ID; SDI compares each placed object's ID with 196. That
+   this ID equals the record number in the type 3 object table is likely but was not checked
+   here; R4 should confirm. Body: new "Object IDs" paragraph, cheat rows reworded. Confidence:
+   high (one ID space), medium (= record number).
 6. **Sprite 312.** It falls inside "PDA page backgrounds 302–321", but is also the new-mail flag
    and a read/unread email icon, and 314 is the welcome page. Please split the range by role.
+
+   **Answer:** split in the Sprite IDs table. Page backgrounds: 302 Identa-Species, 303 Species
+   Checklist, 305 Budget, 306 Park Information, 308 Change Park Location, 309 Park Census, 315
+   Population Graphs, 321 Name That Song; 314 the welcome page. 312 (25×17) is the new-mail flag
+   and one of the two email-list icons, 313 (28×18) the other. The remaining frames of that group
+   are PDA inner-page art not identified yet. Confidence: high for the listed roles.
 7. **Card strip width.** The right edge *w* is never defined. Is it 603 (63 + 10 × 54)?
+
+   **Answer:** the strip's right edge is 63 + 54·*n*, where *n* is the number of cards on the
+   current page, so 603 only on a full page. A last page with 3 cards ends at 225. Its left edge
+   (30) includes the page arrows. Body (Park view layout) updated. Confidence: high.
 8. **Details left out:**
    - how the 256→320 park-map scaling is sampled;
    - the clamp range when dragging on the park map;
    - where the species sounds come from;
    - which archive sound 4003 is in.
+
+   **Answer:**
+   - Map scaling: nearest neighbour, destination pixel *u* shows source pixel
+     ⌊*u* × 256 / 320⌋ (same for rows), no filtering, no transparency. In practice the first of
+     every four source pixels is doubled. Body (Park map) updated. Confidence: high.
+   - Drag clamp: there is none. The view origin comes from a fixed conversion of the viewport
+     rectangle's top-left (formula now in the Park map section); the rectangle only moves while
+     the pointer is inside the map diamond, which limits it in practice. Confidence: medium.
+   - Species sounds: the ambient calls are `SOUNDZ.SPD` sounds 21000 + object ID (group 21102,
+     so only IDs 102–156 can have one). The microphone does not play those. It plays a spoken
+     report from `RIZZO.SPD` voice clips: the species name (28000 + ID, group 28003), then
+     condition lines from groups 2900 and 3000. The body's microphone row was wrong ("plays its
+     species sound") and is corrected, with a new "Microphone on plants and animals" paragraph.
+     Confidence: high for the sources, medium/low for line selection.
+   - Sound 4003: `SOUNDZ.SPD`, group 4000, entry 3. Added to the Sounds section. Confidence:
+     high.
 9. **Behaviour behind two constants.**
    - What does the "ambient creature call, 10,000 ms / 20 tries" constant do?
    - Please add the one-pixel up-left text shadow to "How to verify".
+
+   **Answer:** every 10 s the game tries up to 20 random species; the first that has a call and at
+   least one individual in the park plays its call (sound 21000 + ID); otherwise silence. New
+   "Ambient calls" section; constant marked high. The text shadow is now check 17 in How to
+   verify (and microphone and map-drag checks 18–19 were added).
 10. **Missing confidence markers:**
     - the Sounds table and the Text section;
     - the difficulty, Next and Back items on the name screen;
     - the map choice screen.
+
+    **Answer:** added. Sounds table and Text: high. Name screen (typing, difficulty, Next, Back):
+    high. Map choice screen: high for layout, actions and sounds (terrain generation isn't part
+    of this spec).
 11. **Font size.** Does "character height" mean cell height or em height?
+
+    **Answer:** em height. The fonts are requested with a negative height, which Windows treats
+    as character height without internal leading (the em size); the cell is taller by the
+    font's internal leading. A port using its own font files should size by em (pixel size
+    12/16/24) and accept small per-font differences. Body (Fonts) updated. Confidence: high.
