@@ -161,8 +161,11 @@ skipped.
 **Terrain hint.** When three refused placements in a row set the hint flag (`objects.md`
 "Invalid terrain"; the refusal counter is zeroed when the flag is acted on) and Rizzo is on, an
 evaluation is made at once, without waiting for the clock, on that pass and on every following
-running pass until an appearance can start (the flag is cleared when one starts and when an
-appearance ends). Each such evaluation resets the clock to now + 120 s and counts in *c*.
+running pass until an appearance can start (the flag is cleared when the scheduler starts an
+appearance and when that appearance ends; also whenever the Advice source's pick runs in
+terrain mode, §5.2, in any appearance including RIZME's; a RIZME appearance does not clear it
+otherwise. Corrected 2026-11-30, cross-check with R13). Each such evaluation resets the clock
+to now + 120 s and counts in *c*.
 
 **On every pass**, after the above: if any fire exists (Fire 190–192) or Rizzo is off, the try
 state is forced back to idle (a try in progress is abandoned, and an appearance that just
@@ -289,7 +292,10 @@ Pick, first eligible wins:
    shallow water: **2103** ("This animal needs to be in the marsh"); an animal with deep water:
    **2101** ("…needs to be in the water"); any other type with shallow water: **2102** ("This
    plant needs to be in the marsh!"); with deep water: **2100** ("This plant needs to be in the
-   water").
+   water"). Whenever this step runs in terrain mode, it clears the pending terrain hint and
+   zeroes the refusal counter, whether or not one of 2100–2103 is chosen. This holds in any
+   appearance whose build reaches Advice, RIZME's included (§1; corrected 2026-11-30,
+   cross-check with R13).
 2. **2115** once if *I* > 19 (print the species checklist).
 3. **2116** once if `rand(5)` = 0 (go play the bird-song game).
 4. **2106** once if idle time > 300 s and *N* ≤ 5 (more species, biodiversity); only reachable
@@ -380,7 +386,9 @@ Clip 8015 (the falcon and snakes) is never chosen. (confidence: high)
 #### 5.5 Promotion (also mail)
 
 Rating: **1,000,000** exactly when the criteria for the next ranger class hold (as the mail
-rating, `events.md` §3.1), else 0; nothing is rated when *N* = 0. Pick by the **current** class
+rating, `events.md` §3.1), else 0. At *N* = 0 both the Rizzo and the mail rating are set to 0
+(corrected 2026-11-30, cross-check with R13: this said "nothing is rated", which read as
+keeping the old value or the starting 1). Pick by the **current** class
 number when the appearance is built (the mail step of the same evaluation has normally just
 raised it): class 1 (Duck) **5000**, 2 (Owl) **5001**, 3 (Wolf) **5002**, 4 (Elk) **5003**,
 each once; otherwise (class 0, or that clip already used) **5004** once; else none. Each says a
@@ -497,7 +505,9 @@ made during a pause are handled at the next message check) dismisses him once:
    that was playing);
 2. the current entry or line stops, the remaining steps are skipped, the exit video and
    exit sound are skipped, and the park view is redrawn at once.
-Further presses are ignored. (confidence: high)
+Further presses are ignored. (confidence: high) Exception: the snack scene cannot be stopped;
+see "Dismissed during the snack scene" in Edge cases (corrected 2026-11-30, cross-check with
+R13).
 
 ### 8. Speaking: mouth and gesture scripts
 
@@ -576,7 +586,11 @@ off (Options) nothing plays. (confidence: high)
 - *b* (0 or 1) is the individual's **voice**: line *x* + 0 is about "him", *x* + 1 about "her".
   It is fixed for the individual's life and effectively arbitrary (`animals.md` §15).
 - θ = 0.2 × the type's total unhappiness (single precision); a cause **qualifies** when its
-  running value (`plants.md` §11, `animals.md` §13) is strictly greater than θ.
+  running value (`plants.md` §11, `animals.md` §13) is strictly greater than θ. The total is
+  not saved with the park, while the cause values are. After a load it is 0, so θ = 0 and
+  every cause with a non-zero running value qualifies, until the next weekly final pass folds a
+  week into the total. This applies to plants and animals alike. (corrected 2026-11-30,
+  cross-check with R13)
 
 **Report type.** A water form reports as its land form (`animals.md` §15). A tree sapling or
 pole reports as the **mature** tree of its line (the last stage reached by following "next
@@ -633,7 +647,9 @@ evaluation does, but without the census-driven clock, the mail step, the counter
 try state), then builds an appearance (section 3) and plays it at once: no peek, always the
 **bottom** side. It ignores Rizzo Off and fires. If no source gives a line, nothing happens. It
 does not restart the idle timer. The new ratings and the re-sorted list stay in effect.
-(confidence: high)
+(confidence: high) It does not clear a pending terrain hint at its start or end; only the
+Advice pick in terrain mode, if the build reaches it, clears it (§1; corrected 2026-11-30,
+cross-check with R13).
 
 - **Census.** The re-rating brings the census up to date by the usual rule (`events.md` §2:
   only if simulation work has run since the last computation), so it can add to the running
@@ -720,7 +736,17 @@ arithmetic, which rests on R1's work estimates)
 - **Over-long voice clips** are cut by the next clip, since timing follows the mouth script.
 - **Dismissed during the snack scene**: the farewell plays, the scene runs to its end (it
   cannot be stopped), then clip 2703 starts with no Rizzo drawn and the appearance ends.
-  (confidence: medium)
+  Precisely: the farewell is spoken in full while the scene is held, the park view is redrawn,
+  the scene then draws its remaining frames over it, 2703's sound plays to its end with no
+  picture, and after the 250 ms pause the appearance ends without a redraw, so the scene's
+  last frame stays until the park view next draws there. (corrected 2026-11-30, cross-check
+  with R13; confidence: high, was medium)
+- **Leftovers between steps**: speech repaints only Rizzo's area, so the parts of the snack
+  scene's last frame outside it (only `CATFLY01` reaches outside; `PICTEE` lies inside) stay on
+  screen through the snack line, greeting and lines,
+  until the exit video paints over them or the final redraw. The exit video composes over the
+  park as it was before the appearance, not over his last picture. (added 2026-11-30, R13;
+  question 3)
 - **The last frame** of entry, exit, peek and snack videos is never shown (section 2).
 - **Gesture 4** runs two frames past the end of `RIZBOD` and wraps (low).
 - **Timestamps** are kept as single-precision milliseconds of system uptime, so on a machine up
@@ -813,15 +839,81 @@ Open questions:
    email from the boss is waiting") when fewer than three higher sources have a line, with no
    such email. Does the Rizzo rating stay at its old value (the port's reading), or is it set
    to 0 as `events.md` question 1 has the port do for the mail rating?
+
+   **Answer (R13, 2026-11-30):** It is set to 0. At *N* = 0 the promotion source sets both its
+   Rizzo and its mail rating to 0. Otherwise it sets both every time it is rated: 1,000,000
+   when the next class's criteria hold, else 0. The promotion source never keeps a stale or
+   starting rating, so an empty park can't say 5004 through it. §5.5 corrected; the "Ratings
+   that stick" edge case (General mail and Gazebo requests only) stands. Confidence: high.
+   Port: change: set the Rizzo rating to 0 at *N* = 0.
 2. **(3G) The terrain hint after a RIZME appearance.** §1 clears the hint "when an
    appearance ends"; does that include an appearance RIZME started (the port: yes), or only
    the scheduler's (whose end also restarts the idle timer)?
+
+   **Answer (R13, 2026-11-30):** Only the scheduler's. The scheduler clears the hint flag when
+   it starts an appearance and again when that appearance ends. RIZME re-rates, builds and
+   plays its appearance without clearing the flag at its start or end. In practice a RIZME
+   appearance usually clears it anyway. While a hint is pending, the re-rating puts Advice at
+   1,000,000 in terrain mode, so Advice is near the top of the sorted list. Its pick in terrain
+   mode clears the flag (and zeroes the refusal counter) whether or not a terrain line
+   (2100–2103) is chosen. That holds for any appearance, scheduled or RIZME, whose build
+   reaches the Advice source. A RIZME appearance whose build stops before Advice leaves the hint
+   pending. That happens when three or four sources sorted ahead of Advice already gave lines:
+   sources also rated 1,000,000 that come earlier in the list. §1, §5.2 and §11 corrected.
+   Confidence: high. Port: change: don't clear on RIZME's end; clear when the Advice pick runs
+   in terrain mode.
 3. **(3G) What is on screen between the parts of an appearance.** During the 250 ms pause
    after the entry video, is its last frame still shown (the port keeps it), and when the exit
    video starts, is Rizzo's last speaking picture still under its transparent pixels (the
    port removes it first; `JUMPDIS1` is larger than his area)? The same for the snack
    scene's last frame (`CATFLY01` reaches outside his area) once the snack line starts (the
    port removes it).
+
+   **Answer (R13, 2026-11-30):** Nothing is cleared between steps unless stated. Each step
+   draws over the screen as the previous step left it, and the speaking steps repaint only
+   Rizzo's area.
+   - **How each part draws.** Each video composes its frames over a capture of the screen under
+     its rectangle, transparent pixels showing the capture, and only the parts a frame changes
+     are put on screen. For the entry and exit videos the capture is taken when the appearance
+     starts, before the entry plays, so both compose over the park as it was before Rizzo
+     came. Speaking (§8) repaints exactly his area: the park as
+     captured at the start, plus his body and mouth.
+   - **Entry pause.** The entry's last shown frame stays on screen through the 250 ms pause
+     (the port is right). The greeting then repaints his area; any part of the entry's last
+     frame outside his area stays until the end.
+   - **Snack scene.** Just before it the park view is redrawn, which removes the entry
+     picture. The scene's capture is taken at that moment, and its last shown
+     frame stays. The snack line and all later speech repaint only his area. So the parts of
+     `CATFLY01` outside his area **stay visible** (`PICTEE` lies entirely inside it) through
+     the snack line, greeting and lines, until the exit video paints over them or the park
+     view is redrawn at the end (or on a dismissal). The port's removal is a change from the original.
+   - **Exit.** Nothing is redrawn before it, but the exit composes over the park captured
+     before the appearance, not over the current screen. Wherever a frame paints, the
+     transparent pixels show that park, not his last speaking picture. Parts of the exit
+     rectangle that a frame doesn't change keep what was there. A video's first frame normally
+     paints its whole rectangle (a data matter: a Smacker key frame), so in practice his
+     picture is gone inside the exit rectangle from the first frame. The port's removing it
+     first looks the same there. Outside the exit rectangle any leftovers (the snack's) stay
+     until the park view is redrawn after the exit.
+
+   Confidence: high for the order of redraws and captures; medium for the first exit frame
+   covering its whole rectangle (check the files). Port: keep the snack's last frame outside
+   his area until the exit or the end; the entry and exit handling can stay.
 4. **(3G) Dismissed during the snack scene.** The edge case says the scene runs to its end,
    then 2703 starts with no Rizzo drawn (medium confidence). The port stops the scene and
    speaks the farewell at once, as for the entry. Is the scene really unstoppable?
+
+   **Answer (R13, 2026-11-30):** Yes, it is unstoppable. Dismissal stops the entry video, the
+   speech and the exit video, but the snack scene is not one of them. A click during the scene
+   (the scene keeps handling window input) goes like this:
+   1. Rizzo speaks the farewell in full, in his area, while the scene is held.
+   2. The park view is redrawn at once.
+   3. The scene carries on, drawing its remaining frames over the redrawn view, to its end.
+   4. Clip 2703 then starts: its sound plays to its end, but no picture is drawn, since the
+      speech stops before its first frame.
+   5. The usual 250 ms pause follows, and the appearance ends without another redraw. The
+      scene's last frame stays on screen until the park view next draws over that area.
+
+   The edge case is corrected. Confidence: high (medium for how soon the park view's own
+   drawing covers the leftover frame). Port: change: let the scene run to its end, then start
+   2703 with no picture.

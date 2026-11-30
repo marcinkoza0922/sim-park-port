@@ -121,6 +121,9 @@ and flowers; they are not restated here. Precisions:
   cause the loss themselves; dead trees never do. The spacing check runs only when the
   rainfall is tolerated (a tree failing the rainfall test takes that loss instead).
 - **Kudzu** (special kind 4) skips the whole update (section 8).
+- **Disturbance never applies to a plant.** A tile is developed only while a path or structure
+  stands on it, and that object is then the tile's fixed object, so no plant is ever on
+  developed land. (corrected 2026-11-30, cross-check with R13; question 2)
 - Only live plants take part; dead plants are not updated.
 
 Net effect per week, for orientation (warm enough, tolerated rainfall, not on developed land,
@@ -383,8 +386,11 @@ losses only: the weak-case loss and the tree **spacing** loss are not attributed
 and are not in the total either, so crowding is never named as a problem. Each week's tallies
 are folded into running values *F* ← weekly + *F*/2, kept as single-precision real numbers, never rounded, as in `animals.md` §13 (corrected
 2026-11-30, cross-check with R6), which
-the microphone report (`interface.md`, R10) reads. Old age is not a health loss and is not
-tallied. There is no "age" problem line: `interface.md`'s mention of one was wrong and is
+the microphone report (`interface.md`, R10) reads. As for animals (`animals.md` §13), a saved
+park keeps the cause values but not the total. After a load the total is 0 until the next
+final pass, so the microphone's threshold is 0 for that time (corrected 2026-11-30,
+cross-check with R13). Old age is not a health loss and is not tallied. There is no "age"
+problem line: `interface.md`'s mention of one was wrong and is
 corrected (corrected 2026-11-30, cross-check with R6; line selection in `animals.md` §15). (confidence:
 medium; the report's line choice is outside this spec)
 
@@ -514,6 +520,24 @@ Open questions:
    replaced) so that a plant later seeded, planted or arriving there loses health to it? If
    so: which events set and clear it, and is it saved?
 
+   **Answer (R13, 2026-11-30):** No. "Developed" is indeed a separate per-tile mark, kept in
+   the map and saved with the park (it is the land "developed" bit of the terrain byte in
+   `docs/formats/prk.md`), but it never outlives what made it, so the port's derivation from
+   the fixed object gives the same result. It is set on a **land** tile only when a path or a
+   structure is placed there (every land tile of a footprint, ground coverings and Fire,
+   Garbage Dump and Alien Tiles included). It is cleared when that object leaves the tile by
+   any route (bulldozer, fire, terrain change, a dump or an alien picture), and every change
+   of a tile's level (Water tool, bulldozer drying, the deep-water knock-on) clears all of
+   that tile's marks except moisture. When one such object replaces another (litter replacing
+   Packed Earth, a dump or alien tile covering a path), the old one's removal clears the mark
+   and the new one sets it again at once. Litter (Garbage) is itself a ground covering, so a
+   littered tile stays developed while the litter lies there. Placing, seeding,
+   growing, reviving or killing a plant never touches it. Loading a park restores the saved
+   mark and re-applies it for each structure. Since a plant is its tile's fixed object, no
+   plant ever stands on a developed tile. The disturbance loss therefore never applies to
+   plants; it only affects animals on paths, ground coverings and the like. §2 and
+   `objects.md` ("Disturbance on plants") are corrected. Confidence: high.
+
 3. **(from O4) Elm poles wait longer than 1 in 6 predicts.** In a Mediterranean park (never
    below the elm's 0 °F cold limit, elm card green), eight American Elm saplings planted three
    tiles apart became poles at ages 96, 97, 100, 106, 111, 111, 111 and 115 weeks
@@ -533,3 +557,23 @@ Open questions:
    records of four saves, 34 once) became poles at ages 97–101: waits past the first eligible
    week of 0, 0, 1, 2, 2 and 4, sum 9 against 30 expected. With the O4 run this favours grazing
    as the cause of O4's long waits.
+
+   **Answer (R13, 2026-11-30):** Grazing is the cause; nothing else holds back a sapling at full
+   health. The growth test is exactly §3's: age ≥ growth age, then health above
+   *h*<sub>max</sub> − ⌊*h*<sub>max</sub>/4⌋ (31 or more for the elm sapling), then a 1-in-6
+   roll (drawn only when the first two hold). It does not depend on the season, the month, the
+   pole type's presence, the tile, or where the sapling type falls in pass B's random order:
+   pass B visits every tree type that has a live individual, every week. In O4's park nothing
+   else in §2 costs an elm sapling health: never cold (Mediterranean never drops below its 0 °F
+   limit), moderate rainfall tolerated, no disturbance (see question 2), and no mature tree
+   within its 5 × 5 square until the first elm matured, after all the poles had grown. So at
+   full health the chance is exactly 1 in 6 a week. The only losses left are animals eating it.
+   The test is made in pass B, after the whole of pass A, where every forager has eaten. The
+   Tree Squirrel's diet shares group 10 (seeds and cones) with every elm stage. Its appetite
+   is 3, the same as the sapling's weekly regain (vigor 3), so with many squirrels foraging
+   nearby a sapling is often at 30 or below by pass B and cannot grow that week. Flyers whose
+   diet shares a group with the elm can also draw the sapling type from their prey table
+   (`animals.md` §9). O3b's run without squirrels shows nothing holding back saplings at full
+   health. If anything they grew faster than expected: 9 against 30 is about as unlikely on the
+   fast side as O4's 79 is on the slow side, so that run is chance, not evidence of a
+   different rate. Confidence: high.

@@ -325,8 +325,10 @@ The dump disaster (random roll or menu item):
    which makes its own random direction draw. The order of draws is therefore: this rat's
    position draws (repeated until accepted), then its direction draw, then the next rat's
    position draws. If, for one rat, the first position and the next 500 redraws are all
-   refused, the game draws one more position (not checked) and raises an internal error (see
-   Edge cases).
+   refused, the game draws one more position (not checked) and raises an internal error that
+   the dump itself catches: no more rats are placed (those already placed stay) and the
+   disaster goes on to step 5 as usual. Nothing is shown. (corrected 2026-11-30, cross-check
+   with R13; see Edge cases)
 5. Sound 4001 plays once and the game notes a dump for the email system (section 7).
 
 (confidence: high)
@@ -362,11 +364,13 @@ with what this task found: the start picks a species in random order, in the sam
 fire start (one discarded draw, then positions drawn without repetition), among shrub and
 grass/flower types with at least one live individual that are not Dirt Path, Kudzu or Charred
 Ground; it converts one random live individual of that type if its tile is land; sound 4003
-plays and the kudzu email note is made even if nothing was converted. The pressure rule is
-section 1 above (it agrees with R5 and R7). The extra test R5 noticed belongs to the Garbage
-Dump case, which is followed by the alien test (section 1); no kudzu case is affected. Kudzu burns (as Fire (ground)), so
-a fire clears it in bulk; so do the PAVEME cheat (section 6) and, by covering it, an alien
-invasion or a Garbage Dump (sections 3 and 5).
+plays and the kudzu email note is made even if nothing was converted. If no species
+qualifies, nothing happens: no sound and no note (corrected 2026-11-30, cross-check with
+R13). The pressure rule is section 1 above (it agrees with R5 and R7). The extra test R5
+noticed belongs to the Garbage Dump case, which is followed by the alien test (section 1); no
+kudzu case is affected. Kudzu burns (as Fire (ground)), so a fire clears it in bulk; so do the
+PAVEME cheat (section 6) and, by covering it, an alien invasion or a Garbage Dump (sections 3
+and 5).
 (confidence: high)
 
 ### 5. Alien invasion
@@ -490,9 +494,11 @@ contribute:
   never go away by themselves.
 - **Menu disasters stack**: the menu adds fires to a burning park, a second dump next to the
   first, kudzu during a fire, all regardless of No Disasters or pause.
-- **Rat placement can fail fatally.** If, for one rat, 500 redraws in a row find no free land
+- **Rat placement can fail.** If, for one rat, 500 redraws in a row find no free land
   tile (a dump on a small island surrounded by water and buildings), the game raises an
-  internal error. What the player then sees was not established.
+  internal error. The dump catches it: the remaining rats are simply not placed, and the
+  sound and email note follow as usual. The player sees nothing unusual, only fewer rats.
+  (corrected 2026-11-30, cross-check with R13: "what the player sees" was open)
 - **Fire takes whole structures** from any one of their tiles, and a burning 5 × 5 dump
   becomes 25 fires.
 - **Fire removes creatures** on every tile it takes (animals and visitors vanish, no death
@@ -548,7 +554,8 @@ definition is read. The EMAIL cheat is R8's (`events.md`).
 Open:
 
 - Whether loading a saved park resets the four pressures.
-- What the player sees when the rat placement fails 500 times (section 3).
+- What the player sees when the rat placement fails 500 times (section 3). (answered
+  2026-11-30, R13: nothing; the remaining rats are not placed and the dump finishes as usual.)
 - Whether a fire's animation makes its rand(3) draw every tick until its definition has been
   read (section 2, "Animation").
 - Whether accepting "Fire help" (59), "Kudzu gone crazy!" (65) or "Garbage dump" (67) does
@@ -575,8 +582,25 @@ Open:
    note, `DisasterStarted`) whether or not its individual stood on land; when no shrub or
    grass/flower type qualifies (a park of trees, kudzu and Charred Ground) nothing happens:
    no sound, no note. Is "always" in `events.md` meant to include that last case?
+
+   **Answer (R13, 2026-11-30):** No; the port's reading is right. The start scans the species
+   in random order for a shrub or grass/flower type with a live individual that isn't Dirt
+   Path, Kudzu or Charred Ground. If one is found, one random individual of it is converted
+   (only if its tile is land), and then sound 4003 plays and the kudzu note is made, whether or
+   not the conversion happened. If the scan finds none, nothing at all happens: no sound, no
+   note. `events.md` §3.3 ("always") is corrected, and §4 here now says so. Confidence: high.
+   Port: matches, no change.
 2. **(3E) Rat placement after 500 refusals.** §3 leaves what follows the internal error open.
    The port (as decided for wave 3: "stop quietly") places no further rats from that dump;
    the dump itself, its sound and its note stand, and the one extra unchecked draw is not
    made. Is any of the dump undone in the original after the error (for example, is the
    note still made, or do the remaining rats still come)?
+
+   **Answer (R13, 2026-11-30):** Nothing is undone, and the port's "stop quietly" is what the
+   original does. The dump disaster catches its own error. The failing rat and all remaining
+   rats are not placed; the rats already placed stay, and so do the heap and the cleared
+   tiles. Then the disaster finishes as usual: sound 4001 plays once and the garbage-dump
+   note is made. Nothing is shown to the player. The only difference is in the draws: the
+   original makes the one extra, unchecked position draw (two numbers) before giving up. That
+   doesn't matter, since sequences aren't reproduced. §3 and the edge case are corrected.
+   Confidence: high. Port: no change.

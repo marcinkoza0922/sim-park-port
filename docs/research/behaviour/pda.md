@@ -183,6 +183,22 @@ colour, font 0 unless stated. Lists with hover highlighting draw the row under t
 in the text colour with its text in colour *A*; clicking that row activates its item. Only
 complete rows are drawn. Confidence: high for the behaviour, medium for exact thumb drawing.
 
+Precisions (corrected 2026-11-30, cross-check with R13; questions 1–3 and 9 below):
+- **Drawing.** The list first stripes every complete row of its viewport, *A*, *B*, *A*, …
+  from the top, whether or not an item is there. Then it paints each visible item's row:
+  item *k* (the first item is 1) in *A* when *k* is odd, *B* when even (the Species Checklist
+  uses its own rule, §5). The strip below the last complete row is never painted, so the page
+  shows through.
+- **Scroll bar.** The track between the arrows is filled in *A*. The 18-px thumb is drawn only
+  when there are more items than complete rows. With *m* = items − complete rows and *p* the
+  rows scrolled, its top is at the track top for *p* = 0, at track bottom − 18 for *p* = *m*,
+  else at track top + trunc(*p* · (track height − 18) / *m*). The thumb can be dragged. A
+  click on the track above or below it scrolls one row.
+- **Arrow repeat.** Pressing an arrow scrolls one row at once. While it is held the arrow gets
+  one tick per 125 ms frame (at least 30 ms apart): ticks 1–5 do nothing, tick 6 and every
+  later one scroll one row. That is a first repeat about 0.65–0.78 s after the press, then 8
+  rows a second, until release.
+
 **Category bar** (Identa-Species and Field Guide). Six buttons, 47×48, at y 414–462 and
 x = 164 + 53*i* (*i* = 0 trees, 1 shrubs, 2 grasses and flowers, 3 mammals, 4 birds, 5
 reptiles and amphibians), sprites 70 + *i*; tooltips "Trees", "Shrubs", "Grasses and Flowers",
@@ -299,6 +315,13 @@ draws random numbers) and gives categories with nothing to identify the dark ico
 The remembered category, species and node last for the session (not saved with the park).
 Confidence: high.
 
+**Nothing to identify.** When the selected category has nothing to identify, the page is
+rebuilt without the picture, the answer buttons and the possible-species list. What remains
+is the message, the labels and the category bar over background 302. The background's own
+art (the list's scroll arrows, the hatched answer-button frames) shows where those controls
+would be: no rows, no track fill, no thumb. (corrected 2026-11-30, cross-check with R13;
+question 5; confidence: high)
+
 **Selecting a category** (bar button, sound 20010): loads that category's tree, searches for a
 species. If found: the picture, the root node and the list are shown. If not: titles, picture,
 question, buttons and list are cleared, the message area shows "You have no more trees to
@@ -349,6 +372,20 @@ the tick (sprite 313) at x + 8 of the row; every name is drawn at x + 33. Sortin
 order of the internal entry, which starts with "*" for identified species, so **all identified
 species come first** (alphabetical), then the unidentified ones present in the park. Clicking a
 row does nothing. Confidence: high.
+
+**Row colours** (corrected 2026-11-30, cross-check with R13; question 3). Unlike the other
+lists (§1), each item row's colour depends on where the row is on the screen. Take *y* as the
+row's own top on the screen, 15 as the row height, and *f* as the number of the first visible
+item (1 unless the list is scrolled). The row is *A* (198) when ⌊*y*/15⌋ + *f* is odd, else
+*B* (199). Each row is 15 px below the one above, so for item *k* (first item 1),
+⌊*y*/15⌋ = ⌊*y*₀/15⌋ + *k* − *f*, where *y*₀ is the **list's** top on the screen. The rule
+therefore comes down to: item *k* is *A* when ⌊*y*₀/15⌋ + *k* is odd. That depends on the
+item and on the list's screen position, not on scrolling, so an item keeps its colour when the
+list scrolls. Both lists have *y*₀ = 118 and ⌊118/15⌋ = 7 is odd, so even items are *A* and odd
+items *B*: 199, 198, 199, … from the top, the reverse of the other lists. Empty rows below keep
+§1's striping from the list top (*A* on rows 0, 2, 4, …), so after an even number of items two
+198 rows meet. Confidence: high. (Restated 2026-11-30 after review: an earlier wording put
+the row's own top into the item-number form, which made every item 199.)
 
 ### 6. Field Guide
 
@@ -419,7 +456,7 @@ reproducing only if exact random sequences matter. Confidence: high.
 
 | Element | Rectangle | Details |
 |---|---|---|
-| Header | (89,68)–(537,89) | "From␣…␣Subject␣…␣Date␣…␣Read" (the four words padded with spaces), font 5, colour 151, left, top |
+| Header | (89,68)–(537,89) | "From␣…␣Subject␣…␣Date␣…␣Read", one string with 21, 19 and 13 spaces between the words (from the executable's embedded text; corrected 2026-11-30, cross-check with R13), font 5, colour 151, left, top |
 | Message list | (83,90)–(558,372) | PDA list, *A* 197, *B* 198, text colour 243, hover highlighting, scroll sprites 335 (up), 336 (down), 334 (thumb); rows 15 px apart (18 complete rows, y 90–360; measured on screen) |
 
 Each row: sender at x + 8, subject at x + 158, date at x + 318 (x = 83, the list's left edge); a
@@ -471,14 +508,14 @@ shown. Values are written "$" then "-" if negative, then the digits with commas 
 |---|---|---|
 | "Budget For Year %d" (*year* = step ÷ 48) | (84,75)–(571,103) | 7, 255, left, vertically centred |
 | "Balance from last year" | (69,117)–(431,141) | 6, 0, right, v-centred |
-| its value | (69,117)–(541,141) | 6, 0, right |
+| its value | (69,117)–(541,141) | 6, 0, right, v-centred (corrected 2026-11-30, cross-check with R13) |
 | "What you've spent" | (84,155)–(320,173) | 5, 0, left, v-centred |
 | "What you've earned" | (335,155)–(541,173) | 5, 0, left, v-centred |
 | Plants, Animals, People Stuff (rows *r* = 0–2) | label and value in (84, 194 + 24*r*)–(305, 218 + 24*r*) | 4, 0; label left, value right; both v-centred |
 | Tax Revenue, Park Revenue, Eco Awards (rows *r* = 0–2) | label and value in (335, 194 + 24*r*)–(541, 218 + 24*r*) | same |
-| "Total Spent" and its value (Plants + Animals + People Stuff) | (84,279)–(305,309) | 5, 0; label left, value right |
-| "Total Earned" and its value (Tax + Park + Eco) | (335,279)–(541,309) | same |
-| "Current Money Available" and the balance | (89,366)–(551,392) | 7, 0; label left, value right |
+| "Total Spent" and its value (Plants + Animals + People Stuff) | (84,279)–(305,309) | 5, 0; label left, value right; both v-centred (corrected 2026-11-30, cross-check with R13) |
+| "Total Earned" and its value (Tax + Park + Eco) | (335,279)–(541,309) | same (both v-centred; corrected 2026-11-30, cross-check with R13) |
+| "Current Money Available" and the balance | (89,366)–(551,392) | 7, 0; label left, value right; both v-centred (corrected 2026-11-30, cross-check with R13) |
 
 Confidence: high.
 
@@ -550,8 +587,17 @@ Background 309.
 
 Entries: every available natural type with a population above 0, as "*name* (*count*)" with the
 object-table name, plants (trees, shrubs, grasses and flowers) in the left list, animals in the
-right, **sorted by count, highest first** (equal counts keep the game's type order; no
-alphabetical sort). Text at x + 2. The count is the **graph population** (§ Game state): a tree
+right, **sorted by count, highest first**, but not stably (corrected 2026-11-30, cross-check
+with R13; question 4). Plants and animals are sorted together, in one list, which is then split
+into the two columns in order. Start from type-number order and walk the list from the head,
+comparing each species with the one after it. A species with a smaller count than the one
+after it is moved to the end of the list. The walk carries on from that next species, which
+is next compared with the species now after it. Each walk runs to the list's current end,
+including species moved to the end during that same walk. Walks repeat until one moves
+nothing. Equal counts end up in the order these moves leave them, which is neither type nor
+name order.
+
+Text at x + 2. The count is the **graph population** (§ Game state): a tree
 counts all three stages under its mature name, an animal with a water form both forms under the
 land form's name (this answers `objects.md` Q18). The warning marks use a different count: *P*
 = the listed type's **own live number of individuals right now** (for a tree only its mature
@@ -566,6 +612,9 @@ for a tree, all stages' losses recorded on the mature type):
   - if *u*<sub>starvation</sub> / *U* ≥ 0.2 the skull (346) is drawn at x + 138, or at x + 123
     when the mouth is there too ("I'm starving"). Plants have no starvation cause, so the skull
     never shows for them.
+- *U* is not saved with the park: after a load it is 0 until the next weekly final pass, so a
+  census opened in that time shows no marks (`animals.md` §13; corrected 2026-11-30,
+  cross-check with R13).
 Confidence: high for the rule and layout; the causes' contents are `animals.md` §13 and
 `plants.md` §11.
 
@@ -580,9 +629,9 @@ Background 315. Opening it plays 20047 (the Park Information button) and 20054.
 | Slots 1–5 | x 106–235; y (133–169), (176–211), (219–254), (262–297), (305–340) | the slot's species name or "Species 1" … "Species 5"; font 3, colour 0, multi-line, centred both ways; the coloured tabs left of them are background art |
 | Graph | (270,133)–(523,327) | see below |
 | Y labels | 6 labels, x 250–268, centred on the 6 grid levels | 0, *M*/5, 2*M*/5 … *M* (each ⌊*M*/5⌋ · *k*); font 3, colour 55, right |
-| X labels | 6 labels, centred on x = 270 + *k*·⌊253/5⌋ (*k* = 0–5), y 330–342 | see below; font 3, colour 55, multi-line, centred, spacing −3 |
+| X labels | 6 labels, centred on x = 270 + *k*·⌊253/5⌋ (*k* = 0–5), y 330–342 | see below; font 3, colour 55, multi-line, centred horizontally and **top**-aligned (first line's top at y 332; the second line hangs below 342, unclipped; corrected 2026-11-30, cross-check with R13), spacing −3 |
 | "Select the number\|of years to graph:" | (139,358)–(369,399) | font 3, colour 138, multi-line, spacing −3 |
-| Years buttons "1", "5", "10", "50", "100" | (270,367)–(309,390), (329,367)–(368,390), (387,367)–(426,390), (443,367)–(482,390), (497,367)–(536,390) | font 3, colour 0, centred; the chosen one has sprite 329 at its top-left + (3,2) |
+| Years buttons "1", "5", "10", "50", "100" | (270,367)–(309,390), (329,367)–(368,390), (387,367)–(426,390), (443,367)–(482,390), (497,367)–(536,390) | font 3, colour 0, centred; the chosen one has sprite 329 at its top-left + (3,2), drawn under the number (corrected 2026-11-30, cross-check with R13) |
 | Back | (87,355)–(133,392) | as above |
 | Print | (506,76)–(552,113) | invisible; tooltip "Print Population Graph" |
 
@@ -732,7 +781,8 @@ The max score can't go below 1 (Easy: 6 − 2 wrong − 3 hints; Hard: 10 − 4 
   in (69,144)–(531,179), font 5, colour 143, multi-line, centred: "Congratulations Player
   *n*--|you won!" for the higher score, or "You tied!".
 - "Play Again" (234,324)–(356,360), font 14, colour 46, centred both ways: sound 20064, back to
-  the set-up screen.
+  the set-up screen, built afresh: one player, Easy (corrected 2026-11-30, cross-check with
+  R13; question 8).
 
 Confidence: high for rules and layout; medium for the exact pixel position of the "Player N
 Score:" label (its rectangle is wide and the text centred in it).
@@ -893,28 +943,130 @@ observation; please confirm or correct the body.
 1. **List scroll track.** Every list's track between the arrows is filled in its colour *A*
    (census 150, checklist 198, email 197, Identa 193, picker 93). The thumb is drawn only when
    the list can scroll (empty and short lists show the arrows alone). §1 doesn't say either.
+
+   **Answer (R13, 2026-11-30):** Confirmed. The track (the bar's area between the two arrows)
+   is filled in the list's first colour *A* every time it is drawn. The thumb (18 px tall) is
+   drawn only when the list has more items than complete rows. Let *m* = items − complete rows
+   and *p* the number of rows scrolled (0 … *m*). The thumb's top is the track top at *p* = 0,
+   the track bottom − 18 at *p* = *m*, and in between track top +
+   trunc(*p* · (track height − 18) / *m*). §1 corrected. Confidence: high. Port: no change.
 2. **Partial last row.** The space below the last complete row (e.g. census y 336–350, picker
    328–342, email 360–372) is not filled: the page background shows there, and on Population
    Graphs the x-axis labels stay visible under the open picker.
+
+   **Answer (R13, 2026-11-30):** Confirmed. A list draws nothing of its own outside its
+   complete rows and its scroll bar. It first stripes every complete row of the viewport
+   (*A*, *B*, *A*, … from the top, whether or not an item is there), then draws the visible
+   items over them. The leftover strip below shows whatever is underneath. A small quirk with
+   no effect on the shipped lists: the striping pass skips a row whose bottom would land
+   exactly on the list's bottom edge, while an item row is drawn there. None of the PDA lists
+   has a height that is a multiple of the row height. Confidence: high. Port: no change.
 3. **Species Checklist row colours.** The checklist's item rows start with colour 199 (item 0
    is 199, item 1 198, …), while the empty rows below continue with 198 on even rows (row 4
    after four items is 198 again). Every other list starts its items with *A* as §1 says. Is
    the checklist's *A*/*B* swapped for items, or is there another rule?
+
+   **Answer (R13, 2026-11-30):** Another rule, used by the Species Checklist only. Empty rows
+   come from the striping pass of question 2, which starts with *A* at the list's top row. Item
+   rows are then repainted. In every other list item *k* (counting from 1, the first item 1)
+   gets *A* when *k* is odd and *B* when even, so as the striping when the list isn't
+   scrolled. The checklist instead colours each item row by its **position on the screen**.
+   With *y* the row's own top on the screen, 15 the row height and *f* the number of the first
+   visible item, a row is *A* when ⌊*y*/15⌋ + *f* is odd, else *B*. As rows are 15 px apart this
+   equals: item *k* is *A* when ⌊*y*₀/15⌋ + *k* is odd, with *y*₀ the list's top on the screen.
+   The colour is fixed by the item number and the list's position, and an item keeps it when
+   the list scrolls. Both checklist lists have *y*₀ = 118 (⌊118/15⌋ = 7, odd), so the first item
+   is *B* (199), the second *A* (198), and so on: in effect *A* and *B* swapped compared with
+   the other lists, because of where the lists sit. The empty rows below keep the striping
+   (row 4 from the top is *A*, so after four items two 198 rows touch). (Neither checklist list
+   scrolls on the page anyway.) §5 corrected. Confidence: high. Port: matches the observation;
+   a swap is exact for these two lists.
 4. **Census order of equal counts.** Observed: plants "Alder (4), Bluebell (3), Bearberry (3),
    Buffalo Grass (1)" (Bluebell is type 77, Bearberry 58), animals "Armadillo, Bat, Blue Jay,
    Bluebird, Box Turtle (4 each), Hawk, Bobcat, Alligator, Warbler (1 each)" (141, 106, 157,
    155). Neither type order nor name order. Which order does the sort leave equal counts in?
    The port keeps type order.
+
+   **Answer (R13, 2026-11-30):** The census sort is a particular procedure, not a stable sort,
+   and it is applied to **one list of plants and animals together**. That list is split into
+   the two columns only afterwards, keeping its order.
+   1. Start with every listed species (available, natural, population above 0) in type-number
+      order, each with its count.
+   2. Walk the list from the head, comparing each species with the one after it. When a
+      species has a **smaller** count than its successor, move it to the **end** of the list,
+      then carry on from that successor: it is next compared with the species now after it.
+      A walk runs to the list's **current** end, so species moved to the end earlier in the
+      same walk are compared again before it stops. (Only this reading reproduces the
+      observed columns. A walk limited to the original length gives "Hawk, Alligator, Bobcat,
+      …".)
+   3. Repeat the walk until one walk moves nothing.
+
+   The result is highest count first, but equal counts end up in an order shaped by the moves.
+   With the observed park (types 51 Alder 4, 58 Bearberry 3, 77 Bluebell 3, 86 Buffalo Grass
+   1, 101 Armadillo 4, 102 Bat 4, 106 Bobcat 1, 130 Blue Jay 4, 131 Bluebird 4, 141 Hawk 1,
+   155 Warbler 1, 157 Alligator 1, 171 Box Turtle 4), this procedure gives exactly the
+   observed columns: Alder, Bluebell, Bearberry, Buffalo Grass, and Armadillo, Bat, Blue Jay,
+   Bluebird, Box Turtle, Hawk, Bobcat, Alligator, Warbler. The census section is corrected.
+   Confidence: high. Port: change: implement this procedure on the combined list.
 5. **Identa-Species with nothing to identify.** The list draws no rows at all (only its scroll
    arrows on the background), and the answer buttons show only the background's hatched art.
+
+   **Answer (R13, 2026-11-30):** Confirmed, and the reason is that those controls don't exist.
+   When the selected category has nothing to identify, the page is rebuilt without the
+   possible-species list, the answer buttons and the picture; only the message, the labels and
+   the category bar remain. The arrows and the hatched button frames are part of background 302
+   itself, which shows through. There are no rows, no track colour and no thumb. §4 corrected.
+   Confidence: high. Port: no change.
 6. **Alignments the tables leave open**: the Budget's "Balance from last year" value is
    centred vertically like its label; the Population Graphs x labels are top-aligned in
    y 330–342 (the "ago" line hangs below 342), "centred" being horizontal only; the chosen
    years frame (329) is drawn under the number, which stays visible.
+
+   **Answer (R13, 2026-11-30):** All three confirmed.
+   - The Budget's "Balance from last year" value is right-aligned and vertically centred, like
+     its label. In fact every Budget label and value is vertically centred: the left-aligned
+     ones and the right-aligned values alike, totals and "Current Money Available" included.
+   - The Population Graphs x labels are multi-line, horizontally centred and **top**-aligned:
+     the first line's top is 2 px below the rectangle's top (y 332). The second line follows
+     below and is not clipped to the rectangle.
+   - The years frame is created before the five year labels, and the PDA draws a page's
+     elements in the order they were created, so the number is drawn over the frame.
+
+   For all text labels: a top or left alignment starts 2 px inside the rectangle, a bottom or
+   right alignment ends 2 px inside, and centring uses the whole rectangle. The Budget table
+   and the Population Graphs table are corrected. Confidence: high. Port: no change.
 7. **Email header.** "From␣…␣Read" is one label padded with spaces; the words' pens are at
    x 91, 237, 391 and 494 on screen (Arial black 16). How many spaces are there between the
    words? (The port places the four words at those positions.)
+
+   **Answer (R13, 2026-11-30):** The header is one string from the executable's embedded text:
+   "From", 21 spaces, "Subject", 19 spaces, "Date", 13 spaces, "Read" (72 characters). It is
+   drawn as one label, font 5, colour 151, left/top, so its pen starts at x 89 + 2 = 91. The
+   other words' positions follow from font 5's advance widths. §7 corrected. Confidence: high.
+   Port: no change needed (same positions); drawing the one string gives them by
+   construction.
 8. **Play Again** (§10): does the set-up it returns to keep the player count and difficulty,
    or reset to one player, Easy (as when the page is built)? The port keeps them.
+
+   **Answer (R13, 2026-11-30):** It resets. Play Again (sound 20064) discards the game-over page
+   and builds a new set-up page exactly as when the page is first built: one player, Easy.
+   Nothing of the finished game is carried over. §10 corrected. Confidence: high. Port:
+   change: reset to one player, Easy.
 9. **List arrow repeat rate** (§1, "the arrows repeat while held"): the delay before the first
    repeat and the repeat interval. The port uses 300 ms, then 100 ms.
+
+   **Answer (R13, 2026-11-30):** The repeat is counted in frames, not milliseconds.
+   - **The press** scrolls one row at once, as the mouse button goes down.
+   - **While the button is held,** the arrow gets one tick per 125 ms frame. The tick comes
+     from the frame's update of the current screen, and needs at least 30 ms since the
+     previous tick (or since the press), which is always true after the first. The first five
+     ticks do nothing. The sixth and every later tick scroll one row.
+   - **Release** stops it.
+
+   So the first repeat comes about 0.65–0.78 s after the press: the first tick falls on the
+   first frame at least 30 ms after the press, plus five more frames. After that the list
+   scrolls one row every 125 ms (8 rows a second). The thumb in the track can also be dragged,
+   and a click on the track above or below the thumb scrolls one row (no repeat). This applies
+   to every PDA list (one shared list control). §1 corrected. Confidence: high for the counts
+   and the 30 ms; medium-high for when the frame update runs relative to the press. Port:
+   change: about 6 frames (≈ 0.7 s) before the first repeat, then one row per frame (125 ms).

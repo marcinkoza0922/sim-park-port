@@ -89,9 +89,12 @@ the entry taken is the visitor type:
 Accepting a rental picks a random Gazebo and places the stated number of individuals around
 it, each on a tile (*g<sub>x</sub>* + 5 − rand(10), *g<sub>y</sub>* + 5 − rand(10)) (so −4 … +5
 from the Gazebo's anchor), clamped to 1 … 126 in each coordinate, redrawn until the tile is
-land and not occupied land. After 500 failed draws for one individual the rental is
-abandoned with an error (individuals already placed stay; no money is paid; confidence:
-medium for how the error shows). The
+land and not occupied land. If one individual's first tile and 500 redraws are all refused,
+the rental stops placing (that individual and the rest are not placed, those already placed
+stay) and then finishes as usual: the money is paid and the gazebo goes to the arriving state
+below. The error is caught by the rental itself and nothing is shown. (corrected 2026-11-30,
+cross-check with R13: this said the rental was abandoned and no money was paid; confidence:
+high) The
 individuals are visitors, except for the Deer Hunter's club, which places 40 **Deer** (type
 111) instead (this corrects `clock-and-money.md`). Then the money is paid, and the chosen
 Gazebo goes straight to the **arriving** state ([section 5](#5-using-a-facility)) without

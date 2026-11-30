@@ -180,8 +180,10 @@ the dead 1-in-5 for entries 34/35 is never drawn. (confidence: high)
 #### 3.1 Promotion
 
 Rating: above zero exactly when the criteria for the next class hold. Let
-*q* = *G* / *N* (the share of counted species that suit the climate well); if *N* = 0 nothing
-is rated.
+*q* = *G* / *N* (the share of counted species that suit the climate well); if *N* = 0 the
+rating is 0 (no promotion). The rating is set afresh at every evaluation, so a promotion due
+at one evaluation is not carried to the next. (corrected 2026-11-30, cross-check with R13: this
+said "nothing is rated", which read as keeping the old value)
 
 | Current class | Promotion to | Requires (all of) |
 |---|---|---|
@@ -235,8 +237,10 @@ Garbage Dump 189 or Alien Tile 196 in the park); otherwise with a coin flip.
 **Disaster notes.** A disaster start leaves a single pending note (a later one replaces an
 earlier one): fire, kudzu, garbage dump, or alien invasion. Which starts leave a note is in
 `hazards.md` §7 and the disaster sections it points to: a fire only if a tile actually caught,
-a garbage dump only if it was placed, kudzu always (even when nothing was converted), an alien
-invasion when its picture was laid. When the general-mail source
+a garbage dump only if it was placed, kudzu whenever a shrub or grass/flower species qualified
+for the start, even when its chosen individual stood on water and nothing was converted (with
+no qualifying species nothing happens: no sound, no note; corrected 2026-11-30, cross-check
+with R13), an alien invasion when its picture was laid. When the general-mail source
 next picks, a pending note takes precedence and is cleared:
 
 | Pending note | Entry sent |
@@ -299,7 +303,9 @@ Never sent by any source: 9–15 (see the trash and hydrant quirk), 24, 25, 28, 
 
 #### 3.4 Gazebo requests
 
-Rating: none without a Gazebo. With *g* ≥ 1 gazebos, let
+Rating: 0 without a Gazebo (the mail rating is cleared, not kept from the last evaluation;
+only the source's Rizzo rating is left unchanged, `rizzo.md` §5.8; corrected 2026-11-30,
+cross-check with R13). With *g* ≥ 1 gazebos, let
 *k* = min(⌊*g* / 4⌋ + 1, 10); the source is rated above zero when `rand(12)` ≤ *k*, i.e. with
 probability (*k* + 1) / 12: 1/6 for 1–3 gazebos, 1/4 for 4–7, up to 11/12. Past rentals don't
 change the odds.
@@ -411,11 +417,13 @@ fee is paid into Eco Awards. If the park has no Gazebo any more when Yes is pres
 happens (no visitors, no money), but the message still counts as answered, and the rental
 sound below is still queued: it waits until a Gazebo is next drawn in use.
 
-If placing an individual fails 500 times (R7), the rental **aborts with an error** at that
-point: individuals already placed stay, no money is paid, the gazebo doesn't change state, and
-the rest of the Yes action is skipped, so the message is **not** marked answered or read and
-its Yes/No buttons stay (Yes can be pressed again). The sound below has already been queued.
-(confidence: medium-high; how the error is shown is R7's)
+If placing an individual fails (its first tile and 500 redraws all refused, R7), the rental
+**stops placing** at that point: that individual and the rest are not placed, those already
+placed stay. It then finishes as usual: the fee is paid, the gazebo goes to its arriving
+state, and the Yes action completes (answered and read). The error is caught inside the
+rental, so nothing is shown and the EMAIL cheat carries on with the next message. The sound
+below has already been queued. (corrected 2026-11-30, cross-check with R13: this said the
+rental aborted without paying and left the message unanswered; confidence: high)
 
 Pressing Yes on a rental, before the individuals are placed, queues a sound that plays the
 next time **any** Gazebo (not necessarily the rented one) is drawn in its in-use state. There
@@ -644,7 +652,28 @@ Open questions:
    old value in those cases, or is it cleared (by the rating, or by the mail step after the
    pick)? The port sets it to 0 in both cases (no promotion without the criteria, no request
    without a Gazebo); the Rizzo ratings are 3G's.
+
+   **Answer (R13, 2026-11-30):** The rating clears it in both cases. At *N* = 0 the promotion
+   source sets both its ratings (mail and Rizzo) to 0. Otherwise it sets both to the same value
+   at every evaluation: above zero when the next class's criteria hold, else 0. With no Gazebo
+   the gazebo source sets its **mail** rating to 0 (its pick would also give "none"). Only its
+   Rizzo rating is left as it was, as `rizzo.md` §5.8 already says. A rating is never carried
+   from one evaluation to the next for these two sources' mail side, so there is no stale
+   promotion and no request for a bulldozed gazebo. The mail step doesn't clear ratings after
+   the pick; it doesn't need to. §3.1 and §3.4 are corrected. Confidence: high. Port: matches,
+   no change.
 2. **(3D) EMAIL with a rental that fails.** §4.5 says a rental whose individual finds no tile
    in 500 draws aborts the rest of the Yes action. When the EMAIL cheat accepts every Yes/No
    message, does such an abort stop the cheat (the remaining messages are not accepted) or
    only that rental? The port goes on with the other messages.
+
+   **Answer (R13, 2026-11-30):** Neither: §4.5 was wrong, and nothing is aborted. The rental
+   catches its own error. When one individual finds no tile, the rental stops placing (that
+   individual and the rest of the count are not placed; those already placed stay) and carries
+   on as if it had finished: the fee is paid and the gazebo goes to its arriving state. The
+   Yes action then completes normally (marked answered and read, buttons gone), and the EMAIL
+   cheat goes on to the next message. Nothing is shown and no sound plays for the error.
+   §4.5 and `visitors.md` §1b are corrected. Confidence: high. Port: EMAIL already goes on.
+   The rental itself must change: on a failed draw, still pay the fee, set the gazebo
+   arriving and count the message as answered and read (sim.md "Rentals" says the
+   opposite).

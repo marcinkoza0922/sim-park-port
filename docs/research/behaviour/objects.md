@@ -763,9 +763,12 @@ order of the climate names in the executable's strings; shared with `clock-and-m
   (rounded up) with even odds. The balance is divided as an unsigned number, so it is only
   ever negative when the type has exactly one individual. (confidence: high, confirmed by R6;
   corrected 2026-11-30, cross-check with R6, was low)
-- **Disturbance on plants:** plants with disturbance 4 can only be on developed land if a path
-  or structure footprint was there before; in practice the rule affects animals walking on
-  paths. (confidence: medium)
+- **Disturbance on plants:** never happens. A tile is developed only while a path or
+  structure stands on it: the mark is cleared when that object goes and whenever the tile's
+  level changes, and plants never set it. A plant is its tile's fixed object, so it is never on
+  developed land; the rule only affects animals on paths, ground coverings and the like.
+  (corrected 2026-11-30, cross-check with R13, `plants.md` question 2; was medium.
+  Confidence: high)
 
 ## How to verify
 

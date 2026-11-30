@@ -546,6 +546,11 @@ large values). In practice "*u*<sub>climate</sub> = 0" means "this species has h
 climate loss for about three years, or never". *L*<sub>c</sub> are whole numbers.
 (confidence: high)
 
+A saved park keeps each type's running cause values and the current week's sums, but not the
+running total *U*. Loading a park clears all tallies and restores the saved ones, so *U* is 0
+until the next final pass folds a week into it, while the cause values carry on. (corrected
+2026-11-30, cross-check with R13; question 2)
+
 ### 14. Census and arrivals (animal points)
 
 Confirms and sharpens `objects.md`:
@@ -581,7 +586,9 @@ played. Otherwise a queue of Rizzo voice clips (`RIZZO.SPD` type 10) plays in or
    - *f* = 5: 2911 + *b*; *f* = 4: 2909 + *b*; *f* ≤ 3: no further line.
 3. Otherwise (**unhappy**), with threshold θ = 0.2 · *U*, these lines in this order. θ is
    computed as a real number and rounded to single precision. A cause qualifies when its
-   running value is strictly greater than θ:
+   running value is strictly greater than θ. After a park is loaded *U* is 0 (§13), so θ = 0
+   and every cause with a non-zero running value qualifies until the next final pass
+   (corrected 2026-11-30, cross-check with R13):
    - 3000 + *b*;
    - water, if *u*<sub>water</sub> > θ: when the report type's rainfall classes, read as a
      number (1, 2, 3, …, 7), are less than the park's rainfall class number (1 dry, 2 moderate,
@@ -745,3 +752,61 @@ Open questions:
    group); whether groups 15 (insects, demand only) and 14 count; which population divides
    (live count, census population, graph population); and where the coin falls in the draw
    order.
+
+   **Answer (R13, 2026-11-30):** The port's reading is right on every point but the coin's place
+   in the draw order.
+   - **Balance.** One sum over every group 0–15 in the type's diet: Σ (supply − demand) from
+     the last census (the previous week's second park-wide update; pass C runs before this
+     week's census). Groups 14 and 15 count like the others, so an insect eater's demand in
+     group 15, which never has supply, pulls the balance down. Group 16 (fish) is not in it.
+     The sum is kept as an unsigned 32-bit number (wrapping), then divided, unsigned, by the
+     type's **live count** at the moment pass C reaches the type (not the census or graph
+     population). The quotient is read as signed, so it is negative only for a lone individual
+     with a negative balance, as `objects.md` says. It is computed once per type, before its
+     individuals are visited, and only for animal types; plants never halve.
+   - **Draw order per individual:** the season roll; then, if age ≥ 24 and the health tests
+     pass, the brood draw *n* = rand(*b* + 1); then, only if the balance is negative, the
+     coin. On heads *n* becomes ⌈*n*/2⌉. The coin comes **after** rand(*b* + 1), not before it,
+     and is drawn even when *n* = 0. The halving applies to the drawn *n*.
+   - Health test for animals (for reference): at least ⌊*h*<sub>max</sub>/4⌋ and more than
+     *h*<sub>max</sub> − ⌊*h*<sub>max</sub>/4⌋.
+
+   Confidence: high. Port: only the draw order differs (sequences aren't reproduced, so this
+   doesn't change behaviour).
+
+2. **(O3b, `docs/formats/prk.md`) `NSPC` +0x10 and +0x14.** O3b observed two single-precision
+   values in each saved species record that halve week by week and look like the starvation
+   and predation running values of §13. Are they?
+
+   **Answer (R13, 2026-11-30):** Yes. In a saved species record (offsets from the start of the
+   record, after its type number at +0x00), the running cause values of §13 are stored as
+   single-precision numbers in this order:
+   - +0x04 climate;
+   - +0x08 disturbance;
+   - +0x0C water;
+   - **+0x10 starvation** (the feeding formula's losses and fight damage);
+   - **+0x14 predation** (being eaten);
+   - +0x18 old age, which nothing feeds, so it is always 0.
+
+   They are followed by the same causes' sums for the current, not yet folded week, as
+   unsigned 16-bit numbers:
+   - +0x1C climate;
+   - +0x1E disturbance;
+   - +0x20 water;
+   - +0x22 starvation;
+   - +0x24 predation;
+   - +0x26 their total.
+
+   That explains O3b's "+0x22 on some animals, +0x26 equal to it": a save made part-way through
+   a week, after pass A recorded starvation but before the final pass folded it. +0x28 is a copy
+   of the type's flag byte. On load only its lowest bit is read back: the "identified" mark of
+   `pda.md`. The running **total** *U* is **not** in the record. Loading a park first clears
+   every tally of every type, then restores the values above, so after a load *U* is 0 until the
+   next final pass folds a week into it (§13 corrected). Values are kept on the type the loss is
+   recorded on (the land form, a tree's mature stage), so the other stages' and forms' records
+   hold zeros. Confidence: high. Port: whatever reads or writes `.PRK` records should map these
+   fields. The post-load *U* = 0 matters in the first week after a load in two places. The
+   census shows no marks (`pda.md` Park Census). In the microphone report θ = 0.2 · *U* = 0, so
+   every non-zero cause qualifies (§15, `rizzo.md` §10). Plants use the same record, so a
+   plant type's total (`plants.md` §11) is likewise unsaved and 0 after a load (corrected
+   there).
