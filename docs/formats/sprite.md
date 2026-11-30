@@ -14,9 +14,11 @@ An 8-bit indexed image with a hotspot, stored as run-length-encoded rows with tr
 | 12 | 1 | key colour index |
 | 13 | … | *height* rows |
 
-Observed: the hotspot is usually the image's anchor point relative to its top-left corner; it
-is often negative (e.g. an anchor below or right of the image). Its exact use in drawing is for
-the renderer to settle against the running game.
+Observed: the hotspot is often negative. In drawing, the image's top-left corner goes at the
+draw position **plus** the hotspot, so the anchor point sits at minus the hotspot from the
+top-left corner. A negative hotspot therefore puts the anchor below and to the right of the
+corner. Source: [`../research/behaviour/interface.md`](../research/behaviour/interface.md)
+(sprite IDs; mirrored drawing is covered there too).
 
 ## Rows
 
