@@ -4,8 +4,13 @@
 
 use park_platform::Framebuffer;
 
-use super::{Rect, bevel, colour, fill, hline};
+use super::{Rect, colour, fill, frame, hline};
 use crate::text::{FontId, Fonts};
+
+/// The open title's background (nearest palette entry to the reference's blue).
+const MENU_HIGHLIGHT: u8 = 41;
+/// Drop-down border and separators (nearest to the reference's grey).
+const MENU_LINE: u8 = 71;
 
 /// The invisible hover strip at the top of in-game screens.
 pub const STRIP_HEIGHT: i32 = 10;
@@ -23,6 +28,8 @@ pub enum MenuCmd {
     Open,
     Save,
     PrintCertificate,
+    PageSetup,
+    Print,
     Exit,
     Fire,
     Kudzu,
@@ -56,6 +63,9 @@ const MENUS: [(&str, &[Item]); 4] = [
             item("New", MenuCmd::New),
             item("Open...", MenuCmd::Open),
             item("Save...", MenuCmd::Save),
+            SEP,
+            item("Page Setup...", MenuCmd::PageSetup),
+            item("Print...", MenuCmd::Print),
             SEP,
             item("Exit", MenuCmd::Exit),
         ],
@@ -197,12 +207,11 @@ impl MenuBar {
             return;
         }
         let width = i32::try_from(fb.width()).unwrap_or(0);
-        fill(fb, Rect::new(0, 0, width, BAR_HEIGHT), colour::FACE);
-        hline(fb, 0, width - 1, BAR_HEIGHT - 1, colour::SHADOW);
+        fill(fb, Rect::new(0, 0, width, BAR_HEIGHT), colour::WHITE);
         let titles = Self::titles(fonts);
         for (i, ((title, _), r)) in MENUS.iter().zip(&titles).enumerate() {
             if self.open == Some(i) {
-                fill(fb, *r, colour::SELECTED);
+                fill(fb, *r, MENU_HIGHLIGHT);
             }
             let c = if self.open == Some(i) { colour::WHITE } else { colour::BLACK };
             fonts.draw(fb, FontId::Menu, r.x + TITLE_PAD, 2, title, c);
@@ -210,12 +219,12 @@ impl MenuBar {
         let Some(i) = self.open else { return };
         let Some(&title) = titles.get(i) else { return };
         let drop = Self::drop_rect(i, title, fonts);
-        bevel(fb, drop);
+        fill(fb, drop, colour::WHITE);
+        frame(fb, drop, MENU_LINE);
         let items = MENUS.get(i).map_or(&[][..], |m| m.1);
         for ((r, cmd), it) in Self::item_rects(i, drop).into_iter().zip(items) {
             let Some(cmd) = cmd else {
-                hline(fb, r.x + 2, r.right() - 3, r.y + 3, colour::SHADOW);
-                hline(fb, r.x + 2, r.right() - 3, r.y + 4, colour::WHITE);
+                hline(fb, r.x + 2, r.right() - 3, r.y + 3, MENU_LINE);
                 continue;
             };
             let c = if model.enabled(cmd) { colour::BLACK } else { colour::SHADOW };

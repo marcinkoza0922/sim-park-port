@@ -12,7 +12,7 @@ use crate::screen::Next;
 use crate::sound::id;
 use crate::text::FontId;
 use crate::ui::tooltip::Tip;
-use crate::ui::{Label, Rect, colour, ltrb};
+use crate::ui::{Label, Rect, colour, fill, ltrb};
 
 const BACKGROUND: u32 = 96;
 const MASK: u32 = 344;
@@ -100,62 +100,65 @@ impl LocationScreen {
     }
 }
 
-/// The rain and temperature gauges (`interface.md`: layout medium confidence, values from
-/// `clock-and-money.md`'s climate table). Rain on the left, temperature on the right.
+/// The rain and temperature gauges, laid out as measured in the original (`interface.md`
+/// leaves them unstudied): the tubes (sprites 88, 89), a blue rain column 66 px for 60 in/yr,
+/// a red temperature span at 2 °F per pixel with 0 °F on row 253, the values beside the
+/// column ends, captions above and units below, all in Arial 12.
 fn draw_gauges(fb: &mut Framebuffer, c: &Common, climate: Climate) {
     let f = &c.fonts;
-    let g = GAUGES;
+    let font = FontId::Small;
+    let half = f.line_height(font) / 2;
     let (low, high) = climate.range();
-    let (lo_f, hi_f) = (low - 50, high - 50);
     let rain = i32::try_from(climate.rain_inches()).unwrap_or(0);
-    let mid = g.x + g.width / 2;
-    let small = FontId::A;
-    let lh = f.line_height(small);
-    // Captions above, units below.
-    let rain_col = Rect::new(g.x, g.y, mid - g.x, g.height);
-    let temp_col = Rect::new(mid, g.y, g.right() - mid, g.height);
-    Label::centred(
-        Rect::new(rain_col.x, g.y - lh - 2, rain_col.width, lh + 4),
-        "Rain",
-        small,
-        colour::BLACK,
-    )
-    .plain()
-    .draw(fb, f);
-    Label::centred(
-        Rect::new(temp_col.x, g.y - lh - 2, temp_col.width, lh + 4),
-        "Temp",
-        small,
-        colour::BLACK,
-    )
-    .plain()
-    .draw(fb, f);
-    let bar_top = g.y + 8;
-    c.sprite(fb, RAIN_BAR, rain_col.x + (rain_col.width - 22) / 2, bar_top);
-    c.sprite(fb, TEMP_BAR, temp_col.x + (temp_col.width - 15) / 2, bar_top);
-    // Fill levels: rain on a 0–60 in scale, temperature on −40…100 °F.
-    let fill_bar = |fb: &mut Framebuffer, x: i32, w: i32, from: i32, to: i32, col: u8| {
-        let r = Rect::new(x, bar_top + 74 - 4 - to, w, (to - from).max(1));
-        crate::ui::fill(fb, r, col);
+    c.sprite(fb, RAIN_BAR, 510, 198);
+    c.sprite(fb, TEMP_BAR, 536, 198);
+    let rain_top = RAIN_BOTTOM - rain * 66 / 60;
+    fill(fb, ltrb(514, rain_top, 528, RAIN_BOTTOM), RAIN_COLOUR);
+    let (hi_edge, lo_edge) = (temp_row(high - 50), temp_row(low - 50));
+    fill(fb, ltrb(540, hi_edge, 547, lo_edge), TEMP_COLOUR);
+    let text = |fb: &mut Framebuffer, s: &str, x: i32, y: i32| {
+        f.draw(fb, font, x, y, s, colour::BLACK);
     };
-    let rain_px = (rain * 64 / 60).clamp(0, 64);
-    fill_bar(fb, rain_col.x + (rain_col.width - 22) / 2 + 6, 10, 0, rain_px, 252);
-    let t = |deg: i32| ((deg + 40) * 64 / 140).clamp(0, 64);
-    fill_bar(fb, temp_col.x + (temp_col.width - 15) / 2 + 4, 7, t(lo_f), t(hi_f), 249);
+    let centred = |fb: &mut Framebuffer, s: &str, cx: i32, y: i32| {
+        f.draw(fb, font, cx - f.width(font, s) / 2, y, s, colour::BLACK);
+    };
     let rain_text = rain.to_string();
-    f.draw(fb, small, rain_col.x + 1, bar_top + 30, &rain_text, colour::BLACK);
-    f.draw(
-        fb,
-        small,
-        temp_col.right() - f.width(small, &hi_f.to_string()),
-        bar_top,
-        &hi_f.to_string(),
-        colour::BLACK,
-    );
-    let lo = lo_f.to_string();
-    f.draw(fb, small, temp_col.right() - f.width(small, &lo), bar_top + 60, &lo, colour::BLACK);
-    let units = Rect::new(g.x, g.bottom() - lh, rain_col.width, lh + 4);
-    Label::centred(units, "in/yr", small, colour::BLACK).plain().draw(fb, f);
-    let units = Rect::new(mid, g.bottom() - lh, temp_col.width, lh + 4);
-    Label::centred(units, "\u{b0}F", small, colour::BLACK).plain().draw(fb, f);
+    text(fb, &rain_text, 505 - f.width(font, &rain_text), rain_top - half);
+    text(fb, &(high - 50).to_string(), 555, hi_edge - half);
+    text(fb, &(low - 50).to_string(), 555, lo_edge - half);
+    centred(fb, "Rain", 517, 182);
+    centred(fb, "Temp", 552, 182);
+    centred(fb, "in/yr", 517, 276);
+    centred(fb, "\u{b0}F", 544, 276);
+}
+
+/// The rain column's exclusive bottom row.
+const RAIN_BOTTOM: i32 = 268;
+/// Palette indices of the gauge fills (observed).
+const RAIN_COLOUR: u8 = 210;
+const TEMP_COLOUR: u8 = 144;
+
+/// The row of temperature `deg` °F on the gauge: row 253 is 0 °F, 2 °F per pixel, rounding
+/// toward the warmer side (measured on four regions).
+pub fn temp_row(deg: i32) -> i32 {
+    253 + (-deg).div_euclid(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gauge_rows_match_the_original() {
+        // (high, low) and the red span observed in the original, rows inclusive.
+        let seen =
+            [(80, -10, 213, 257), (93, 65, 206, 219), (70, -30, 218, 267), (84, -20, 211, 262)];
+        for (hi, lo, top, bottom) in seen {
+            assert_eq!((temp_row(hi), temp_row(lo) - 1), (top, bottom), "{hi}/{lo}");
+        }
+        // Rain: 35 in/yr fills rows 230-267, 60 fills 202-267.
+        assert_eq!(RAIN_BOTTOM - 35 * 66 / 60, 230);
+        assert_eq!(RAIN_BOTTOM - 60 * 66 / 60, 202);
+        assert_eq!(RAIN_BOTTOM - 25 * 66 / 60, 241);
+    }
 }

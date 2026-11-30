@@ -67,6 +67,9 @@ pub struct Common {
     pub quit: bool,
     /// Every command sent to the sim, in order (traces, tests, replays).
     pub commands: Vec<Command>,
+    /// Set when a tool, card or PDA tab was chosen: the tooltip hides until the pointer
+    /// reaches another control.
+    pub dismiss_tip: bool,
 }
 
 impl Common {
@@ -96,6 +99,7 @@ impl Common {
             palette,
             quit: false,
             commands: Vec::new(),
+            dismiss_tip: false,
             data,
         }
     }

@@ -128,16 +128,16 @@ pub struct ToolClick {
 }
 
 /// A tool button click. Clicking the active Net, Bulldozer or Microphone again keeps it; the
-/// map and the computer open their windows and leave the tool as it was. Every click closes
-/// the card strip (the caller does that).
+/// map and the computer open their windows and drop the tool (observed: the arrow cursor
+/// after closing them). Every click closes the card strip (the caller does that).
 pub fn click_tool(current: Option<Tool>, button: ToolButton) -> ToolClick {
     let keep = ToolClick { tool: current, open_map: false, open_pda: false };
     match button {
         ToolButton::Net => ToolClick { tool: Some(Tool::Net), ..keep },
         ToolButton::Bulldozer => ToolClick { tool: Some(Tool::Bulldozer), ..keep },
         ToolButton::Microphone => ToolClick { tool: Some(Tool::Microphone), ..keep },
-        ToolButton::ParkMap => ToolClick { open_map: true, ..keep },
-        ToolButton::Computer => ToolClick { open_pda: true, ..keep },
+        ToolButton::ParkMap => ToolClick { tool: None, open_map: true, open_pda: false },
+        ToolButton::Computer => ToolClick { tool: None, open_map: false, open_pda: true },
     }
 }
 
@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(click_tool(trees, ToolButton::Bulldozer).tool, Some(Tool::Bulldozer));
         let map = click_tool(net, ToolButton::ParkMap);
         assert!(map.open_map && !map.open_pda);
-        assert_eq!(map.tool, net);
+        assert_eq!(map.tool, None, "observed: the arrow cursor after closing the map");
         assert!(click_tool(None, ToolButton::Computer).open_pda);
     }
 }

@@ -79,8 +79,9 @@ impl MapChoice {
         }
         let hot = NEW_MAP.contains(c.pointer.0, c.pointer.1);
         let col = if hot { colour::LAUNCH_HOT } else { colour::LAUNCH_TEXT };
+        // Top-aligned, as observed (`interface.md` gives only the right alignment).
         Label::centred(NEW_MAP, "New map", FontId::C, col)
-            .align(HAlign::Right, VAlign::Centre)
+            .align(HAlign::Right, VAlign::Top)
             .draw(fb, f);
         c.sprite(fb, BACK_ARROW, MAP_BACK.x, MAP_BACK.y);
     }

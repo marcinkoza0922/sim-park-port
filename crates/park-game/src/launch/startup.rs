@@ -12,7 +12,7 @@ use crate::video::Video;
 pub const LOGO_MS: u64 = 2_000;
 /// How long the title stays. The original shows it while building its simulation data, which
 /// the port does before the logo; this keeps it on screen long enough to be seen.
-pub const TITLE_MS: u64 = 500;
+pub const TITLE_MS: u64 = 200;
 
 const LOGO: u32 = 1;
 const TITLE: u32 = 2;

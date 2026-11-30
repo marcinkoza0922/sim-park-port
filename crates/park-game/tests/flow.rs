@@ -211,7 +211,7 @@ fn compass_eye_map_window_cheats_and_exit() {
     // Park > Exit in the first week asks "Are you sure", and Yes quits.
     h.send(park_game::input::Input::Move(20, 5));
     h.click(20, 5, 40);
-    h.click(40, 115, 40);
+    h.click(28, 166, 40);
     assert!(park(&h).dialog_open());
     h.type_text("y");
     assert!(h.shell.quit_requested());

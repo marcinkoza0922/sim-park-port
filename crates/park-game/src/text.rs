@@ -32,10 +32,14 @@ pub enum FontId {
     F,
     /// The port's menu bar and message boxes (Windows used its system font there).
     Menu,
+    /// Arial 12: what the original shows in tooltips and on the climate gauges (observed;
+    /// `interface.md` says font B for tooltips).
+    Small,
 }
 
 impl FontId {
-    pub const ALL: [Self; 7] = [Self::A, Self::B, Self::C, Self::D, Self::E, Self::F, Self::Menu];
+    pub const ALL: [Self; 8] =
+        [Self::A, Self::B, Self::C, Self::D, Self::E, Self::F, Self::Menu, Self::Small];
 
     /// (bold, em size in pixels). Liberation Sans has only regular and bold, so semibold (600)
     /// and black (900) use bold, which is what GDI picks for Arial without those weights.
@@ -47,6 +51,7 @@ impl FontId {
             Self::D | Self::F => (true, 24.0),
             Self::E => (true, 16.0),
             Self::Menu => (false, 13.0),
+            Self::Small => (false, 12.0),
         }
     }
 }

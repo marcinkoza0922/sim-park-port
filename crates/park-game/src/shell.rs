@@ -45,14 +45,14 @@ impl Shell {
             Input::Move(x, y) | Input::Press(x, y) | Input::Release(x, y) => c.pointer = (x, y),
             Input::Char(_) => {}
         }
-        if matches!(input, Input::Press(..)) {
-            self.tooltip.dismiss();
-        }
         let next = self.screen.input(input, c);
         self.go(next);
-        if matches!(input, Input::Move(..)) {
+        if matches!(input, Input::Move(..) | Input::Press(..)) {
             let (x, y) = self.common.pointer;
             self.tooltip.hover(self.screen.tip(x, y, &self.common));
+        }
+        if std::mem::take(&mut self.common.dismiss_tip) {
+            self.tooltip.dismiss();
         }
     }
 

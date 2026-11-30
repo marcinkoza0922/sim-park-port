@@ -223,6 +223,7 @@ impl ParkScreen {
                 {
                     self.pda.tab = Some(tab);
                     c.sounds.play(id::PDA_TAB);
+                    c.dismiss_tip = true;
                 }
                 return None;
             }
@@ -279,6 +280,7 @@ impl ParkScreen {
     }
 
     fn tool_button(&mut self, button: ToolButton, c: &mut Common) {
+        c.dismiss_tip = true;
         c.sounds.play(if button == ToolButton::Computer { id::PDA } else { id::TOOL });
         self.close_strip();
         let click = tools::click_tool(self.tool, button);
@@ -295,6 +297,7 @@ impl ParkScreen {
     fn category_button(&mut self, row: usize, c: &mut Common) {
         let Some(&cat) = COLUMN.get(row) else { return };
         c.sounds.play(id::TOOL);
+        c.dismiss_tip = true;
         self.close_strip();
         self.tool = tools::click_category(self.tool, cat);
         if self.tool.is_none() {
@@ -331,6 +334,7 @@ impl ParkScreen {
             let slot = (0..strip.per_page).find(|&i| self.layout.card(i).contains(x, y));
             if slot.is_some_and(|s| strip.select_slot(s)) {
                 c.sounds.play(id::CARD_SELECT);
+                c.dismiss_tip = true;
             }
             false
         };

@@ -196,7 +196,7 @@ impl ParkScreen {
         let card = strip.page_cards().get(slot)?;
         let name = c.sim.tables().record(card.object_type).map_or("", |r| r.name.as_str());
         let key = TIP_CARD + u32::from(card.object_type.0);
-        tip(key, lay.card(slot), cards::caption(name, card), true)
+        tip(key, lay.card(slot), cards::caption(name, card), false)
     }
 
     /// Whether a press at (`x`, `y`) would hit the compass eye (for tests and traces).

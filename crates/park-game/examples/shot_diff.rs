@@ -20,7 +20,8 @@ struct Image {
 }
 
 fn load(path: &str) -> anyhow::Result<Image> {
-    let decoder = png::Decoder::new(std::io::BufReader::new(File::open(path).context(path.to_owned())?));
+    let decoder =
+        png::Decoder::new(std::io::BufReader::new(File::open(path).context(path.to_owned())?));
     let mut reader = decoder.read_info()?;
     let mut buf = vec![0; reader.output_buffer_size().context("size")?];
     let info = reader.next_frame(&mut buf)?;
