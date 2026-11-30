@@ -349,7 +349,8 @@ question in the spec it concerns.
 
 **Status:** 3S (step 0) merged 2026-11-30; its as-built contract, with the deviations below,
 is in [`sim.md`](sim.md) "Wave 3 contract". 3F merged 2026-11-30 (design note
-[`pda.md`](pda.md)). O4, 3A and 3B running; 3C launched.
+[`pda.md`](pda.md)). 3A merged 2026-11-30 (M4 hash `0x4a2c_f1bf_0801_efab`, plants scenario pinned). O4, 3B
+and 3C running; 3D launched.
 
 Follow-ups from 3F: 3D replaces the PDA's local `adapter::asks(entry)` (which emails ask
 Yes/No) with a sim function, and gives tests a way to deliver a message; compare the Identa
