@@ -4,7 +4,7 @@
 
 use park_sim::TICK_MS;
 
-use super::{ParkScreen, send};
+use super::{Overlay, ParkScreen, send};
 use crate::common::Common;
 
 impl ParkScreen {
@@ -12,6 +12,8 @@ impl ParkScreen {
     /// the time goes to the session clock (`rizzo.md` §12); when it ends the sim hears the
     /// time first, then how it ended. True while the frames are held.
     pub(super) fn rizzo_update(&mut self, elapsed: u64, c: &mut Common) -> bool {
+        let overlay = !matches!(self.overlay, Overlay::None) || self.about.is_some();
+        self.rizzo.view(self.origin, overlay);
         let held = self.rizzo.busy();
         let answers = self.rizzo.update(c);
         if !held {
