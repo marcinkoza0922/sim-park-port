@@ -1,7 +1,7 @@
 //! The game shell: the screen state machine on `park-platform`'s [`Game`] trait, the shell
 //! clock, tooltips and sounds.
 
-use park_platform::{Context, Event, Framebuffer, Game, Pacing, Palette};
+use park_platform::{Context, Event, Framebuffer, Game, Pacing, Palette, Size};
 
 use crate::common::Common;
 use crate::input::{self, Input};
@@ -13,12 +13,28 @@ use crate::ui::tooltip::Tooltip;
 /// video frames.
 pub const UPDATE_MS: u64 = 25;
 pub const PACING: Pacing = Pacing::fixed(40.0);
+/// Upper bound on logical park-view resolution (roadmap D6).
+pub const MAX_PARK_VIEW: Size = Size::new(1920, 1200);
+
+/// Chooses the logical park-view size for a window of `window` physical pixels at
+/// `preferred_scale` (clamped to `640..=1920` × `480..=1200`). Uses an integer scale `s` such
+/// that `w / s >= 640 && h / s >= 480`, preferring `preferred_scale` when it fits.
+pub fn park_view_size(window: Size, preferred_scale: u32) -> Size {
+    let max_scale = (window.width / 640).min(window.height / 480).max(1);
+    let scale = preferred_scale.clamp(1, max_scale);
+    Size::new(
+        (window.width / scale).clamp(640, MAX_PARK_VIEW.width),
+        (window.height / scale).clamp(480, MAX_PARK_VIEW.height),
+    )
+}
 
 #[derive(Debug)]
 pub struct Shell {
     pub common: Common,
     pub screen: Screen,
     pub tooltip: Tooltip,
+    /// Last reported window size in physical pixels (`None` before a surface exists).
+    window_size: Option<Size>,
 }
 
 impl Shell {
@@ -31,11 +47,45 @@ impl Shell {
             None
         };
         let screen = screen.unwrap_or_else(|| Screen::Startup(Box::new(Startup::new(&common))));
-        Self { common, screen, tooltip: Tooltip::default() }
+        let mut shell = Self { common, screen, tooltip: Tooltip::default(), window_size: None };
+        shell.sync_size();
+        shell
     }
 
     pub fn quit_requested(&self) -> bool {
         self.common.quit
+    }
+
+    /// Updates the known physical window size and resizes the park layout if needed.
+    pub fn set_window_size(&mut self, size: Option<Size>) {
+        self.window_size = size;
+        self.sync_size();
+    }
+
+    /// The framebuffer size wanted for the current screen: always 640 × 480 on start-up and
+    /// launch screens; grows up to [`MAX_PARK_VIEW`] in [`Screen::Park`] when
+    /// `resizable_park_view` or `options.view_size` is enabled (D6).
+    pub fn desired_size(&self) -> Size {
+        if !matches!(self.screen, Screen::Park(_)) {
+            return Size::DEFAULT;
+        }
+        if let Some(vs) = self.common.options.view_size {
+            return Size::new(
+                vs.width.clamp(640, MAX_PARK_VIEW.width),
+                vs.height.clamp(480, MAX_PARK_VIEW.height),
+            );
+        }
+        if !self.common.options.resizable_park_view {
+            return Size::DEFAULT;
+        }
+        self.window_size.map_or(Size::DEFAULT, |w| park_view_size(w, self.common.options.scale))
+    }
+
+    fn sync_size(&mut self) {
+        self.common.size = self.desired_size();
+        if let Screen::Park(p) = &mut self.screen {
+            p.sync_size(&self.common);
+        }
     }
 
     /// Feeds one input to the current screen.
@@ -80,6 +130,7 @@ impl Shell {
         match Screen::enter(next, &mut self.common) {
             Some(screen) => {
                 self.screen = screen;
+                self.sync_size();
                 self.tooltip.clear();
                 let (x, y) = self.common.pointer;
                 self.tooltip.hover(self.screen.tip(x, y, &self.common));
@@ -90,7 +141,12 @@ impl Shell {
     }
 
     pub fn render(&mut self, fb: &mut Framebuffer, palette: &mut Palette) {
+        let desired = self.desired_size();
+        fb.resize(desired);
         self.common.size = fb.size();
+        if let Screen::Park(p) = &mut self.screen {
+            p.sync_size(&self.common);
+        }
         self.screen.draw(fb, palette, &mut self.common);
         self.tooltip.draw(fb, &self.common.fonts);
     }
@@ -106,6 +162,9 @@ impl Shell {
 
 impl Game for Shell {
     fn update(&mut self, ctx: &mut Context) {
+        if ctx.window_size() != self.window_size {
+            self.set_window_size(ctx.window_size());
+        }
         self.step();
         if self.common.quit {
             ctx.quit();
@@ -118,7 +177,11 @@ impl Game for Shell {
             Event::Focus(focused) => self.set_active(*focused),
             Event::Suspended => self.set_active(false),
             Event::Resumed => self.set_active(true),
+            Event::Resized(size) => self.set_window_size(Some(*size)),
             _ => {}
+        }
+        if ctx.window_size() != self.window_size {
+            self.set_window_size(ctx.window_size());
         }
         for i in input::convert(event) {
             self.input(i);
@@ -130,5 +193,22 @@ impl Game for Shell {
 
     fn draw(&mut self, fb: &mut Framebuffer, palette: &mut Palette) {
         self.render(fb, palette);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn park_view_size_picks_integer_scale_and_clamps() {
+        assert_eq!(park_view_size(Size::new(640, 480), 2), Size::new(640, 480));
+        assert_eq!(park_view_size(Size::new(1280, 960), 2), Size::new(640, 480));
+        assert_eq!(park_view_size(Size::new(1920, 1080), 2), Size::new(960, 540));
+        assert_eq!(park_view_size(Size::new(960, 540), 2), Size::new(960, 540));
+        assert_eq!(park_view_size(Size::new(2560, 1440), 2), Size::new(1280, 720));
+        assert_eq!(park_view_size(Size::new(3840, 2160), 2), Size::new(1920, 1080));
+        assert_eq!(park_view_size(Size::new(3840, 2160), 1), Size::new(1920, 1200));
+        assert_eq!(park_view_size(Size::new(400, 300), 2), Size::new(640, 480));
     }
 }

@@ -11,7 +11,7 @@ mod draw;
 pub mod extras;
 pub mod layout;
 pub mod map_window;
-mod menu;
+pub mod menu;
 mod rizzo_stall;
 pub mod reactions;
 pub mod status;
@@ -26,7 +26,7 @@ use self::compass::{Scroll, Zone};
 use self::extras::{CheatBuffer, MailFlag};
 use self::layout::ParkLayout;
 use self::map_window::MapWindow;
-use self::menu::Ask;
+use self::menu::{Ask, FilePurpose};
 use self::tools::{COLUMN, Tool, ToolButton};
 use crate::common::Common;
 use crate::input::{CTRL_V, Input};
@@ -37,6 +37,7 @@ use crate::screen::Next;
 use crate::sound::id;
 use crate::ui::Rect;
 use crate::ui::dialog::{Buttons, Dialog};
+use crate::ui::file_dialog::FileDialog;
 use crate::ui::menubar::{MenuBar, MenuPress};
 
 /// The park size in tiles.
@@ -76,6 +77,7 @@ pub struct ParkScreen {
     pub about: Option<About>,
     pub menu: MenuBar,
     dialog: Option<Dialog<Ask>>,
+    file_dialog: Option<(FileDialog, FilePurpose)>,
     mail: MailFlag,
     calls: reactions::AmbientCalls,
     facility_sound: reactions::FacilitySound,
@@ -119,6 +121,7 @@ impl ParkScreen {
             about: None,
             menu: MenuBar::default(),
             dialog: None,
+            file_dialog: None,
             mail: MailFlag::new(c.now, c.mail_seen),
             calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
             facility_sound: reactions::FacilitySound::default(),
@@ -139,6 +142,7 @@ impl ParkScreen {
     pub fn cursor(&self) -> Option<u32> {
         if self.menu.shown()
             || self.dialog.is_some()
+            || self.file_dialog.is_some()
             || self.about.is_some()
             || !matches!(self.overlay, Overlay::None)
         {
@@ -148,10 +152,17 @@ impl ParkScreen {
     }
 
     pub fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.file_dialog.is_some()
+    }
+
+    pub fn file_dialog(&self) -> Option<&FileDialog> {
+        self.file_dialog.as_ref().map(|(d, _)| d)
     }
 
     pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
+        if self.file_dialog.is_some() {
+            return self.file_dialog_input(input, c);
+        }
         if self.dialog.is_some() {
             return self.dialog_input(input, c);
         }
@@ -195,6 +206,9 @@ impl ParkScreen {
         {
             self.origin = o;
         }
+        if let Some(p) = &mut self.pda {
+            p.moved(x, y, c);
+        }
         if let Some(d) = self.drag {
             let tile = self.camera().tile_at(x, y);
             if tools::repeats(d.tool, Some(d.last_tile), tile) {
@@ -231,7 +245,7 @@ impl ParkScreen {
         }
         if let Some(about) = &self.about {
             // Nothing behind the box reacts; only OK closes it.
-            if about.press(x, y) {
+            if about.press_in(x, y, c.screen()) {
                 self.about = None;
                 let back = if self.pda.is_some() { Screen::Pda } else { Screen::ParkView };
                 send(c, Command::SetScreen(back));
@@ -390,10 +404,10 @@ impl ParkScreen {
         true
     }
 
-    /// Whether the view's frames run: not while the window is inactive or a message box is
+    /// Whether the view's frames run: not while the window is inactive or a modal dialog is
     /// open (`clock-and-money.md`, Background and modal dialogs).
     pub fn running(&self, c: &Common) -> bool {
-        c.active && self.dialog.is_none()
+        c.active && self.dialog.is_none() && self.file_dialog.is_none()
     }
 
     pub fn update(&mut self, c: &mut Common) -> Option<Next> {

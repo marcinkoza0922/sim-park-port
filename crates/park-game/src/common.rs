@@ -10,6 +10,7 @@ use park_platform::{Framebuffer, Size};
 use park_render::ParkRenderer;
 use park_sim::{Climate, Command, Difficulty, Event, Sim, Tables};
 
+use crate::config::{DEFAULT_SCALE, UserConfig};
 use crate::sound::{Output, Sounds};
 use crate::text::Fonts;
 use crate::ui;
@@ -33,8 +34,9 @@ impl Default for Setup {
     }
 }
 
-/// Start-up options (from the command line).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Start-up options (from the command line and config file).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent startup option flags")]
 pub struct Options {
     /// Seed for the sim's generator; `None` takes one from the clock, as the original does.
     pub seed: Option<u32>,
@@ -42,10 +44,43 @@ pub struct Options {
     pub save_dir: Option<PathBuf>,
     /// A saved park to open straight away (the original's command-line file argument).
     pub load: Option<PathBuf>,
-    /// The park view's size in pixels; `None` fills the framebuffer (640 × 480 this wave).
+    /// Fixed park view size in pixels; `None` scales to the window when `resizable_park_view`.
     pub view_size: Option<Size>,
     /// Keep every sim event with its shell time in [`Common::event_log`] (headless traces).
     pub log_events: bool,
+    /// Preferred integer scale for the window and resizable park view.
+    pub scale: u32,
+    /// Allow the park view to grow beyond 640 × 480 with the window (roadmap D6).
+    pub resizable_park_view: bool,
+    /// Start with Sound Off enabled.
+    pub sound_off: bool,
+    /// Start with Background Sounds Off enabled.
+    pub music_off: bool,
+    /// Start with Rizzo Off enabled.
+    pub rizzo_off: bool,
+    /// Where updated settings are saved when menu toggles change (`None` disables persistence).
+    pub config_path: Option<PathBuf>,
+    /// Base user configuration persisted on menu toggle changes.
+    pub config: UserConfig,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            seed: None,
+            save_dir: None,
+            load: None,
+            view_size: None,
+            log_events: false,
+            scale: DEFAULT_SCALE,
+            resizable_park_view: true,
+            sound_off: false,
+            music_off: false,
+            rizzo_off: false,
+            config_path: None,
+            config: UserConfig::default(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -113,11 +148,21 @@ impl Common {
             data.dir().and_then(|d| d.resolve("SIMPARK.INI")).and_then(|p| Ini::open(&p).ok());
         let seed = options.seed.unwrap_or_else(clock_seed);
         let log_events = options.log_events;
-        let sim = Sim::new(Tables::from_game_data(&data), seed);
+        let mut sim = Sim::new(Tables::from_game_data(&data), seed);
+        if options.rizzo_off {
+            sim.apply(Command::SetRizzo(false));
+        }
+        let mut sounds = Sounds::new(Arc::clone(&data), output);
+        if options.sound_off {
+            sounds.set_effects(false);
+        }
+        if options.music_off {
+            sounds.set_music(false);
+        }
         let palette = *data.palette().colors();
         Self {
             fonts: Fonts::new(),
-            sounds: Sounds::new(Arc::clone(&data), output),
+            sounds,
             renderer: ParkRenderer::new(Arc::clone(&data)),
             sim,
             ini,
@@ -163,6 +208,15 @@ impl Common {
     /// The directory saves go to: `--save-dir`, else the current directory.
     pub fn save_dir(&self) -> PathBuf {
         self.options.save_dir.clone().unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    /// Persists [`Options::config`] when config persistence is enabled.
+    pub fn save_config(&self) {
+        if let Some(path) = &self.options.config_path
+            && let Err(e) = self.options.config.save(path)
+        {
+            log::warn!("saving config {}: {e}", path.display());
+        }
     }
 }
 

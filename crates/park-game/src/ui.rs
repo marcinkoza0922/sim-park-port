@@ -2,6 +2,7 @@
 //! menu bar.
 
 pub mod dialog;
+pub mod file_dialog;
 pub mod menubar;
 pub mod tooltip;
 

@@ -1,19 +1,28 @@
-//! Saving and opening parks in the port's own format (`Sim::save`, roadmap D5). The original
-//! uses Windows file dialogs; this wave has none, so Save writes `<park name>.spk` into the
-//! save directory and Open takes the most recently saved park there (or the file given on the
-//! command line).
+//! Saving and opening parks (`Sim::save` / `Sim::open`, roadmap D5). Both `.spk` (port format)
+//! and `.prk` (original format, wired in 4D) are listed in the portable file picker.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::common::Common;
 
 /// Extension of the port's saved parks.
 pub const EXTENSION: &str = "spk";
+/// Extension of original SimPark saved parks.
+pub const PRK_EXTENSION: &str = "prk";
 /// The original's message when saving fails.
 pub const FAILED: &str =
     "Your park could not be saved to disk.  It is probably write-protected or full.";
+
+/// One entry listed in the Save / Open file picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParkEntry {
+    pub name: String,
+    pub path: PathBuf,
+    pub modified: Option<SystemTime>,
+}
 
 /// A file name from the park's name: letters, digits, space, '-' and '_' kept.
 pub fn file_name(park: &str) -> String {
@@ -25,31 +34,77 @@ pub fn file_name(park: &str) -> String {
     format!("{}.{EXTENSION}", if base.is_empty() { "park" } else { base })
 }
 
-/// Writes the park into the save directory.
+/// Sanitises a user-typed save filename and appends `.spk` if not already present.
+pub fn ensure_extension(input: &str) -> String {
+    let cleaned: String = input
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | '\0' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        return format!("park.{EXTENSION}");
+    }
+    if Path::new(trimmed).extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION)) {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}.{EXTENSION}")
+    }
+}
+
+/// Lists saved parks in `dir`, sorted newest first (tie-break by name ascending).
+/// When `include_prk` is true, both `.spk` and `.prk` files are included; otherwise only `.spk`.
+pub fn list_parks(dir: &Path, include_prk: bool) -> Vec<ParkEntry> {
+    let Ok(read) = fs::read_dir(dir) else { return Vec::new() };
+    let mut entries: Vec<ParkEntry> = read
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && has_park_extension(p, include_prk))
+        .filter_map(|path| {
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            let modified = fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+            Some(ParkEntry { name, path, modified })
+        })
+        .collect();
+    entries.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
+    entries
+}
+
+fn has_park_extension(path: &Path, include_prk: bool) -> bool {
+    path.extension().is_some_and(|e| {
+        e.eq_ignore_ascii_case(EXTENSION) || (include_prk && e.eq_ignore_ascii_case(PRK_EXTENSION))
+    })
+}
+
+/// Writes the park to `path`, creating parent directories if needed.
+pub fn save_to(c: &Common, path: &Path) -> io::Result<PathBuf> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, c.sim.save())?;
+    Ok(path.to_path_buf())
+}
+
+/// Writes the park into the save directory under its default filename.
 pub fn save(c: &Common) -> io::Result<PathBuf> {
-    let dir = c.save_dir();
-    fs::create_dir_all(&dir)?;
-    let path = dir.join(file_name(&c.sim.view().name));
-    fs::write(&path, c.sim.save())?;
-    Ok(path)
+    let path = c.save_dir().join(file_name(&c.sim.view().name));
+    save_to(c, &path)
 }
 
 /// The most recently modified saved park in `dir`.
 pub fn latest(dir: &Path) -> Option<PathBuf> {
-    fs::read_dir(dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION)))
-        .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
-        .max()
-        .map(|(_, p)| p)
+    list_parks(dir, false).into_iter().next().map(|e| e.path)
 }
 
 /// Loads a saved park into the session's sim (`Sim::open`: the session's free units carry
 /// over, as in the original). Returns a message for the player on failure.
 pub fn open(c: &mut Common, path: &Path) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.starts_with(b"FFIM") {
+        // 4D hook: replace this branch and `c.sim.open(&bytes)` with `c.sim.open_any(&bytes)`.
+        return Err("Original .PRK import is not yet wired.".to_owned());
+    }
     c.sim.open(&bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -62,5 +117,34 @@ mod tests {
         assert_eq!(file_name("Ranger Tess"), "Ranger Tess.spk");
         assert_eq!(file_name("a/b\\c:d"), "abcd.spk");
         assert_eq!(file_name("  "), "park.spk");
+    }
+
+    #[test]
+    fn ensure_extension_sanitises_and_appends_spk() {
+        assert_eq!(ensure_extension("My Park"), "My Park.spk");
+        assert_eq!(ensure_extension("My Park.spk"), "My Park.spk");
+        assert_eq!(ensure_extension("My Park.SPK"), "My Park.SPK");
+        assert_eq!(ensure_extension("../evil/park"), "evilpark.spk");
+        assert_eq!(ensure_extension("   "), "park.spk");
+    }
+
+    #[test]
+    fn list_parks_filters_extensions_and_sorts() {
+        let dir = std::env::temp_dir().join(format!("simpark-save-list-{}", std::process::id()));
+        drop(fs::remove_dir_all(&dir));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("alpha.spk"), b"a").unwrap();
+        fs::write(dir.join("beta.prk"), b"FFIM").unwrap();
+        fs::write(dir.join("notes.txt"), b"x").unwrap();
+
+        let spk_only = list_parks(&dir, false);
+        assert_eq!(spk_only.len(), 1);
+        assert_eq!(spk_only[0].name, "alpha.spk");
+
+        let both = list_parks(&dir, true);
+        let mut names: Vec<&str> = both.iter().map(|e| e.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["alpha.spk", "beta.prk"]);
+        drop(fs::remove_dir_all(&dir));
     }
 }

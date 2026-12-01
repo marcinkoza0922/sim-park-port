@@ -319,6 +319,7 @@ fn frames_stop_while_inactive_or_behind_a_message_box() {
 fn music_plays_only_in_the_park_view_and_restarts_on_open() {
     let data = require_data!();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("flow-music");
+    drop(std::fs::remove_dir_all(&dir));
     std::fs::create_dir_all(&dir).unwrap();
     let options = Options { seed: Some(1), save_dir: Some(dir), ..Options::default() };
     let mut h = Headless::new(Shell::new(Common::new(data, None, options)), Size::DEFAULT);
@@ -334,13 +335,18 @@ fn music_plays_only_in_the_park_view_and_restarts_on_open() {
         (h.shell.common.sounds.music_playing(), h.shell.common.sounds.music_starts())
     };
     assert_eq!(sounds(&h), (true, 1));
-    // Park > Save, then Park > Open: the music starts again from the beginning.
+    // Park > Save opens the file picker (Enter saves), then OK dismisses the saved message.
     h.click(20, 5, 40);
     h.click(28, 92, 40);
+    assert!(park(&h).file_dialog().is_some(), "save file picker");
+    h.type_text("\r");
     assert!(park(&h).dialog_open(), "the saved message");
     h.type_text("\r");
+    // Park > Open opens the file picker with the newest save selected (Enter opens it).
     h.click(20, 5, 40);
     h.click(28, 74, 40);
+    assert!(park(&h).file_dialog().is_some(), "open file picker");
+    h.type_text("\r");
     assert_eq!(h.shell.screen.name(), "park");
     assert_eq!(sounds(&h), (true, 2));
     // Park > New, Yes: back to the name screen, without music.

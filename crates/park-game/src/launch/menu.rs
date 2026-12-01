@@ -9,6 +9,7 @@ use crate::screen::Next;
 use crate::sound::id;
 use crate::text::FontId;
 use crate::ui::dialog::{Buttons, Dialog};
+use crate::ui::file_dialog::{FileAction, FileDialog};
 use crate::ui::{Label, Rect, colour, ltrb};
 
 const BACKGROUND: u32 = 92;
@@ -37,16 +38,29 @@ pub fn hit(x: i32, y: i32) -> Option<Choice> {
 #[derive(Debug)]
 pub struct MainMenu {
     dialog: Option<Dialog<()>>,
+    file_dialog: Option<FileDialog>,
 }
 
 impl MainMenu {
     pub fn new(c: &mut Common) -> Self {
         c.sounds.set_system(false);
         c.sounds.want_music(false);
-        Self { dialog: None }
+        Self { dialog: None, file_dialog: None }
     }
 
     pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
+        if let Some(picker) = &mut self.file_dialog {
+            match picker.input(input, c.screen(), &c.fonts, c.now) {
+                FileAction::Pending => {}
+                FileAction::Cancel => self.file_dialog = None,
+                FileAction::Confirm(path) => {
+                    self.file_dialog = None;
+                    c.options.load = Some(path);
+                    return Some(Next::LoadPark);
+                }
+            }
+            return None;
+        }
         if let Some(d) = &self.dialog {
             let answer = match input {
                 Input::Press(x, y) => d.press(x, y, c.screen(), &c.fonts),
@@ -68,7 +82,8 @@ impl MainMenu {
             }
             Choice::SavedPark => {
                 c.sounds.play(id::MENU_CHOICE);
-                Some(Next::LoadPark)
+                self.file_dialog = Some(FileDialog::open(c.save_dir()));
+                None
             }
             Choice::Tutorial => {
                 c.sounds.play(id::MENU_CHOICE);
@@ -91,19 +106,26 @@ impl MainMenu {
     }
 
     pub fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.file_dialog.is_some()
+    }
+
+    pub fn file_dialog(&self) -> Option<&FileDialog> {
+        self.file_dialog.as_ref()
     }
 
     pub fn draw(&self, fb: &mut Framebuffer, c: &Common) {
         fb.fill(0);
         c.sprite(fb, BACKGROUND, 0, 0);
-        let hover = if self.dialog.is_none() { hit(c.pointer.0, c.pointer.1) } else { None };
+        let hover = if self.dialog_open() { None } else { hit(c.pointer.0, c.pointer.1) };
         for &(rect, text, choice) in &LABELS {
             let col = if hover == Some(choice) { colour::LAUNCH_HOT } else { colour::LAUNCH_TEXT };
             Label::centred(rect, text, FontId::D, col).draw(fb, &c.fonts);
         }
         if let Some(d) = &self.dialog {
             d.draw(fb, &c.fonts);
+        }
+        if let Some(picker) = &self.file_dialog {
+            picker.draw(fb, &c.fonts);
         }
     }
 }

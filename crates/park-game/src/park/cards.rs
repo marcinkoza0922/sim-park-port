@@ -57,6 +57,12 @@ impl Strip {
         Memory { page: self.page, selected: self.selected }
     }
 
+    /// Updates the page size after the park view is resized, keeping the page index valid.
+    pub fn set_per_page(&mut self, per_page: usize) {
+        self.per_page = per_page.max(1);
+        self.page = self.page.min(self.pages() - 1);
+    }
+
     /// Number of pages, at least 1.
     pub fn pages(&self) -> usize {
         self.cards.len().div_ceil(self.per_page).max(1)

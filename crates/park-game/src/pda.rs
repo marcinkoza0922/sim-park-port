@@ -256,13 +256,14 @@ impl Pda {
 
     /// A press; true when it closes the PDA (a press outside the body).
     pub fn press(&mut self, x: i32, y: i32, c: &mut Common) -> bool {
-        let screen = c.screen();
-        if !Self::body(screen).contains(x, y) {
+        let (ox, oy) = widgets::panel_offset(c.screen());
+        let (x, y) = (x - ox, y - oy);
+        if !Self::body(widgets::PANEL).contains(x, y) {
             self.close(c);
             c.sounds.play(sound::OPEN_CLOSE);
             return true;
         }
-        if let Some(tab) = Self::tab_at(screen, x, y) {
+        if let Some(tab) = Self::tab_at(widgets::PANEL, x, y) {
             let page = PageId::TABS.get(tab).copied().unwrap_or_default();
             // The tab of the page shown does nothing; on a Park Information sub-page its tab
             // rebuilds Park Information.
@@ -289,7 +290,22 @@ impl Pda {
         false
     }
 
+    pub fn moved(&mut self, _x: i32, y: i32, c: &Common) {
+        let (_, oy) = widgets::panel_offset(c.screen());
+        let y = y - oy;
+        match &mut self.page {
+            Page::Identa(p) => p.moved(y),
+            Page::Checklist(p) => p.moved(y),
+            Page::Email(p) => p.moved(y),
+            Page::Census(p) => p.moved(y),
+            Page::Graphs(p) => p.moved(y),
+            _ => {}
+        }
+    }
+
     pub fn release(&mut self, x: i32, y: i32, c: &mut Common) {
+        let (ox, oy) = widgets::panel_offset(c.screen());
+        let (x, y) = (x - ox, y - oy);
         let go = match &mut self.page {
             Page::Identa(p) => p.release(x, y, c),
             Page::Checklist(p) => {
@@ -360,9 +376,12 @@ impl Pda {
         }
     }
 
-    pub fn draw(&self, fb: &mut Framebuffer, c: &Common) {
-        let screen = c.screen();
-        let b = Self::body(screen);
+    pub fn draw(&self, fb: &mut Framebuffer, c: &mut Common) {
+        widgets::draw_centred_panel(fb, c, |fb, c| self.draw_panel(fb, c));
+    }
+
+    fn draw_panel(&self, fb: &mut Framebuffer, c: &Common) {
+        let b = Self::body(widgets::PANEL);
         c.sprite(fb, Self::BODY, b.x, b.y);
         if let Some(&(sprite, x)) = self.id.tab().and_then(|t| Self::HIGHLIGHTS.get(t)) {
             c.sprite(fb, sprite, b.x + x - 32, b.y + 31);
@@ -384,22 +403,27 @@ impl Pda {
 
     /// The caption under the pointer: a tab, or a page control.
     pub fn tip(&self, x: i32, y: i32, c: &Common) -> Option<Tip> {
-        let screen = c.screen();
-        if let Some(tab) = Self::tab_at(screen, x, y) {
+        let (ox, oy) = widgets::panel_offset(c.screen());
+        let (px, py) = (x - ox, y - oy);
+        let mut tip = if let Some(tab) = Self::tab_at(widgets::PANEL, px, py) {
             let name = Self::TAB_NAMES.get(tab)?;
             let key = widgets::TIP_TAB + u32::try_from(tab).unwrap_or(0);
-            return Some(widgets::tip(key, Self::tab_rect(screen, tab), name));
-        }
-        match &self.page {
-            Page::Identa(p) => p.tip(x, y, c),
-            Page::Checklist(_) => checklist::Checklist::tip(x, y),
-            Page::FieldGuide(p) => p.tip(x, y),
-            Page::Location(p) => p.tip(x, y),
-            Page::Census(_) => census::Census::tip(x, y),
-            Page::Graphs(_) => graphs::Graphs::tip(x, y),
-            Page::Song(p) => p.tip(x, y),
-            Page::Welcome | Page::Email(_) | Page::Budget(_) | Page::Info(_) => None,
-        }
+            widgets::tip(key, Self::tab_rect(widgets::PANEL, tab), name)
+        } else {
+            match &self.page {
+                Page::Identa(p) => p.tip(px, py, c)?,
+                Page::Checklist(_) => checklist::Checklist::tip(px, py)?,
+                Page::FieldGuide(p) => p.tip(px, py)?,
+                Page::Location(p) => p.tip(px, py)?,
+                Page::Census(_) => census::Census::tip(px, py)?,
+                Page::Graphs(_) => graphs::Graphs::tip(px, py)?,
+                Page::Song(p) => p.tip(px, py)?,
+                Page::Welcome | Page::Email(_) | Page::Budget(_) | Page::Info(_) => return None,
+            }
+        };
+        tip.anchor.x += ox;
+        tip.anchor.y += oy;
+        Some(tip)
     }
 }
 

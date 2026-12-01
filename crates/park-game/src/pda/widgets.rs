@@ -12,6 +12,77 @@ use crate::ui::{HAlign, LABEL_INSET, Rect, VAlign, ltrb};
 /// The page rectangle and its top-left, the page origin.
 pub const PAGE: Rect = ltrb(69, 59, 571, 458);
 pub const ORIGIN: (i32, i32) = (69, 59);
+/// The 640 × 480 panel rectangle that the PDA and About box are authored in.
+pub const PANEL: Rect = Rect::new(0, 0, 640, 480);
+
+/// Offset placing the 640 × 480 panel centred inside `screen` (0, 0 at 640 × 480).
+pub const fn panel_offset(screen: Rect) -> (i32, i32) {
+    ((screen.width - PANEL.width) / 2, (screen.height - PANEL.height) / 2)
+}
+
+/// Runs `draw` with a 640 × 480 panel centred inside `fb`, preserving `fb` pixels behind
+/// transparent areas and translating `c.pointer` into 640 × 480 coordinates. At 640 × 480 this
+/// draws directly onto `fb` with zero copy.
+pub fn draw_centred_panel(
+    fb: &mut Framebuffer,
+    c: &mut Common,
+    draw: impl FnOnce(&mut Framebuffer, &Common),
+) {
+    let screen = Rect::of(fb);
+    let (ox, oy) = panel_offset(screen);
+    if ox == 0 && oy == 0 && screen == PANEL {
+        draw(fb, c);
+        return;
+    }
+    let mut sub = Framebuffer::new(park_platform::Size::DEFAULT);
+    let fb_w = usize::try_from(fb.width()).unwrap_or(0);
+    let fb_h = usize::try_from(fb.height()).unwrap_or(0);
+    let sub_w = usize::try_from(sub.width()).unwrap_or(0);
+    let sub_h = usize::try_from(sub.height()).unwrap_or(0);
+    for row in 0..sub_h {
+        let sy = oy + i32::try_from(row).unwrap_or(0);
+        let Ok(sy) = usize::try_from(sy) else { continue };
+        if sy >= fb_h {
+            continue;
+        }
+        let dst_row = row * sub_w;
+        for col in 0..sub_w {
+            let sx = ox + i32::try_from(col).unwrap_or(0);
+            let Ok(sx) = usize::try_from(sx) else { continue };
+            if sx < fb_w
+                && let (Some(&p), Some(dst)) =
+                    (fb.pixels().get(sy * fb_w + sx), sub.pixels_mut().get_mut(dst_row + col))
+            {
+                *dst = p;
+            }
+        }
+    }
+    let saved_pointer = c.pointer;
+    let saved_size = c.size;
+    c.pointer = (saved_pointer.0 - ox, saved_pointer.1 - oy);
+    c.size = park_platform::Size::DEFAULT;
+    draw(&mut sub, c);
+    c.pointer = saved_pointer;
+    c.size = saved_size;
+    for row in 0..sub_h {
+        let sy = oy + i32::try_from(row).unwrap_or(0);
+        let Ok(sy) = usize::try_from(sy) else { continue };
+        if sy >= fb_h {
+            continue;
+        }
+        let src_row = row * sub_w;
+        for col in 0..sub_w {
+            let sx = ox + i32::try_from(col).unwrap_or(0);
+            let Ok(sx) = usize::try_from(sx) else { continue };
+            if sx < fb_w
+                && let (Some(&p), Some(dst)) =
+                    (sub.pixels().get(src_row + col), fb.pixels_mut().get_mut(sy * fb_w + sx))
+            {
+                *dst = p;
+            }
+        }
+    }
+}
 
 /// Tooltip keys: tabs, the category bar, then one range per page.
 pub const TIP_TAB: u32 = 700;

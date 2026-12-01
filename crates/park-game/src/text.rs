@@ -40,10 +40,12 @@ pub enum FontId {
     Pda16,
     /// Arial bold 22: PDA font 17.
     Pda17,
+    /// Arial regular 11 (~8 pt): Ranger certificate line (`events.md` §6).
+    Cert,
 }
 
 impl FontId {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::A,
         Self::B,
         Self::C,
@@ -55,6 +57,7 @@ impl FontId {
         Self::Pda4,
         Self::Pda16,
         Self::Pda17,
+        Self::Cert,
     ];
 
     /// (bold, em size in pixels). Liberation Sans has only regular and bold, so semibold (600)
@@ -70,6 +73,7 @@ impl FontId {
             Self::Pda4 => (false, 16.0),
             Self::Pda16 => (true, 14.0),
             Self::Pda17 => (true, 22.0),
+            Self::Cert => (false, 11.0),
         }
     }
 }
@@ -152,6 +156,59 @@ impl Fonts {
     ) {
         self.draw(fb, font, x - 1, y - 1, text, 0);
         self.draw(fb, font, x, y, text, colour);
+    }
+
+    /// Draws one line of `text` directly onto a row-major RGBA8 buffer of `width` × `height`,
+    /// optionally filling its cell box with `bg` first.
+    #[expect(clippy::too_many_arguments, reason = "self-contained RGBA text blit helper")]
+    pub fn draw_rgba(
+        &self,
+        rgba: &mut [u8],
+        width: u32,
+        height: u32,
+        font: FontId,
+        x: i32,
+        y: i32,
+        text: &str,
+        fg: [u8; 4],
+        bg: Option<[u8; 4]>,
+    ) {
+        let Some(face) = self.face(font) else { return };
+        let put = |buf: &mut [u8], px: i32, py: i32, colour: [u8; 4]| {
+            let (Ok(ux), Ok(uy)) = (u32::try_from(px), u32::try_from(py)) else { return };
+            if ux >= width || uy >= height {
+                return;
+            }
+            let idx = (usize::try_from(uy).unwrap_or(0) * usize::try_from(width).unwrap_or(0)
+                + usize::try_from(ux).unwrap_or(0))
+                * 4;
+            if let Some(dst) = buf.get_mut(idx..idx + 4) {
+                dst.copy_from_slice(&colour);
+            }
+        };
+        if let Some(bg) = bg {
+            let text_w = self.width(font, text);
+            let line_h = face.ascent + face.descent;
+            for py in y..y + line_h {
+                for px in x..x + text_w {
+                    put(rgba, px, py, bg);
+                }
+            }
+        }
+        let baseline = y + face.ascent;
+        let mut pen = x;
+        for c in text.chars() {
+            let Some(g) = face.glyph(c) else { continue };
+            for row in 0..g.height {
+                for col in 0..g.width {
+                    let i = usize::try_from(row * g.width + col).unwrap_or(usize::MAX);
+                    if g.mask.get(i).copied().unwrap_or(false) {
+                        put(rgba, pen + g.left + col, baseline - g.top + row, fg);
+                    }
+                }
+            }
+            pen += g.advance;
+        }
     }
 }
 

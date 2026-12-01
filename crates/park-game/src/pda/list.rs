@@ -66,12 +66,14 @@ pub struct List {
     pub blank: bool,
     /// A held arrow.
     held: Option<Held>,
+    /// Dragging the scrollbar thumb: grab offset (`pointer_y - thumb_y`).
+    dragging: Option<i32>,
 }
 
 impl List {
     pub fn new(rect: Rect, style: Style, len: usize, fonts: &Fonts) -> Self {
         let row_h = fonts.line_height(FontId::A) + 1;
-        Self { rect, style, len, top: 0, row_h, blank: false, held: None }
+        Self { rect, style, len, top: 0, row_h, blank: false, held: None, dragging: None }
     }
 
     /// Complete rows that fit.
@@ -121,6 +123,18 @@ impl List {
         first + (last - first) * top / max
     }
 
+    /// The scrollbar thumb rectangle, when the list is scrollable.
+    #[cfg(test)]
+    pub fn thumb_rect(&self) -> Option<Rect> {
+        self.scrollable().then(|| Rect::new(self.rect.right() - BAR, self.thumb_y(), BAR, BAR))
+    }
+
+    /// Whether the scrollbar thumb is currently being dragged.
+    #[cfg(test)]
+    pub fn is_dragging(&self) -> bool {
+        self.dragging.is_some()
+    }
+
     pub fn scroll(&mut self, by: i32) {
         let top = i64::try_from(self.top).unwrap_or(0) + i64::from(by);
         let max = i64::try_from(self.max_top()).unwrap_or(0);
@@ -138,13 +152,15 @@ impl List {
             } else if self.down().contains(x, y) {
                 1
             } else {
-                // The track scrolls one row towards the press, without repeating (R13); the
-                // thumb itself can be dragged in the original, which isn't done here.
-                let thumb = self.thumb_y();
-                if y < thumb {
-                    self.scroll(-1);
-                } else if y >= thumb + BAR {
-                    self.scroll(1);
+                if self.scrollable() {
+                    let thumb = self.thumb_y();
+                    if y >= thumb && y < thumb + BAR {
+                        self.dragging = Some(y - thumb);
+                    } else if y < thumb {
+                        self.scroll(-1);
+                    } else {
+                        self.scroll(1);
+                    }
                 }
                 return Hit::Bar;
             };
@@ -157,8 +173,29 @@ impl List {
         self.item_at(x, y).map_or(Hit::Miss, Hit::Item)
     }
 
+    /// Pointer movement while dragging the scrollbar thumb maps `y` smoothly across `0..=max_top`.
+    pub fn moved(&mut self, y: i32) {
+        let Some(grab) = self.dragging else { return };
+        if !self.scrollable() {
+            self.top = 0;
+            return;
+        }
+        let first = self.rect.y + BAR;
+        let last = self.rect.bottom() - 2 * BAR;
+        let span = last - first;
+        if span <= 0 {
+            self.top = 0;
+            return;
+        }
+        let desired = (y - grab).clamp(first, last);
+        let max = i64::try_from(self.max_top()).unwrap_or(0);
+        let num = i64::from(desired - first) * max + i64::from(span) / 2;
+        self.top = usize::try_from((num / i64::from(span)).clamp(0, max)).unwrap_or(0);
+    }
+
     pub fn release(&mut self) {
         self.held = None;
+        self.dragging = None;
     }
 
     /// Repeats a held arrow: one tick per frame up to `now`, at least 30 ms after the last
@@ -236,6 +273,7 @@ mod tests {
             row_h: 15,
             blank: false,
             held: None,
+            dragging: None,
         }
     }
 
@@ -294,8 +332,41 @@ mod tests {
     fn short_lists_dont_scroll() {
         let mut l = list(3);
         assert!(!l.scrollable());
+        assert_eq!(l.thumb_rect(), None);
         l.scroll(5);
         assert_eq!(l.top, 0);
         assert_eq!(l.item_at(100, 140), None, "no item in that row");
+        assert_eq!(l.press(545, 115, 0), Hit::Bar);
+        assert!(!l.is_dragging());
+        l.moved(300);
+        assert_eq!(l.top, 0);
+    }
+
+    #[test]
+    fn thumb_dragging_maps_pointer_clamps_and_releases() {
+        let mut l = list(30); // rows = 18, max_top = 12
+        let thumb = l.thumb_rect().expect("scrollable list has a thumb");
+        assert_eq!(thumb, Rect::new(540, 108, 18, 18));
+        // Grab the middle of the thumb (offset 9).
+        assert_eq!(l.press(thumb.x + 5, thumb.y + 9, 0), Hit::Bar);
+        assert!(l.is_dragging());
+        assert_eq!(l.top, 0);
+        // Drag to halfway down the track: first = 108, last = 336, span = 228, mid = 222.
+        l.moved(222 + 9);
+        assert_eq!(l.top, 6);
+        // Drag past the bottom: clamps to max_top.
+        l.moved(500);
+        assert_eq!(l.top, 12);
+        // Drag back up past the top: clamps to 0.
+        l.moved(0);
+        assert_eq!(l.top, 0);
+        // Drag partway down again.
+        l.moved(108 + 228 / 4 + 9);
+        assert_eq!(l.top, 3);
+        // Release stops dragging; subsequent moves do nothing.
+        l.release();
+        assert!(!l.is_dragging());
+        l.moved(350);
+        assert_eq!(l.top, 3);
     }
 }

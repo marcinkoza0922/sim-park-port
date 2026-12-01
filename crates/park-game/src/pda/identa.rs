@@ -282,6 +282,10 @@ impl Identa {
         None
     }
 
+    pub fn moved(&mut self, y: i32) {
+        self.list.moved(y);
+    }
+
     pub fn update(&mut self, now: u64) {
         self.list.update(now);
     }

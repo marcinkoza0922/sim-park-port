@@ -16,6 +16,7 @@ use anyhow::{Context as _, bail};
 use clap::Parser;
 use park_assets::GameData;
 use park_game::common::{Common, Options};
+use park_game::config::{self, CliOverrides, UserConfig};
 use park_game::headless::Headless;
 use park_game::shell::{PACING, Shell};
 use park_game::sound::Sounds;
@@ -23,6 +24,7 @@ use park_platform::{Config, Size};
 
 #[derive(Debug, Parser)]
 #[command(about, version)]
+#[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
 struct Cli {
     /// The game directory [default: `$SIMPARK_DIR`, then `./SIMPARK`]
     #[arg(long)]
@@ -32,15 +34,21 @@ struct Cli {
     /// Where Park > Save writes and Play a Saved Park looks [default: the current directory]
     #[arg(long)]
     save_dir: Option<PathBuf>,
+    /// Path to persistent configuration file (`config.ini`)
+    #[arg(long)]
+    config: Option<PathBuf>,
+    /// Disable reading and writing the persistent configuration file
+    #[arg(long)]
+    no_config: bool,
     /// Seed for the sim [default: from the clock]
     #[arg(long)]
     seed: Option<u32>,
     /// No sound output
     #[arg(long)]
     mute: bool,
-    /// Initial window size as a multiple of 640 × 480
-    #[arg(long, default_value_t = 2)]
-    scale: u32,
+    /// Initial window size as a multiple of 640 × 480 [default: 2]
+    #[arg(long)]
+    scale: Option<u32>,
     #[arg(long)]
     fullscreen: bool,
     /// Headless: run this input script (see `park_game::headless`) instead of opening a window
@@ -61,23 +69,43 @@ struct Cli {
 fn main() -> anyhow::Result<()> {
     logger::init();
     let cli = Cli::parse();
-    let data = Arc::new(GameData::locate(cli.game_dir.as_deref()).context("game data")?);
     let headless = cli.script.is_some();
+    // Headless `--script` defaults to `--no-config` unless `--config <PATH>` was passed.
+    let config_path = if cli.no_config || (headless && cli.config.is_none()) {
+        None
+    } else {
+        cli.config.clone().or_else(config::default_path)
+    };
+    let user_config = config_path.as_deref().map_or_else(UserConfig::default, UserConfig::load);
+    let effective = user_config.resolve(&CliOverrides {
+        game_dir: cli.game_dir.clone(),
+        save_dir: cli.save_dir.clone(),
+        scale: cli.scale,
+        fullscreen: cli.fullscreen,
+    });
+    let data = Arc::new(GameData::locate(effective.game_dir.as_deref()).context("game data")?);
     let output = if cli.mute || headless { None } else { Sounds::open_output() };
     let options = Options {
         seed: cli.seed.or_else(|| headless.then_some(1)),
-        save_dir: cli.save_dir.clone(),
+        save_dir: effective.save_dir.clone(),
         load: cli.park.clone(),
         view_size: None,
         log_events: headless,
+        scale: effective.scale,
+        resizable_park_view: effective.resizable_park_view,
+        sound_off: effective.sound_off,
+        music_off: effective.music_off,
+        rizzo_off: effective.rizzo_off,
+        config_path,
+        config: user_config,
     };
     let shell = Shell::new(Common::new(data, output, options));
     let Some(script) = cli.script else {
         let config = Config {
             title: "SimPark".to_owned(),
             framebuffer: Size::DEFAULT,
-            window_scale: cli.scale.max(1),
-            fullscreen: cli.fullscreen,
+            window_scale: effective.scale,
+            fullscreen: effective.fullscreen,
             pacing: PACING,
             ..Config::default()
         };
