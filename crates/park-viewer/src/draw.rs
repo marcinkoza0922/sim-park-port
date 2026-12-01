@@ -4,12 +4,12 @@
 
 use park_formats::spd::ResourceType;
 use park_formats::sprite::Sprite;
-use park_formats::text;
 use park_platform::{Framebuffer, Palette, Point};
 
 use crate::catalog::kind_label;
 use crate::font::{self, GLYPH, LINE};
 use crate::layout::{LIST_PAD, Layout, Rect};
+use crate::structured::{self, BodyContent, DisplayMode, Tone};
 use crate::viewer::{Background, View, Viewer};
 
 /// The help overlay; also the controls list in the crate's documentation.
@@ -17,7 +17,9 @@ pub const HELP: &[&str] = &[
     "park-viewer controls",
     "",
     "Up/Down PgUp/PgDn Home/End  select group",
-    "Left/Right        previous/next frame",
+    "Left/Right        previous/next frame/entry",
+    "J / K (Shift: pg) scroll text view",
+    "R                 parsed / raw text toggle",
     "Space             play/pause animation",
     "+ / -             animation speed",
     "Tab / Shift+Tab   next/previous archive",
@@ -32,11 +34,9 @@ pub const HELP: &[&str] = &[
     "",
     "Mouse: click a group to select it, click",
     "the image to play/pause, wheel scrolls the",
-    "list or steps frames, right click changes",
+    "list, text, or frames, right click changes",
     "the palette. Touch: tap = click.",
 ];
-
-const HEX_BYTES_PER_ROW: usize = 16;
 
 #[derive(Debug, Clone, Copy)]
 struct Colors {
@@ -181,42 +181,102 @@ fn palette_grid(v: &Viewer, fb: &mut Framebuffer, layout: &Layout, c: Colors) {
     }
 }
 
-/// A summary of the selected group, with its current entry as text or a hex dump.
+/// Width in characters and visible body lines of the non-sprite info pane.
+pub fn info_metrics(layout: &Layout, is_sprite: bool) -> (usize, usize) {
+    let max_w = (layout.main.w - 12).max(0);
+    let cols = usize::try_from(max_w / GLYPH).unwrap_or(0).max(16);
+    let header_lines = if is_sprite { 6 } else { 5 };
+    let body_h = (layout.main.h - 12 - header_lines * LINE).max(0);
+    let visible = usize::try_from(body_h / LINE).unwrap_or(0);
+    (cols, visible)
+}
+
+/// A summary of the selected group, with its current entry as structured text, raw text, or hex.
 fn group_info(v: &Viewer, fb: &mut Framebuffer, layout: &Layout, c: Colors) {
     let main = layout.main;
     let Some(group) = v.current_group() else { return };
     let (x, mut y) = (main.x + 6, main.y + 6);
-    let max_w = main.w - 12;
-    let mut line = |fb: &mut Framebuffer, s: &str, color: u8| {
-        if y + GLYPH <= main.y + main.h {
-            font::draw_clipped(fb, x, y, s, max_w, color);
+    let max_w = (main.w - 12).max(0);
+    let draw_line = |fb: &mut Framebuffer, y: &mut i32, s: &str, color: u8| {
+        if *y + GLYPH <= main.y + main.h {
+            font::draw_clipped(fb, x, *y, s, max_w, color);
         }
-        y += LINE;
+        *y += LINE;
     };
     let empty = group.entries.iter().filter(|e| e.is_empty()).count();
     let bytes: u64 = group.entries.iter().map(|e| u64::from(e.size())).sum();
     let kind = kind_label(group.kind);
-    line(fb, &format!("{kind} group {}", group.id), c.highlight);
-    line(fb, &format!("{} entries ({empty} empty), {bytes} bytes", group.entries.len()), c.text);
-    if group.kind == ResourceType::SPRITE {
-        line(fb, &format!("no drawable frames ({} failed to decode)", v.failed), c.dim);
-    }
-    let Some(&entry) = group.entries.get(v.frame) else { return };
-    line(fb, "", c.text);
-    line(
+    let is_sprite = group.kind == ResourceType::SPRITE;
+    draw_line(fb, &mut y, &format!("{kind} group {}", group.id), c.highlight);
+    draw_line(
         fb,
-        &format!("entry {} of {}: {} bytes", v.frame, group.entries.len(), entry.size()),
+        &mut y,
+        &format!("{} entries ({empty} empty), {bytes} bytes", group.entries.len()),
         c.text,
     );
+    if is_sprite {
+        draw_line(
+            fb,
+            &mut y,
+            &format!("no drawable frames ({} failed to decode)", v.failed),
+            c.dim,
+        );
+    }
+    let Some(&entry) = group.entries.get(v.frame) else { return };
     let data = v.archive().bytes(entry);
-    if group.kind.is_text() {
-        for text_line in text::decode(data).lines() {
-            line(fb, &text_line.replace('\t', "    "), c.text);
+    let (cols, visible) = info_metrics(layout, is_sprite);
+    let Some(formatted) = v.format_current_entry(cols) else { return };
+    let total = formatted.line_count();
+    let scroll = v.text_scroll.min(total.saturating_sub(visible.max(1)));
+    let mode_tag = if structured::supports_structured(group.kind) {
+        match formatted.mode {
+            DisplayMode::Parsed => "  [parsed]",
+            DisplayMode::Raw => "  [raw]",
+            DisplayMode::Fallback => "  [raw: parse err]",
         }
     } else {
-        for (row, chunk) in data.chunks(HEX_BYTES_PER_ROW).enumerate() {
-            let hex: Vec<String> = chunk.iter().map(|b| format!("{b:02x}")).collect();
-            line(fb, &format!("{:04x} {}", row * HEX_BYTES_PER_ROW, hex.join(" ")), c.dim);
+        ""
+    };
+    let range_tag = if visible > 0 && total > visible {
+        let first = scroll + 1;
+        let last = (scroll + visible).min(total);
+        format!("  ({first}-{last}/{total})")
+    } else {
+        String::new()
+    };
+    draw_line(fb, &mut y, "", c.text);
+    draw_line(
+        fb,
+        &mut y,
+        &format!(
+            "entry {} of {}: {} bytes{mode_tag}{range_tag}",
+            v.frame,
+            group.entries.len(),
+            entry.size()
+        ),
+        c.text,
+    );
+    if y + 4 < main.y + main.h && max_w > 0 {
+        fill_clipped(fb, main, Rect::new(x, y + 3, max_w, 1), c.dim);
+    }
+    y += LINE;
+    match &formatted.content {
+        BodyContent::Lines(lines) => {
+            for styled in lines.iter().skip(scroll).take(visible) {
+                let color = match styled.tone {
+                    Tone::Heading => c.highlight,
+                    Tone::Text => c.text,
+                    Tone::Dim => c.dim,
+                };
+                draw_line(fb, &mut y, &styled.text, color);
+            }
+        }
+        BodyContent::Hex { total_rows } => {
+            for row in scroll..(scroll + visible).min(*total_rows) {
+                if let Some(hex) = structured::hex_row(data, row) {
+                    draw_line(fb, &mut y, &hex, c.dim);
+                }
+            }
         }
     }
 }
@@ -287,7 +347,14 @@ fn footer(v: &Viewer, fb: &mut Framebuffer, palette: &Palette, layout: &Layout, 
                 if v.playing { "  playing" } else { "" }
             )
         }
-        None => format!("entry {}/{}", v.frame, v.frame_count()),
+        None => {
+            if v.current_group().is_some_and(|g| structured::supports_structured(g.kind)) {
+                let (mode, toggle) = if v.raw { ("raw", "parsed") } else { ("parsed", "raw") };
+                format!("entry {}/{}  [{mode}]  R: {toggle}  J/K: scroll", v.frame, v.frame_count())
+            } else {
+                format!("entry {}/{}  J/K: scroll", v.frame, v.frame_count())
+            }
+        }
     };
     font::draw_clipped(fb, 4, bar.y + 3, &first, bar.w - 8, c.text);
     let hover = match v.view {

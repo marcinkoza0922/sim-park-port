@@ -170,7 +170,3 @@ For observation of the original (or research, if it comes to that):
 5. **Panning**: everything is mono here. Does the original pan sounds by position in the park?
 6. Does the original resample (and how), or play 22,050 Hz directly? Only matters if the
    linear interpolation sounds noticeably different from the original.
-
-Data note: the offset table in `docs/formats/dwd.md` lists frames at 40 and the data offset at
-44, but the files and `park_formats::dwd` put the data length at 38, frames at 42 and the data
-offset at 46 (`BACKGND.DWD`: length and frames 1,970,172, data at 56).

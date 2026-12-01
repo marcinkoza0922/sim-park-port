@@ -8,6 +8,7 @@ use park_platform::{Point, Size, TouchPhase};
 
 use crate::catalog::{Catalog, Frame, Loaded, PaletteSource};
 use crate::layout::Layout;
+use crate::structured::{self, FormattedEntry};
 
 /// Logical ticks per second (the platform's fixed rate); animation speed is set in frames
 /// per second against this.
@@ -59,6 +60,8 @@ pub struct Options {
     pub hotspot: bool,
     pub background: Background,
     pub list: bool,
+    /// Show raw text/hex instead of parsed structured views.
+    pub raw: bool,
 }
 
 #[derive(Debug)]
@@ -84,8 +87,12 @@ pub struct Viewer {
     pub hotspot: bool,
     pub background: Background,
     pub show_list: bool,
+    /// Show raw text/hex instead of parsed structured views.
+    pub raw: bool,
     /// First visible list row.
     pub scroll: usize,
+    /// First visible body line of a non-sprite entry.
+    pub text_scroll: usize,
     pub pointer: Option<Point>,
     /// The palette last uploaded, to skip copying when nothing changed.
     pub shown_palette: Option<usize>,
@@ -127,7 +134,9 @@ impl Viewer {
             hotspot: options.hotspot,
             background: options.background,
             show_list: options.list,
+            raw: options.raw,
             scroll: 0,
+            text_scroll: 0,
             pointer: None,
             shown_palette: None,
             rows: Layout::new(Size::DEFAULT, options.list).rows,
@@ -181,6 +190,26 @@ impl Viewer {
         Some((frame, self.catalog.data.sprite(frame.id)?))
     }
 
+    /// The current group and raw bytes of the selected entry, if any.
+    pub fn current_entry(&self) -> Option<(&Group, &[u8])> {
+        let group = self.current_group()?;
+        let &entry = group.entries.get(self.frame)?;
+        Some((group, self.archive().bytes(entry)))
+    }
+
+    /// Formats the current entry for the info pane using the active parsed/raw mode.
+    pub fn format_current_entry(&self, max_cols: usize) -> Option<FormattedEntry> {
+        let (group, data) = self.current_entry()?;
+        Some(structured::format_entry(
+            group.kind,
+            group.id,
+            data,
+            self.raw,
+            max_cols,
+            Some(self.catalog.data.objects()),
+        ))
+    }
+
     /// Frames of a sprite group, or entries of any other group.
     pub fn frame_count(&self) -> usize {
         if self.frames.is_empty() {
@@ -196,6 +225,7 @@ impl Viewer {
         let (frames, failed) =
             self.current_group().map_or_else(|| (Vec::new(), 0), |g| self.catalog.frames(g));
         (self.frames, self.failed, self.frame, self.phase) = (frames, failed, 0, 0);
+        self.text_scroll = 0;
         self.reveal();
     }
 
@@ -219,7 +249,19 @@ impl Viewer {
             let next = isize::try_from(self.frame).unwrap_or(0) + delta;
             self.frame =
                 usize::try_from(next.rem_euclid(isize::try_from(count).unwrap_or(1))).unwrap_or(0);
+            self.text_scroll = 0;
         }
+    }
+
+    fn scroll_text(&mut self, delta: isize, layout: &Layout) {
+        if self.view != View::Sprite || self.current_sprite().is_some() {
+            return;
+        }
+        let is_sprite = self.current_group().is_some_and(|g| g.kind == ResourceType::SPRITE);
+        let (cols, visible) = crate::draw::info_metrics(layout, is_sprite);
+        let total = self.format_current_entry(cols).map_or(0, |e| e.line_count());
+        let max_scroll = total.saturating_sub(visible.max(1));
+        self.text_scroll = self.text_scroll.saturating_add_signed(delta).min(max_scroll);
     }
 
     fn switch_archive(&mut self, delta: isize) {
@@ -237,11 +279,20 @@ impl Viewer {
     }
 
     fn key(&mut self, key: &KeyEvent, ctx: &mut Context) {
-        let back = if key.modifiers.shift { -1 } else { 1 };
+        let shift = key.modifiers.shift;
+        let back = if shift { -1 } else { 1 };
         let page = isize::try_from(self.rows.max(1)).unwrap_or(1);
+        let layout = Layout::new(self.last_size, self.show_list);
+        let is_sprite = self.current_group().is_some_and(|g| g.kind == ResourceType::SPRITE);
+        let (_, text_visible) = crate::draw::info_metrics(&layout, is_sprite);
+        let text_page = isize::try_from(text_visible.max(1)).unwrap_or(1);
         match key.key {
             Key::Escape | Key::Back if self.help => self.help = false,
             Key::Escape | Key::Back | Key::Character('q') => ctx.quit(),
+            Key::Up if shift => self.scroll_text(-1, &layout),
+            Key::Down if shift => self.scroll_text(1, &layout),
+            Key::PageUp if shift => self.scroll_text(-text_page, &layout),
+            Key::PageDown if shift => self.scroll_text(text_page, &layout),
             Key::Up => self.move_group(-1),
             Key::Down => self.move_group(1),
             Key::PageUp => self.move_group(-page),
@@ -255,6 +306,12 @@ impl Viewer {
             Key::Right => {
                 self.playing = false;
                 self.step_frame(1);
+            }
+            Key::Character('j') => self.scroll_text(if shift { text_page } else { 1 }, &layout),
+            Key::Character('k') => self.scroll_text(if shift { -text_page } else { -1 }, &layout),
+            Key::Character('r') => {
+                self.raw = !self.raw;
+                self.text_scroll = 0;
             }
             Key::Space => self.playing = !self.playing,
             Key::Tab => self.switch_archive(back),
@@ -296,6 +353,8 @@ impl Viewer {
             let max = self.archive().groups().len().saturating_sub(self.rows.max(1));
             self.scroll =
                 self.scroll.saturating_add_signed(steps * WHEEL_ROWS.cast_signed()).min(max);
+        } else if self.view == View::Sprite && self.current_sprite().is_none() {
+            self.scroll_text(steps * WHEEL_ROWS.cast_signed(), layout);
         } else {
             self.playing = false;
             self.step_frame(steps);
