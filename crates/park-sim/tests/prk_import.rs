@@ -166,6 +166,7 @@ fn rich_prk_bytes() -> Vec<u8> {
         money: 13_610,
         rng_state: 0x00C0_FFEE,
         step: 112,
+        flags: 0x02,
         temperature: 58,
         ranger_class: 3,
         difficulty: 2,
@@ -275,7 +276,7 @@ fn imports_every_chunk_and_preserves_session_semantics() {
         bg.people_stuff,
     ];
     assert_eq!(lines.map(|m| m.0), [9_200, 4_000, 310, 800, 150, 200, 350]);
-    assert!(!v.paused && sim.tick_in_week() == 0 && !sim.no_disasters() && v.layers == Layers::ALL);
+    assert!(!v.paused && sim.tick_in_week() == 0 && sim.no_disasters() && v.layers == Layers::ALL);
 
     let ter = |level, edges, moist| park_sim::Terrain { level, edges, moist };
     assert_eq!(v.terrain(at(2, 2)), ter(Level::Land, 0, true));

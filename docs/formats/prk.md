@@ -143,9 +143,10 @@ record, and starting a park doesn't reset the vegetation state, *T* or the cold 
 | 0x1c | i32 | money *M* | high |
 | 0x20 | u32 | random generator state | high |
 | 0x24 | u32 | calendar step *s* (R1) | high |
-| 0x28 | u16 | week phase: 7 between weeks; 0 and 4 seen in saves made while a week's work was in progress | medium |
+| 0x28 | u8 | week phase: 7 between weeks; 0, 1 and 4 seen in saves made while a week's work was in progress | medium |
+| 0x29 | u8 | park option flags: bit 1 (`0x02`) = Options › No Disasters (`0x00` off, `0x02` on; O3c controlled paused diff) | high |
 | 0x2a | u8 | temperature *T* of the last climate update, °F + 50 | high |
-| 0x2b | u8 | ranger class: 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk | medium (see below) |
+| 0x2b | u8 | ranger class: 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk (0, 1, 2 confirmed by O3c) | high (0–2), medium (3–4) |
 | 0x2c | u8 | difficulty: 0 Easy, 1 Medium, 2 Hard | high |
 | 0x2d | 3 | uninitialised | high |
 | 0x30 | u32 | 0 | medium |

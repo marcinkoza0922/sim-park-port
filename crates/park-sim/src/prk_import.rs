@@ -163,6 +163,7 @@ fn load_stat(state: &mut State, stat: &prk::Stat) -> Result<(), LoadError> {
     state.view.cold_level = cold_level(temperature);
     state.view.ranger_class = ranger_class;
     state.view.difficulty = difficulty;
+    state.no_disasters = stat.no_disasters();
     state.view.paused = false;
     state.view.start_origin = mapgen::start_origin(&mut state.rng, |t| state.view.level(t));
     Ok(())

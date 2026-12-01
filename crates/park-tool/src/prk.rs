@@ -103,8 +103,10 @@ fn write_summary(out: &mut impl Write, park: &Park) -> anyhow::Result<()> {
     let month = MONTHS.get(usize::try_from(month).unwrap_or(0)).copied().unwrap_or("?");
     writeln!(
         out,
-        "date: {month} '{year:02} week {week} (step {}), week phase {}",
-        s.step, s.week_phase
+        "date: {month} '{year:02} week {week} (step {}), week phase {}, no disasters {}",
+        s.step,
+        s.week_phase,
+        if s.no_disasters() { "on" } else { "off" }
     )?;
     let fahrenheit = i32::from(s.temperature) - 50;
     writeln!(out, "temperature: {} ({fahrenheit} F)", s.temperature)?;

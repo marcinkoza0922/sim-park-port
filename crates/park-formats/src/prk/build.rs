@@ -19,7 +19,8 @@ pub struct Builder {
     pub money: i32,
     pub rng_state: u32,
     pub step: u32,
-    pub week_phase: u16,
+    pub week_phase: u8,
+    pub flags: u8,
     pub temperature: u8,
     pub ranger_class: u8,
     pub difficulty: u8,
@@ -49,6 +50,7 @@ impl Default for Builder {
             rng_state: 0x1234_5678,
             step: 17,
             week_phase: 7,
+            flags: 0,
             temperature: 103,
             ranger_class: 0,
             difficulty: 1,
@@ -91,8 +93,13 @@ impl Builder {
         out.extend_from_slice(&self.money.to_le_bytes());
         out.extend_from_slice(&self.rng_state.to_le_bytes());
         out.extend_from_slice(&self.step.to_le_bytes());
-        out.extend_from_slice(&self.week_phase.to_le_bytes());
-        out.extend_from_slice(&[self.temperature, self.ranger_class, self.difficulty]);
+        out.extend_from_slice(&[
+            self.week_phase,
+            self.flags,
+            self.temperature,
+            self.ranger_class,
+            self.difficulty,
+        ]);
         out.resize(stat::LEN, 0);
         out
     }

@@ -57,12 +57,14 @@ pub struct Stat {
     pub rng_state: u32,
     /// +0x24: the calendar step *s* (weeks since January of year 0).
     pub step: u32,
-    /// +0x28: which part of the week's work is in progress (7 between weeks).
-    pub week_phase: u16,
+    /// +0x28: which part of the week's work is in progress (7 between weeks; 0, 1, 4 mid-week).
+    pub week_phase: u8,
+    /// +0x29: park option flags: bit 1 (`0x02`) is Options › No Disasters (O3c).
+    pub flags: u8,
     /// +0x2a: the temperature of the last climate update, °F + 50.
     pub temperature: u8,
     /// +0x2b: the ranger class, 0 Skink, 1 Duck, 2 Owl, 3 Wolf, 4 Elk (`objects.md`: saved in
-    /// `STAT` and restored on load). Not checked: no save above Skink has been seen.
+    /// `STAT` and restored on load; 0, 1, 2 confirmed by O3c).
     pub ranger_class: u8,
     /// +0x2c: the difficulty (0 easy, 1 medium, 2 hard).
     pub difficulty: u8,
@@ -88,7 +90,8 @@ impl Stat {
         let money = i32::from_le_bytes(r.u32()?.to_le_bytes());
         let rng_state = r.u32()?;
         let step = r.u32()?;
-        let week_phase = r.u16()?;
+        let week_phase = r.u8()?;
+        let flags = r.u8()?;
         let temperature = r.u8()?;
         let ranger_class = r.u8()?;
         let difficulty = r.u8()?;
@@ -103,11 +106,17 @@ impl Stat {
             rng_state,
             step,
             week_phase,
+            flags,
             temperature,
             ranger_class,
             difficulty,
             raw,
         })
+    }
+
+    /// Whether Options › No Disasters is enabled (`STAT +0x29` bit 1, O3c).
+    pub fn no_disasters(&self) -> bool {
+        self.flags & 0x02 != 0
     }
 
     pub fn difficulty(&self) -> Option<Difficulty> {

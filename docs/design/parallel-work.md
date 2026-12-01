@@ -380,11 +380,15 @@ brood coin, the promotion's Rizzo rating, terrain-hint clearing, the snack scene
 `NSPC` record is complete, and the combined scenario `scripts/wave3.sim` is pinned
 (`0x42bb_8bc5_3304_7ee8`; M4 `0x4376_86b4_d76f_ec6f`).
 
-**Left for wave 3** (all waiting for the GPU to work again):
+**Left for wave 3:** done 2026-11-30 (during wave 4, once Vulkan/GPU recovered and the R0
+display patcher was rebuilt):
 - O3c's reference side, steps 1–11 of
-  [`hazards-mail-comparison.md`](../research/observations/hazards-mail-comparison.md);
-- 3G's comparison of a peek and an appearance (positions, frame timing, the clock stall,
-  the snack-scene leftovers), first trying `ref-driver save` and `menu` on the real game.
+  [`hazards-mail-comparison.md`](../research/observations/hazards-mail-comparison.md) (confirmed
+  `STAT +0x2b` ranger class 0–2, discovered `STAT +0x29` bit 1 = No Disasters, opened
+  `hazards.md` question 3 on Garbage Dump removal/recovery);
+- O3d's Rizzo and remaining PDA comparison in
+  [`rizzo-pda-comparison.md`](../research/observations/rizzo-pda-comparison.md) (100% foreground
+  RGB match across Rizzo clips; 3 port bugs fixed on `main`; opened `rizzo.md` question 5).
 
 Follow-ups for later waves: dragging a PDA list's thumb (`pda.md` open question); how long
 the snack scene's leftover frame stays (3H keeps it until the view scrolls or an overlay
@@ -596,9 +600,12 @@ Same machine budget as wave 2: at most three implementation worktrees building a
 
 ## Wave 4: completeness and other platforms (M8–M9)
 
-**Status:** started 2026-11-30 (Vulkan/GPU working again on RTX 3060 Ti). Batch 1 launches the
-three independent implementation tracks (4A, 4B, 4C) alongside the two GPU-unblocked wave 3
-reference comparisons (O3c reference side and O3d Rizzo/PDA comparison).
+**Status: done 2026-11-30.** All four implementation tasks (4A, 4B, 4C, 4D) and both remaining
+reference comparisons (O3c-ref, O3d) are merged into `main`, with O3d's three port bugs fixed
+and O3c's `.PRK` `STAT +0x29` No Disasters flag wired into `park-formats`, `park-tool`, and
+`park-sim`. Two open spec questions remain for a future short research check (R14): `hazards.md`
+question 3 (Garbage Dump vanishing at health 0 and health recovery timing) and `rizzo.md`
+question 5 (dismissed snack-scene `2703` blocking/redraw mechanism).
 
 **Goal (M8–M9 exit):** `.PRK` parks saved by the original game load and play cleanly in
 `park-game` and `sim-harness`; the Elk ranger certificate exports to PNG; the player has

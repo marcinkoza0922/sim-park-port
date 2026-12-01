@@ -604,3 +604,15 @@ Open:
    original makes the one extra, unchecked position draw (two numbers) before giving up. That
    doesn't matter, since sequences aren't reproduced. §3 and the edge case are corrected.
    Confidence: high. Port: no change.
+3. **(O3c, 2026-11-30) Garbage Dump vanishing at health 0 and health recovery timing.** In two
+   independent reference runs from `GD_10.prk` (10 dumps, 302 rats, No Disasters ON;
+   `docs/research/observations/hazards-mail-comparison.md` step 5), **4 of 10 Garbage Dumps
+   vanished between steps 19 and 21** (clearing all 25 occupied/developed tiles), specifically
+   the 4 dumps whose health dropped lowest in week 1 (76, 84, 96, 96), including an isolated
+   dump at (72, 76) with only 34 rats nearby (max 34 × 4 = 136 < 200 per week). Moreover,
+   surviving dumps read `< 200` at `week_phase = 7` on steps 19, 21, 22, 24, 29, 30, 54, yet
+   all 6 jumped to 200 on steps 27 and 42, and rat counts dropped far faster than the port
+   (302 → 19 over 36 weeks vs port median 191 at 30 weeks). This contradicts §3 ("reaching
+   health 0 does not remove it"). Does reaching health 0 from rat foraging actually remove a
+   Garbage Dump, and what is the exact dump health-recovery timing/order relative to rat
+   foraging?
