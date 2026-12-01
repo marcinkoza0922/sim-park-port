@@ -151,11 +151,7 @@ fn assert_view_invariants(sim: &Sim) {
     for (id, c) in v.creatures() {
         let has_ind = sim.individual(id).is_some();
         assert!(c.progress <= PROGRESS_MAX && (c.is_visitor() != has_ind));
-        assert!(if c.is_visitor() {
-            c.colours.is_some_and(|s| s.0 < ColourSet::COUNT)
-        } else {
-            c.colours.is_none()
-        });
+        assert_eq!(c.colours.is_some_and(|s| s.0 < ColourSet::COUNT), c.is_visitor());
     }
 }
 
@@ -269,17 +265,16 @@ fn imports_every_chunk_and_preserves_session_semantics() {
     assert_eq!(v.money, Money(13_610));
     let bg = v.budget;
     let lines = [
-        bg.balance_last_year,
-        bg.tax_revenue,
-        bg.park_revenue,
-        bg.eco_awards,
-        bg.plants,
-        bg.animals,
-        bg.people_stuff,
+        bg.balance_last_year.0,
+        bg.tax_revenue.0,
+        bg.park_revenue.0,
+        bg.eco_awards.0,
+        bg.plants.0,
+        bg.animals.0,
+        bg.people_stuff.0,
     ];
-    assert_eq!(lines.map(|m| m.0), [9_200, 4_000, 310, 800, 150, 200, 350]);
+    assert_eq!(lines, [9_200, 4_000, 310, 800, 150, 200, 350]);
     assert!(!v.paused && sim.tick_in_week() == 0 && sim.no_disasters() && v.layers == Layers::ALL);
-
     let ter = |level, edges, moist| park_sim::Terrain { level, edges, moist };
     assert_eq!(v.terrain(at(2, 2)), ter(Level::Land, 0, true));
     assert_eq!(v.terrain(at(5, 5)), ter(Level::Shallow, 0xF, true));
@@ -340,7 +335,6 @@ fn imports_every_chunk_and_preserves_session_semantics() {
     assert_eq!(m(1), (2, true, true, "May. '00".into()));
     let slots = [Some(ot(ELM_MATURE)), Some(ot(DEER)), None, Some(ot(BLUE_JAY)), None];
     assert_eq!(sim.graph_slots(), slots);
-
     let s = sim.session();
     assert_eq!((s.ms, s.park_age_ms(), s.idle_ms(), s.screen), (90_000, 0, 0, Screen::Pda));
     assert_eq!((sim.identification_count(), v.free_units.get(&ot(ELM_MATURE))), (2, Some(&9)));
