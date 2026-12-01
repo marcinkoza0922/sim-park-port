@@ -9,6 +9,7 @@
 //! Sprites are decoded on first use and cached; `GameData` is `Sync`, so one instance can be
 //! shared behind an `Arc`.
 
+mod cursors;
 mod flat;
 mod system_colours;
 
@@ -23,6 +24,7 @@ use park_formats::spd::{Archive, ResourceType};
 use park_formats::sprite::Sprite;
 
 pub use flat::FlatIndex;
+pub use park_formats::pe_cursor::CursorImage;
 pub use system_colours::{SYSTEM_COLOURS, with_system_colours};
 
 /// Flat ID of the master palette (`SIMPARK.SPD`, type 4).
@@ -61,6 +63,8 @@ pub struct GameData {
     anim_defs: BTreeMap<u32, AnimDef>,
     /// One slot per sprite flat ID (type 0, all archives), decoded on first use.
     sprites: BTreeMap<u32, OnceLock<Option<Sprite>>>,
+    /// Decoded tool cursors from `SIMPARK.EXE`, keyed by `RT_GROUP_CURSOR` ID.
+    cursors: BTreeMap<u16, CursorImage>,
 }
 
 impl GameData {
@@ -73,6 +77,7 @@ impl GameData {
         });
         let [main, sounds, pda, rizzo] = archives;
         let mut data = Self::from_archives([main?, sounds?, pda?, rizzo?])?;
+        data.cursors = cursors::load_cursors(&dir);
         data.dir = Some(dir);
         Ok(data)
     }
@@ -101,7 +106,16 @@ impl GameData {
         }
         let sprites =
             index.ids(ResourceType::SPRITE).map(|id| (id, OnceLock::new())).collect();
-        Ok(Self { dir: None, archives, index, palette, objects, anim_defs, sprites })
+        Ok(Self {
+            dir: None,
+            archives,
+            index,
+            palette,
+            objects,
+            anim_defs,
+            sprites,
+            cursors: BTreeMap::new(),
+        })
     }
 
     /// Finds the game directory (`--game-dir`, `$SIMPARK_DIR`, then `./SIMPARK`) and loads it.
@@ -181,6 +195,17 @@ impl GameData {
     pub fn rizzo_voice(&self, number: u32) -> Option<&[u8]> {
         self.resource(ResourceType::RIZZO_VOICE, number)
     }
+
+    /// Decoded tool cursor `id` from `SIMPARK.EXE` (`RT_GROUP_CURSOR`), if present.
+    pub fn cursor(&self, id: u16) -> Option<&CursorImage> {
+        self.cursors.get(&id)
+    }
+
+    /// All decoded cursors loaded from `SIMPARK.EXE`, keyed by `RT_GROUP_CURSOR` ID.
+    /// Empty when `SIMPARK.EXE` is absent or for in-memory archives.
+    pub fn cursors(&self) -> &BTreeMap<u16, CursorImage> {
+        &self.cursors
+    }
 }
 
 #[cfg(test)]
@@ -210,5 +235,7 @@ mod tests {
         assert!(data.objects().is_empty());
         assert!(data.dir().is_none());
         assert!(data.sprite(3001).is_none());
+        assert!(data.cursors().is_empty());
+        assert!(data.cursor(30).is_none());
     }
 }
