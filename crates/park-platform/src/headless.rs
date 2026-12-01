@@ -198,7 +198,8 @@ pub fn write_png(path: &Path, size: Size, rgba: &[u8]) -> Result<(), Error> {
 pub enum OutputSize {
     /// The framebuffer at this integer scale, no border.
     Scale(u32),
-    /// A window of this size: the largest integer scale that fits, letterboxed.
+    /// A window of this size, scaled according to [`Config::scaling`] (or
+    /// [`Context::set_scaling_mode`]), letterboxed.
     Window(Size),
 }
 
@@ -218,7 +219,7 @@ pub fn capture<G: Game>(
     ticks: u32,
     shot: &Screenshot,
 ) -> Result<(Rendered, Size), Error> {
-    let mut ctx = Context::new(config.pacing);
+    let mut ctx = Context::from_config(config);
     let window = match shot.size {
         OutputSize::Scale(s) => Size::new(
             config.framebuffer.width.saturating_mul(s.max(1)),
@@ -239,7 +240,7 @@ pub fn capture<G: Game>(
             let image = Size::new(fb.width().saturating_mul(s), fb.height().saturating_mul(s));
             Viewport::with_scale(fb.size(), image, s)
         }
-        OutputSize::Window(size) => Viewport::fit(fb.size(), size),
+        OutputSize::Window(size) => Viewport::fit_with(fb.size(), size, ctx.scaling_mode()),
     };
     let (rgba, rendered) = render(&fb, &palette, &viewport, config.border, shot.backend)?;
     write_png(&shot.path, viewport.target, &rgba)?;

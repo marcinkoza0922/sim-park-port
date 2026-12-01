@@ -1,11 +1,12 @@
 // Presents an 8-bit indexed framebuffer: looks each pixel's index up in a 256-entry palette,
-// with integer scaling and a letterbox border. Must match `convert::render` pixel for pixel.
+// with integer or aspect-preserving fit scaling and a letterbox border.
+// Must match `convert::render` pixel for pixel.
 
 struct View {
     // xy: target position of the image's top-left corner; zw: framebuffer size.
     placement: vec4<i32>,
-    // x: integer scale (>= 1); yzw: unused.
-    scale: vec4<i32>,
+    // xy: drawn image size in target pixels (`dest_size`); zw: unused.
+    dest: vec4<i32>,
     // Border colour, RGBA in 0..1.
     border: vec4<f32>,
 }
@@ -25,13 +26,15 @@ fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // Fragment positions are pixel centres (x + 0.5), so floor gives the target pixel.
     let rel = vec2<i32>(floor(pos.xy)) - view.placement.xy;
-    if any(rel < vec2<i32>(0)) {
+    let dest = view.dest.xy;
+    if any(dest <= vec2<i32>(0)) || any(rel < vec2<i32>(0)) || any(rel >= dest) {
         return view.border;
     }
-    let src = rel / vec2<i32>(view.scale.x);
-    if any(src >= view.placement.zw) {
+    let fb = vec2<u32>(view.placement.zw);
+    let src = (vec2<u32>(rel) * fb) / vec2<u32>(dest);
+    if any(src >= fb) {
         return view.border;
     }
-    let index = textureLoad(indices, src, 0).r;
+    let index = textureLoad(indices, vec2<i32>(src), 0).r;
     return textureLoad(palette, vec2<i32>(i32(index), 0), 0);
 }

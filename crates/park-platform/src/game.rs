@@ -3,6 +3,7 @@
 use crate::framebuffer::{Framebuffer, Palette, Size};
 use crate::input::Event;
 use crate::pacing::Pacing;
+use crate::scaling::ScalingMode;
 
 /// A custom RGBA8 pointer cursor image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,18 +46,43 @@ pub trait Game {
 }
 
 /// The game's handle on the platform during a callback.
+#[expect(clippy::struct_excessive_bools, reason = "independent window control flags")]
 #[derive(Debug, Clone)]
 pub struct Context {
     pacing: Pacing,
     quit: bool,
     minimize: bool,
     cursor: Cursor,
+    scaling_mode: ScalingMode,
+    scaling_mode_changed: bool,
+    fullscreen: bool,
+    fullscreen_changed: bool,
     window_size: Option<Size>,
 }
 
 impl Context {
     pub fn new(pacing: Pacing) -> Self {
-        Self { pacing, quit: false, minimize: false, cursor: Cursor::Default, window_size: None }
+        Self {
+            pacing,
+            quit: false,
+            minimize: false,
+            cursor: Cursor::Default,
+            scaling_mode: ScalingMode::default(),
+            scaling_mode_changed: false,
+            fullscreen: false,
+            fullscreen_changed: false,
+            window_size: None,
+        }
+    }
+
+    /// Creates a [`Context`] initialised from `config` (pacing, scaling mode, fullscreen).
+    pub fn from_config(config: &Config) -> Self {
+        Self {
+            pacing: config.pacing,
+            scaling_mode: config.scaling,
+            fullscreen: config.fullscreen,
+            ..Self::new(config.pacing)
+        }
     }
 
     /// Asks the platform to exit after this frame.
@@ -93,6 +119,41 @@ impl Context {
         &self.cursor
     }
 
+    /// The active presentation scaling mode.
+    pub fn scaling_mode(&self) -> ScalingMode {
+        self.scaling_mode
+    }
+
+    /// Switches presentation scaling mode at run time.
+    pub fn set_scaling_mode(&mut self, mode: ScalingMode) {
+        if self.scaling_mode != mode {
+            self.scaling_mode = mode;
+            self.scaling_mode_changed = true;
+        }
+    }
+
+    pub(crate) fn take_scaling_mode_changed(&mut self) -> bool {
+        std::mem::take(&mut self.scaling_mode_changed)
+    }
+
+    /// Whether borderless fullscreen is currently requested.
+    pub fn fullscreen(&self) -> bool {
+        self.fullscreen
+    }
+
+    /// Toggles borderless fullscreen at run time.
+    pub fn set_fullscreen(&mut self, on: bool) {
+        if self.fullscreen != on {
+            self.fullscreen = on;
+            self.fullscreen_changed = true;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_fullscreen_changed(&mut self) -> bool {
+        std::mem::take(&mut self.fullscreen_changed)
+    }
+
     pub fn pacing(&self) -> Pacing {
         self.pacing
     }
@@ -124,6 +185,8 @@ pub struct Config {
     /// Initial window size as a multiple of the framebuffer (ignored where the OS decides the
     /// window size, such as Android).
     pub window_scale: u32,
+    /// How the framebuffer scales into the window (defaults to [`ScalingMode::Integer`]).
+    pub scaling: ScalingMode,
     pub resizable: bool,
     /// Start in borderless fullscreen.
     pub fullscreen: bool,
@@ -146,6 +209,7 @@ impl Default for Config {
             title: "SimPark".to_owned(),
             framebuffer: Size::DEFAULT,
             window_scale: 2,
+            scaling: ScalingMode::default(),
             resizable: true,
             fullscreen: false,
             exit_on_close: true,
@@ -183,7 +247,48 @@ mod tests {
     }
 
     #[test]
-    fn config_defaults_to_exit_on_close() {
-        assert!(Config::default().exit_on_close);
+    fn context_tracks_scaling_mode_and_fullscreen() {
+        let mut ctx = Context::new(Pacing::default());
+        assert_eq!(ctx.scaling_mode(), ScalingMode::Integer);
+        assert!(!ctx.fullscreen());
+        assert!(!ctx.take_scaling_mode_changed());
+        assert!(!ctx.take_fullscreen_changed());
+
+        // Setting the same value is a no-op for change tracking.
+        ctx.set_scaling_mode(ScalingMode::Integer);
+        ctx.set_fullscreen(false);
+        assert!(!ctx.take_scaling_mode_changed());
+        assert!(!ctx.take_fullscreen_changed());
+
+        // Toggling marks changed until consumed.
+        ctx.set_scaling_mode(ScalingMode::Fit);
+        assert_eq!(ctx.scaling_mode(), ScalingMode::Fit);
+        assert!(ctx.take_scaling_mode_changed());
+        assert!(!ctx.take_scaling_mode_changed());
+
+        ctx.set_fullscreen(true);
+        assert!(ctx.fullscreen());
+        assert!(ctx.take_fullscreen_changed());
+        assert!(!ctx.take_fullscreen_changed());
+
+        ctx.set_fullscreen(false);
+        assert!(!ctx.fullscreen());
+        assert!(ctx.take_fullscreen_changed());
+
+        // Initialised from Config without spurious initial change flags.
+        let cfg = Config { scaling: ScalingMode::Fit, fullscreen: true, ..Config::default() };
+        let mut from_cfg = Context::from_config(&cfg);
+        assert_eq!(from_cfg.scaling_mode(), ScalingMode::Fit);
+        assert!(from_cfg.fullscreen());
+        assert!(!from_cfg.take_scaling_mode_changed());
+        assert!(!from_cfg.take_fullscreen_changed());
+    }
+
+    #[test]
+    fn config_defaults_to_exit_on_close_and_integer_scaling() {
+        let cfg = Config::default();
+        assert!(cfg.exit_on_close);
+        assert_eq!(cfg.scaling, ScalingMode::Integer);
+        assert!(!cfg.fullscreen);
     }
 }

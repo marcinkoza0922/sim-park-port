@@ -12,8 +12,8 @@ pub fn to_rgba(fb: &Framebuffer, palette: &Palette) -> Vec<u8> {
     fb.pixels().iter().flat_map(|&i| lut.get(usize::from(i)).copied().unwrap_or_default()).collect()
 }
 
-/// Row-major RGBA8 of a `viewport.target`-sized image: the framebuffer scaled by
-/// `viewport.scale` at (`viewport.x`, `viewport.y`), `border` everywhere else.
+/// Row-major RGBA8 of a `viewport.target`-sized image: the framebuffer scaled into
+/// `viewport.dest_size` at (`viewport.x`, `viewport.y`), `border` everywhere else.
 pub fn render(
     fb: &Framebuffer,
     palette: &Palette,
@@ -80,5 +80,24 @@ mod tests {
         let (fb, palette) = sample();
         let v = Viewport::fit(fb.size(), fb.size());
         assert_eq!(render(&fb, &palette, &v, [0; 3]), to_rgba(&fb, &palette));
+    }
+
+    #[test]
+    fn fit_mode_scales_non_integer_and_letterboxes() {
+        use crate::scaling::ScalingMode;
+
+        let (fb, palette) = sample();
+        // 2×2 in 5×3 -> height-bound: 3×3 at x = 1, y = 0.
+        let v = Viewport::fit_with(fb.size(), Size::new(5, 3), ScalingMode::Fit);
+        assert_eq!(v.dest_size, Size::new(3, 3));
+        assert_eq!((v.x, v.y), (1, 0));
+        let out = render(&fb, &palette, &v, [7, 8, 9]);
+        let px = |x: usize, y: usize| <[u8; 4]>::try_from(&out[(y * 5 + x) * 4..][..4]).unwrap();
+        assert_eq!(px(0, 0), [7, 8, 9, 255]); // left border
+        assert_eq!(px(4, 2), [7, 8, 9, 255]); // right border
+        assert_eq!(px(1, 0), [0, 0, 0, 255]); // rel (0, 0) -> src (0, 0)
+        assert_eq!(px(2, 0), [0, 0, 0, 255]); // rel (1, 0) -> 1*2/3 = 0 -> src (0, 0)
+        assert_eq!(px(3, 0), [10, 20, 30, 255]); // rel (2, 0) -> 2*2/3 = 1 -> src (1, 0)
+        assert_eq!(px(3, 2), [255, 255, 255, 255]); // rel (2, 2) -> src (1, 1)
     }
 }

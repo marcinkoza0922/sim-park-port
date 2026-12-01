@@ -1,6 +1,7 @@
 //! Platform layer for the SimPark port: a window, an 8-bit indexed framebuffer presented
-//! through wgpu with the palette applied in a shader, integer scaling with letterboxing,
-//! input mapped to framebuffer pixels, frame pacing, and a headless screenshot path.
+//! through wgpu with the palette applied in a shader, integer or aspect-preserving fit scaling
+//! with letterboxing, input mapped to framebuffer pixels, frame pacing, and a headless
+//! screenshot path.
 //!
 //! The game implements [`Game`] and never touches winit or wgpu. Design notes:
 //! `docs/design/platform.md`.
@@ -38,7 +39,7 @@ pub use framebuffer::{DEFAULT_HEIGHT, DEFAULT_WIDTH, Framebuffer, Palette, Size}
 pub use game::{Config, Context, Cursor, CursorImage, Game};
 pub use input::{Event, Key, KeyEvent, Modifiers, MouseButton, TouchPhase};
 pub use pacing::Pacing;
-pub use scaling::{Point, Viewport};
+pub use scaling::{Point, ScalingMode, Viewport};
 pub use window::run;
 #[cfg(target_os = "android")]
 pub use window::run_android;

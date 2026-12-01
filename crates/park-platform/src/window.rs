@@ -9,6 +9,7 @@
 mod android;
 mod keys;
 mod surface;
+mod wait;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -23,12 +24,13 @@ use winit::window::{CursorIcon, CustomCursor, Fullscreen, Window, WindowId};
 #[cfg(target_os = "android")]
 pub use self::android::run_android;
 use self::surface::{Acquired, WindowSurface};
+use self::wait::{WaitAction, next_wait_action};
 use crate::Error;
 use crate::framebuffer::{Framebuffer, Palette, Size};
 use crate::game::{Config, Context, Cursor, Game};
 use crate::gpu::{Gpu, Renderer};
 use crate::input::{Event, Modifiers};
-use crate::pacing::FramePacer;
+use crate::pacing::{FramePacer, Pacing};
 use crate::scaling::Viewport;
 
 /// Opens a window and runs `game` until it quits or the window is closed.
@@ -73,6 +75,8 @@ struct App<G> {
     /// Cached platform cursors by custom cursor ID (`None` if creation failed).
     custom_cursors: BTreeMap<u16, Option<CustomCursor>>,
     applied_cursor: AppliedCursor,
+    applied_fullscreen: bool,
+    redraw_pending: bool,
     modifiers: Modifiers,
     suspended: bool,
     error: Option<Error>,
@@ -81,9 +85,10 @@ struct App<G> {
 impl<G: Game> App<G> {
     fn new(config: Config, game: G, instance: wgpu::Instance) -> Self {
         Self {
-            ctx: Context::new(config.pacing),
+            ctx: Context::from_config(&config),
             fb: Framebuffer::new(config.framebuffer),
             pacer: FramePacer::new(config.pacing, config.max_ticks_per_frame),
+            applied_fullscreen: config.fullscreen,
             config,
             game,
             instance,
@@ -96,6 +101,7 @@ impl<G: Game> App<G> {
             cursor: None,
             custom_cursors: BTreeMap::new(),
             applied_cursor: AppliedCursor::Unset,
+            redraw_pending: false,
             modifiers: Modifiers::default(),
             suspended: false,
             error: None,
@@ -116,7 +122,7 @@ impl<G: Game> App<G> {
         }
     }
 
-    /// Applies any cursor change or minimize request queued on `self.ctx`.
+    /// Applies any cursor, fullscreen, scaling or minimize changes queued on `self.ctx`.
     fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
         if self.ctx.take_minimize()
             && let Some(window) = &self.window
@@ -124,6 +130,44 @@ impl<G: Game> App<G> {
             window.set_minimized(true);
         }
         self.sync_cursor(event_loop);
+        self.sync_fullscreen();
+        if self.ctx.take_scaling_mode_changed() {
+            self.redraw_pending = true;
+        }
+    }
+
+    fn sync_fullscreen(&mut self) {
+        let Some(window) = &self.window else { return };
+        let desired = self.ctx.fullscreen();
+        if self.applied_fullscreen == desired {
+            return;
+        }
+        window.set_fullscreen(desired.then_some(Fullscreen::Borderless(None)));
+        self.applied_fullscreen = desired;
+        self.redraw_pending = true;
+    }
+
+    fn sync_pacing(&mut self) {
+        let was_paused = matches!(self.pacer.pacing(), Pacing::Fixed { .. })
+            && self.pacer.pacing().tick_length().is_none();
+        let new_pacing = self.ctx.pacing();
+        self.pacer.set_pacing(new_pacing);
+        if was_paused && new_pacing.tick_length().is_some() {
+            self.pacer.reset();
+            self.last_frame = None;
+        }
+    }
+
+    fn send_input(&mut self, event_loop: &ActiveEventLoop, event: &Event) {
+        if self.is_paused() {
+            self.redraw_pending = true;
+        }
+        self.send(event_loop, event);
+    }
+
+    fn is_paused(&self) -> bool {
+        matches!(self.ctx.pacing(), Pacing::Fixed { .. })
+            && self.ctx.pacing().tick_length().is_none()
     }
 
     fn sync_cursor(&mut self, event_loop: &ActiveEventLoop) {
@@ -164,17 +208,20 @@ impl<G: Game> App<G> {
         self.applied_cursor = desired;
     }
 
-    fn create_window(&self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, Error> {
+    fn create_window(&mut self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, Error> {
         let scale = self.config.window_scale.max(1);
         let fb = self.config.framebuffer;
+        let fullscreen = self.ctx.fullscreen();
         let mut attributes = Window::default_attributes()
             .with_title(self.config.title.clone())
             .with_inner_size(PhysicalSize::new(fb.width * scale, fb.height * scale))
             .with_resizable(self.config.resizable);
-        if self.config.fullscreen {
+        if fullscreen {
             attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }
-        Ok(Arc::new(event_loop.create_window(attributes).map_err(Error::Window)?))
+        let window = Arc::new(event_loop.create_window(attributes).map_err(Error::Window)?);
+        self.applied_fullscreen = fullscreen;
+        Ok(window)
     }
 
     /// Creates the surface (and on first use the device and pipeline) for the window.
@@ -198,7 +245,9 @@ impl<G: Game> App<G> {
     }
 
     fn viewport(&self) -> Option<Viewport> {
-        self.surface.as_ref().map(|s| Viewport::fit(self.fb.size(), s.size()))
+        self.surface
+            .as_ref()
+            .map(|s| Viewport::fit_with(self.fb.size(), s.size(), self.ctx.scaling_mode()))
     }
 
     fn pointer_event(&self, (x, y): (f64, f64)) -> Option<Event> {
@@ -208,10 +257,11 @@ impl<G: Game> App<G> {
     }
 
     fn frame(&mut self, event_loop: &ActiveEventLoop) {
+        self.redraw_pending = false;
+        self.sync_pacing();
         let now = Instant::now();
         let elapsed = self.last_frame.map_or(Duration::ZERO, |t| now - t);
         self.last_frame = Some(now);
-        self.pacer.set_pacing(self.ctx.pacing());
         for _ in 0..self.pacer.advance(elapsed) {
             self.game.update(&mut self.ctx);
         }
@@ -232,7 +282,7 @@ impl<G: Game> App<G> {
             self.fail(event_loop, error);
             return;
         }
-        let viewport = Viewport::fit(self.fb.size(), surface.size());
+        let viewport = Viewport::fit_with(self.fb.size(), surface.size(), self.ctx.scaling_mode());
         match surface.acquire(gpu) {
             Acquired::Frame(frame) => {
                 renderer.upload(
@@ -316,54 +366,72 @@ impl<G: Game> ApplicationHandler for App<G> {
                     surface.resize(gpu, size);
                     self.ctx.set_window_size(Some(surface.size()));
                 }
+                self.redraw_pending = true;
                 self.send(event_loop, &Event::Resized(size));
             }
             WindowEvent::RedrawRequested => self.frame(event_loop),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = Some((position.x, position.y));
                 if let Some(event) = self.pointer_event((position.x, position.y)) {
-                    self.send(event_loop, &event);
+                    self.send_input(event_loop, &event);
                 }
             }
             WindowEvent::CursorLeft { .. } => {
                 self.cursor = None;
-                self.send(event_loop, &Event::PointerLeft);
+                self.send_input(event_loop, &Event::PointerLeft);
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let pos = self.cursor.and_then(|c| self.pointer_event(c));
                 if let Some(Event::PointerMoved { pos, .. }) = pos {
                     let button = keys::mouse_button(button);
                     let pressed = state.is_pressed();
-                    self.send(event_loop, &Event::PointerButton { pos, button, pressed });
+                    self.send_input(event_loop, &Event::PointerButton { pos, button, pressed });
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let (x, y) = keys::wheel(delta);
-                self.send(event_loop, &Event::Wheel { x, y });
+                self.send_input(event_loop, &Event::Wheel { x, y });
             }
             WindowEvent::Touch(touch) => {
                 if let Some(viewport) = self.viewport() {
                     let pos = viewport.to_logical(touch.location.x, touch.location.y);
                     let phase = keys::touch_phase(touch.phase);
-                    self.send(event_loop, &Event::Touch { id: touch.id, phase, pos });
+                    self.send_input(event_loop, &Event::Touch { id: touch.id, phase, pos });
                 }
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = keys::modifiers(m.state()),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 let event = keys::key_event(&event, self.modifiers);
-                self.send(event_loop, &Event::Key(event));
+                self.send_input(event_loop, &Event::Key(event));
             }
-            WindowEvent::Focused(focused) => self.send(event_loop, &Event::Focus(focused)),
+            WindowEvent::Focused(focused) => self.send_input(event_loop, &Event::Focus(focused)),
             _ => {}
         }
     }
 
-    fn about_to_wait(&mut self, _: &ActiveEventLoop) {
-        // Draw continuously; presentation (vsync) paces the loop.
-        if self.surface.is_some()
-            && let Some(window) = &self.window
-        {
-            window.request_redraw();
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.sync_pacing();
+        match next_wait_action(
+            self.config.vsync,
+            self.surface.is_some(),
+            self.redraw_pending,
+            &self.pacer,
+            self.last_frame,
+            Instant::now(),
+        ) {
+            WaitAction::Idle => {
+                event_loop.set_control_flow(ControlFlow::Wait);
+            }
+            WaitAction::RedrawNow => {
+                self.redraw_pending = false;
+                event_loop.set_control_flow(ControlFlow::Wait);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            WaitAction::WaitUntil(deadline) => {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+            }
         }
     }
 }

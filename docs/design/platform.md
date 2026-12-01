@@ -10,8 +10,10 @@ wgpu, one 8-bit framebuffer, palette in a shader) and D6 (larger park view) appl
   256-colour palette that may change **every frame** (colour cycling, fades, seasons).
 - The framebuffer size can change at run time (D6: menus at 640 × 480, a larger park view
   when the window allows).
-- Presentation scales by **integers only**, centred with a border, so pixels stay square
-  and sharp; mouse and touch positions come back in **framebuffer pixels**.
+- Presentation scales either by **integers only** (`ScalingMode::Integer`, default, square
+  pixels) or **aspect-preserving nearest-neighbour fit** (`ScalingMode::Fit`, filling width or
+  height on non-integer displays such as 1366 × 768 laptops or portrait phones), centred with a
+  border; mouse and touch positions come back in **framebuffer pixels**.
 - Keyboard input arrives as abstract key events, not as winit types.
 - The game ticks at a fixed logical rate independent of the display's refresh.
 - **Headless**: render the same pipeline offscreen into a PNG, for agents and tests on
@@ -33,13 +35,15 @@ park_platform::run_android(app, config, game)                // Android (target_
 park_platform::headless::capture(&mut game, &config, ticks, &screenshot)
 ```
 
-- `Config`: title, initial framebuffer size, initial window scale, resizable, fullscreen,
-  `exit_on_close` (default `true`; set `false` to let the game veto close requests), pacing,
-  catch-up bound, vsync, border colour.
-- `Context`: `quit()`, `minimize()` (`minimize_requested()` / `take_minimize()`),
-  `set_cursor(Cursor)` / `cursor()` (`Cursor::Default` or `Cursor::Custom { id, image }` with
-  RGBA8 `CursorImage` and hotspot, cached by `id` in the window runner), `set_pacing()` (game
-  speed), `window_size()` (to choose a framebuffer size for D6).
+- `Config`: title, initial framebuffer size, initial window scale, `scaling` (`ScalingMode`,
+  default `Integer`), resizable, fullscreen, `exit_on_close` (default `true`; set `false` to
+  let the game veto close requests), pacing, catch-up bound, vsync, border colour.
+- `Context`: `from_config(&Config)`, `quit()`, `minimize()` (`minimize_requested()` /
+  `take_minimize()`), `set_cursor(Cursor)` / `cursor()` (`Cursor::Default` or
+  `Cursor::Custom { id, image }` with RGBA8 `CursorImage` and hotspot, cached by `id` in the
+  window runner), `scaling_mode()` / `set_scaling_mode(ScalingMode)`, `fullscreen()` /
+  `set_fullscreen(bool)`, `set_pacing()` (game speed), `window_size()` (to choose a framebuffer
+  size for D6).
 - `Event`: pointer moved (with an `inside` flag for the border), pointer left, buttons,
   wheel (in lines), touch (id, phase, position), keys, focus, resized, suspended, resumed,
   close requested.
@@ -61,10 +65,12 @@ pacer says, calls `draw` once, then uploads and presents.
   `textureLoad`: no sampler, no filtering, no float rounding of indices.
 - **Palette**: a 256 × 1 `Rgba8Unorm` texture, rewritten every frame (1 KB), read with
   `textureLoad`. Separate from the indices so a palette change costs nothing else.
-- **Scaling** happens in the fragment shader of one full-screen triangle: the target pixel
-  minus the image offset, divided by the integer scale, picks the framebuffer pixel; outside
-  the image the shader returns the border colour. A uniform holds offset, framebuffer size,
-  scale and border colour (48 bytes, little-endian as WGSL requires).
+- **Scaling** happens in the fragment shader of one full-screen triangle: inside the drawn
+  destination rectangle (`dest_size`), `(target - offset) * fb_size / dest_size` in exact
+  unsigned integer arithmetic (`u32`) picks the framebuffer pixel; outside the rectangle the
+  shader returns the border colour. A uniform holds offset, framebuffer size, destination size
+  and border colour (48 bytes, little-endian as WGSL requires). For `ScalingMode::Integer`,
+  `dest_size = fb_size * scale`, so the same branchless formula reduces to `(target - offset) / scale`.
 - **No sRGB conversion**: palette values must reach the screen unchanged. The surface uses
   `Bgra8Unorm`/`Rgba8Unorm` when offered, otherwise its first format through a non-sRGB view
   format. Offscreen targets are `Rgba8Unorm`.
@@ -74,13 +80,23 @@ pacer says, calls `draw` once, then uploads and presents.
 
 ### Scaling and letterboxing
 
-`Viewport::fit(framebuffer, target)` picks the largest integer scale that fits (at least 1)
-and centres the image; spare space is split evenly, rounding the left/top border down. A
-target smaller than the framebuffer shows it at scale 1, cropped evenly. One rule,
-`Viewport::source_pixel`, defines which framebuffer pixel covers each target pixel; the
-shader, the CPU reference and `Viewport::to_logical` (cursor mapping) all follow it, and the
-tests check they agree. All of this is in physical pixels, so HiDPI displays simply get a
-larger scale.
+`Viewport::fit_with(framebuffer, target, mode)` computes the centred destination rectangle
+(`dest_size`, `(x, y)`):
+
+- `ScalingMode::Integer` (also `Viewport::fit(framebuffer, target)`): picks the largest integer
+  scale that fits (at least 1) and sets `dest_size = framebuffer * scale`; spare space is split
+  evenly, rounding the left/top border down. A target smaller than the framebuffer shows it at
+  scale 1, cropped evenly (negative offset).
+- `ScalingMode::Fit`: preserves the framebuffer's aspect ratio (width-bound or height-bound,
+  rounded to nearest pixel and clamped to `1..=target`), filling as much of `target` as
+  possible with nearest-neighbour scaling and centred letterboxing (downscaling cleanly when
+  `target < framebuffer`).
+
+One exact integer rule, `Viewport::source_pixel` — `(px - offset) * fb_size / dest_size` —
+defines which framebuffer pixel covers each target pixel; the WGSL shader, the CPU reference
+(`convert::render`) and `Viewport::to_logical` (cursor mapping) all follow it, and the tests
+check they agree pixel for pixel in both modes. All of this is in physical pixels, so HiDPI
+displays simply get a larger destination rectangle.
 
 ### Frame pacing
 
@@ -88,8 +104,18 @@ larger scale.
 remainder; `Pacing::PerFrame` runs exactly one tick per displayed frame. After a stall the
 pacer runs at most `max_ticks_per_frame` ticks and drops the backlog (keeping the phase), so
 the game slows down instead of spiralling. The game changes the rate through `Context`
-(game speed, pause by `fixed(0.0)`). Displayed frames are paced by presentation: vsync
-(`AutoVsync`) by default, `AutoNoVsync` when disabled. The loop redraws continuously.
+(game speed, pause by `fixed(0.0)`).
+
+Displayed frames are paced by presentation when `vsync` is `true` (`AutoVsync`, continuous
+redraw). When `vsync` is `false` (`AutoNoVsync`):
+
+- Under `Pacing::Fixed` with a positive rate, `FramePacer::next_tick_in()` gives the time until
+  the next logical tick and the event loop uses `ControlFlow::WaitUntil(deadline)` instead of
+  spinning at 100% CPU, waking early on window/input events and redrawing immediately on
+  resizes or scaling changes.
+- Under `Pacing::Fixed` with a non-positive rate (paused), the loop sleeps with
+  `ControlFlow::Wait` and wakes on input/resize events.
+- Under `Pacing::PerFrame`, the loop redraws continuously.
 
 ### Lifecycle
 
@@ -114,6 +140,11 @@ simple case of:
   `CustomCursor::from_rgba` + `ActiveEventLoop::create_custom_cursor` and cached for the
   lifetime of the runner; invalid images fall back to the default arrow with a warning.
 - `Context::minimize()` forwards to `Window::set_minimized(true)`.
+- `Context::set_fullscreen(bool)` toggles borderless fullscreen live via
+  `Window::set_fullscreen(Some(Fullscreen::Borderless(None)) | None)` whenever the requested
+  state changes.
+- `Context::set_scaling_mode(ScalingMode)` updates the active `Viewport` (rendering and pointer
+  mapping) live and triggers a redraw.
 
 ### Headless path
 
@@ -157,8 +188,9 @@ Everything else is shared across targets through winit and wgpu.
 - Surfaces come and go with `resumed`/`suspended`; that path exists and is the normal
   startup path on desktop too, so it gets exercised everywhere.
 - The window size is the screen's; `Config::window_scale` is ignored there. Integer scaling
-  of 640 × 480 on phone screens leaves wide borders; D6's larger park view is the answer for
-  the park, and menus may want a non-integer mode later (open question).
+  of 640 × 480 on phone screens leaves wide borders; D6's larger park view addresses the park,
+  and `ScalingMode::Fit` fills the screen cleanly for fixed 640 × 480 menus and start-up
+  screens.
 - Touch arrives as `Event::Touch` in framebuffer pixels; the game decides what a tap or drag
   means. The back button arrives as `Key::Back`.
 - GLES-class GPUs: the device asks only for downlevel limits, and `R8Uint` plus
@@ -209,16 +241,20 @@ shows warnings, and only errors from wgpu).
 
 ## Testing
 
-- Pure logic, unit-tested: viewport fit, letterboxing and cropping, the target-to-source
-  pixel rule, cursor mapping (including outside the image and NaN input) and its agreement
-  with the pixel rule; the CPU palette conversion and scaled render; frame pacing (matching,
-  slower and faster tick rates, stalls, rate changes); framebuffer clipping; surface format
-  choice; key translation.
+- Pure logic, unit-tested: viewport fit (`Integer` and `Fit`, including 1366 × 768, 1920 × 1080,
+  1080 × 2400, 800 × 600, downscaling, odd/empty sizes), letterboxing and cropping, the
+  target-to-source pixel rule, cursor mapping (including outside the image and NaN input) and
+  its exact agreement with the pixel rule in both modes; the CPU palette conversion and scaled
+  render; frame pacing (matching, slower and faster tick rates, stalls, rate changes,
+  `next_tick_in`) and no-vsync `WaitUntil` scheduling (`next_wait_action`); `Context` cursor,
+  minimize, scaling mode and fullscreen state/change tracking; framebuffer clipping; surface
+  format choice; key translation.
 - `crates/park-platform/tests/headless.rs`: the GPU against the CPU reference **pixel for
-  pixel** for several framebuffer and target sizes (1:1, letterboxed, odd border, cropped,
-  odd width), and across frames with palette and size changes; `capture` writes identical
-  PNGs on the CPU and auto backends. Without an adapter the GPU checks are skipped with a
-  note; `PARK_REQUIRE_GPU=1` makes that a failure.
+  pixel** for several framebuffer and target sizes in both `ScalingMode::Integer` (1:1,
+  letterboxed, odd border, cropped, odd width) and `ScalingMode::Fit` (1366 × 768, 1920 × 1080,
+  1080 × 2400, 800 × 600, downscaled, small/odd sizes), and across frames with palette and size
+  changes; `capture` writes identical PNGs on the CPU and auto backends in both modes. Without
+  an adapter the GPU checks are skipped with a note; `PARK_REQUIRE_GPU=1` makes that a failure.
 - Verified on this machine (Linux, 2026-11-29): NVIDIA RTX 3060 Ti (Vulkan), Intel UHD 770
   (Vulkan) and llvmpipe (Vulkan, software) all match the CPU reference exactly. GL via EGL
   without a display fails to open a device here ("device lost"); `Auto` then falls back to
@@ -232,13 +268,9 @@ shows warnings, and only errors from wgpu).
 
 ## Open questions
 
-- **Non-integer scaling** for small or odd screens (phones, 1366 × 768 laptops at 640 × 480
-  fits only ×1): an optional "fit" mode with nearest-neighbour or sharp-bilinear filtering.
 - **D6 policy** (implemented in `park-game`, 4C): `Shell::park_view_size` picks an integer scale
   from `window_size()` and clamps the logical park framebuffer to `640..=1920` × `480..=1200`,
   while launch/start-up screens stay at 640 × 480.
-- **Frame pacing without vsync** spins the CPU; a `WaitUntil` on the next tick may be wanted
-  for laptops when vsync is off.
 - **GL backend headless** fails to open a device on this machine (NVIDIA EGL, no display);
   untested elsewhere.
 - **Android lifecycle on real hardware**: `run_android` compiles cleanly for
