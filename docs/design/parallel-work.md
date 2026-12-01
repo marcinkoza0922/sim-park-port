@@ -596,9 +596,50 @@ Same machine budget as wave 2: at most three implementation worktrees building a
 
 ## Wave 4: completeness and other platforms (M8–M9)
 
-`.PRK` import into the game, the ranger certificate as an image export, options and settings,
-long-run determinism and fidelity tests, then Windows, macOS and Android builds with CI
-cross-checks (once the repository has a remote).
+**Status:** started 2026-11-30 (Vulkan/GPU working again on RTX 3060 Ti). Batch 1 launches the
+three independent implementation tracks (4A, 4B, 4C) alongside the two GPU-unblocked wave 3
+reference comparisons (O3c reference side and O3d Rizzo/PDA comparison).
+
+**Goal (M8–M9 exit):** `.PRK` parks saved by the original game load and play cleanly in
+`park-game` and `sim-harness`; the Elk ranger certificate exports to PNG; the player has
+in-game Save/Open file dialogs, persistent settings, a resizable park view (D6), original tool
+cursors (from `SIMPARK.EXE` PE resources), `Park > Minimize`, close-window confirmation, and
+draggable PDA scrollbar thumbs; multi-decade determinism and save/load invariance tests pass;
+every port crate checks cleanly for Linux (x64/arm64), Windows (x64/arm64), macOS (arm64) and
+Android (arm64), with a CI workflow ready for a remote; and the remaining wave 3 reference
+comparisons (O3c and O3d) are written up with no unexplained differences.
+
+### Implementation
+
+| ID | Task | Specs and inputs | Owns | Size |
+|---|---|---|---|---|
+| **4A** | **`.PRK` import (M8).** `Sim::import_prk` / `Sim::open_prk` / `Sim::open_any` (auto-detecting `MIFF` vs `.spk`), restoring terrain, budget/money/step/climate/ranger class, `CRET` individuals (paths, dead plants, structures in use, footprints), `PERS` visitors, `NSPC` histories/tallies/identified marks (updating session *I*), `EML ` mailbox and `GRAF` slots. `sim-harness` `open` support for `.prk`/`.spk`. Unit tests on synthetic `.PRK`s + real-save tests (`SIMPARK_PRK_DIR`). | `prk.md`, `events.md`, `animals.md`, `plants.md`, `visitors.md`, `pda.md` | `crates/park-sim/src/prk_import*`, `crates/park-sim/tests/prk_import.rs`, `crates/sim-harness/`, `docs/design/sim.md` | M |
+| **4B** | **Platform polish, PE cursors and Android entry (M9).** PE resource cursor parser (`park-formats/src/pe_cursor*`, `docs/formats/pe-cursor.md`, fuzz target + seed) reading `RT_GROUP_CURSOR`/`RT_CURSOR` from `SIMPARK.EXE` (metadata/resources only, clean-room compliant); `park-assets` cursor loader (optional when `SIMPARK.EXE` is absent); `park-platform` custom cursor API (`CursorImage`, `Context::set_cursor`), `Context::minimize()`, close-request veto (`Config::exit_on_close`), and `#[cfg(target_os = "android")]` `run_android` entry point. | `interface.md` (Executable resources, Menu bar), `platform.md` | `crates/park-formats/src/pe_cursor*`, `crates/park-assets/`, `crates/park-platform/`, `fuzz/`, `docs/formats/pe-cursor.md`, `docs/design/platform.md` | M–L |
+| **4C** | **Game shell completeness.** Ranger certificate PNG export (`events.md` §6, Park > Print Certificate at Elk class); portable in-game drawn Save/Open file picker (`.spk` and `.prk`); persistent settings/config file (small `#[cfg]` config-dir module, `--config`/`--no-config`); D6 larger park view (menus 640×480, park view resizes to window, PDA/About/dialogs centred); PDA list scrollbar thumb dragging (`pda/list.rs`). | `events.md` §6, `interface.md`, `pda.md`, `game-shell.md`, D6 | `crates/park-game/`, `docs/design/game-shell.md`, `docs/design/pda.md` | L |
+| **4D** | **Integration, long-run fidelity, cross-platform checks and CI (M8–M9).** After 4A, 4B, 4C, O3c and O3d merge: wire `.PRK` import into `park-game`'s Open dialog and CLI (plus any `No Disasters` `.PRK` field O3c finds); wire `4B`'s tool cursors, `Park > Minimize` and close-request veto into `park-game`; fix any port bugs from O3c/O3d; multi-decade determinism and save/load-invariance `sim-harness` tests; `cargo check` across Linux/Windows/macOS/Android targets; clean up root `src/main.rs`; `cargo fmt`; `.github/workflows/ci.yml`; update `overview.md` and `roadmap.md`. | 4A, 4B, 4C, O3c, O3d | integration across workspace, `.github/workflows/ci.yml`, `src/main.rs`, `docs/architecture/overview.md`, `docs/design/roadmap.md` | M |
+
+### Observation (finishing wave 3; at most two reference instances)
+
+| ID | Task | Output | Size |
+|---|---|---|---|
+| **O3c-ref** | **Hazards and mail reference side.** Steps 1–11 of `hazards-mail-comparison.md` on `SIMPARK_REF=~/simpark-reference-o3c` (including Duck→Owl save `STAT +0x2b` and No Disasters on/off save diff). Classify every difference. | `docs/research/observations/hazards-mail-comparison.md` | M |
+| **O3d** | **Rizzo and PDA reference comparison.** Compare a Rizzo peek and appearance (positions, frame timing, clock stall, snack-scene leftovers, dismissal) plus the three uncompared PDA states (Identa result boxes, Yes/No email, Name That Song game-over) against `park-game --script` on `SIMPARK_REF=~/simpark-reference-o3d`. | `docs/research/observations/rizzo-pda-comparison.md` | M |
+
+### Batches and merge order
+
+- **Batch 1**: 4A, 4B, 4C (3 implementation worktrees, `CARGO_BUILD_JOBS=6`) + O3c-ref, O3d (2 reference instances).
+- **Merge order**: 4B, then 4A, then 4C (disjoint files); O3c-ref and O3d as they finish.
+- **Batch 2**: 4D (plus a focused research task if O3c-ref or O3d uncovers a spec contradiction).
+
+### Wave 4 is done when
+
+- `.PRK` files from the original game open and run cleanly in `park-game` and `sim-harness`.
+- The Elk certificate exports to PNG, the Save/Open dialogs, settings, D6 larger park view,
+  tool cursors, Minimize, close confirmation and PDA thumb drag all work and are tested.
+- Multi-decade determinism and save/load invariance tests pass.
+- O3c and O3d are written up with no unexplained differences.
+- Every port crate passes `cargo check` for Linux, Windows (x64 & arm64), macOS (arm64) and
+  Android (arm64); `cargo qlint`, `cargo qtest`, `cargo fmt --check` and `fuzz/` build pass.
 
 ## Batch suggestion for wave 1
 
