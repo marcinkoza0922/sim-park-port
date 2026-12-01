@@ -355,9 +355,14 @@ Flyers never have a target. (confidence: high)
 Each tile carries a **food mark**: the union of the low 16 bits of the food groups of its
 live or dead fixed plant and of every natural creature on it, plus bit 14 (garbage) when its
 fixed object is Garbage, the Garbage Dump or a Fire. The mark is updated when a creature or
-object enters, leaves or is removed. It is not cleared when a plant dies, so a dead plant
-still marks its tile. Let *D* be the low 16 bits of the animal's diet, *a* its appetite and
-*e* the food eaten so far (start 0). An animal at (*x*, *y*):
+object enters, leaves or is removed — **with a multi-tile quirk for the Garbage Dump**:
+placing a 5 × 5 Garbage Dump updates the food mark **only on its single anchor tile
+(*x*₀, *y*₀ + 4)**, not on the other 24 footprint tiles; another footprint tile acquires bit
+14 only if its food mark is later recomputed while the dump stands (e.g. when a flying animal
+leaves that tile), and removing the dump recomputes only the anchor tile (`hazards.md` §3;
+corrected 2026-11-30, cross-check with R14). The mark is not cleared when a plant dies, so a
+dead plant still marks its tile. Let *D* be the low 16 bits of the animal's diet, *a* its
+appetite and *e* the food eaten so far (start 0). An animal at (*x*, *y*):
 
 1. **Near search.** Window *W*₁ = 8 × 8 tiles with corner *x*₀ = clamp(*x* − 4, 0, 120),
    *y*₀ = clamp(*y* − 4, 0, 120). Pick a step *s* from {7, 11, 17, 27, 37, 47, 53, 57} and a
@@ -410,12 +415,14 @@ With remaining appetite *r*:
      this tile is lost to the eater (the prey keep their losses).
 3. Dead plants are neither food nor fire.
 
-Garbage and the Garbage Dump regain their vigor in health every week (their own weekly
-update), so they are a renewable food for garbage eaters that forage locally (Black and
-Grizzly Bear, Raccoon, Rat). The Vulture also has bit 14 in its diet but is a flyer: it
-never eats at a tile, so it never feeds on Garbage or the Garbage Dump (corrected
-2026-11-30, cross-check with R7). Its only garbage food is UberGarbage (205), a natural type
-that can appear in its prey table. (confidence: high for the rules; garbage objects' own life is R9's)
+Garbage and the Garbage Dump regain their vigor in health every week in pass A (visited in
+random species order alongside animal species), and **are removed immediately** (clearing
+their full footprint tiles) if eating brings their health to 0 (`hazards.md` §3; corrected
+2026-11-30, cross-check with R14). While they survive they are a renewable food for garbage
+eaters that forage locally (Black and Grizzly Bear, Raccoon, Rat). The Vulture also has bit 14
+in its diet but is a flyer: it never eats at a tile, so it never feeds on Garbage or the
+Garbage Dump (corrected 2026-11-30, cross-check with R7). Its only garbage food is UberGarbage
+(205), a natural type that can appear in its prey table. (confidence: high)
 
 #### Flyers' prey table
 
