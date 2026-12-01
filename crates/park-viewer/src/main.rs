@@ -9,6 +9,7 @@ mod draw;
 mod font;
 mod layout;
 mod logger;
+mod structured;
 mod viewer;
 
 use std::io::{self, Write as _};
@@ -68,6 +69,9 @@ struct Cli {
     /// Hide the group list
     #[arg(long)]
     no_list: bool,
+    /// Show raw text/hex instead of parsed structured views
+    #[arg(long)]
+    raw: bool,
     /// Framebuffer size, `WxH`
     #[arg(long, default_value = "640x480", value_parser = parse_size)]
     size: Size,
@@ -119,6 +123,7 @@ fn main() -> anyhow::Result<()> {
         hotspot: cli.hotspot,
         background: cli.background,
         list: !cli.no_list,
+        raw: cli.raw,
     };
     let mut viewer = Viewer::new(catalog, &options)?;
     let config = Config {

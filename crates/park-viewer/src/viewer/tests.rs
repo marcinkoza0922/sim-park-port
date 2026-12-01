@@ -70,6 +70,7 @@ fn options() -> Options {
         hotspot: true,
         background: Background::Checker,
         list: true,
+        raw: false,
     }
 }
 
@@ -223,9 +224,92 @@ fn draws_every_group_of_the_game_data() {
         for group in 0..v.archive().groups().len() {
             v.select_group(group);
             v.frame = v.frame_count().saturating_sub(1);
+            if v.current_group().is_some_and(|g| structured::supports_structured(g.kind))
+                && let Some(formatted) = v.format_current_entry(60)
+            {
+                assert_eq!(
+                    formatted.mode,
+                    structured::DisplayMode::Parsed,
+                    "{} group {:?} entry {} failed structured parse",
+                    v.loaded().name,
+                    v.current_group().map(|g| (g.kind, g.id)),
+                    v.frame
+                );
+            }
             draw(&mut v, Size::DEFAULT);
             groups += 1;
         }
     }
     assert!(groups > 300, "{groups}");
+}
+
+fn text_catalog() -> Catalog {
+    let mut b = Builder::new();
+    b.group(ResourceType::OBJECT_TABLE, 1, Vec::new());
+    b.group(ResourceType::PALETTE, 0, vec![Some(vec![9; PALETTE_LEN])]);
+    let mut long_email = b"*\r\nRanger\r\nLong Report\r\n".to_vec();
+    let body =
+        (1..=60).map(|i| format!("Paragraph line number {i}.")).collect::<Vec<_>>().join("|");
+    long_email.extend_from_slice(body.as_bytes());
+    long_email.extend_from_slice(b"\r\n");
+    b.group(ResourceType::EMAIL, 50, vec![Some(long_email)]);
+    b.group(
+        ResourceType::ENCYCLOPEDIA,
+        13001,
+        vec![Some(
+            b"Test Pine\r\n*\r\nPinus testus\r\n*\r\nA pine tree.\r\n*\r\nLikes sun.\r\n*\r\n\
+              I Attract\r\nSquirrel\r\n*\r\n"
+                .to_vec(),
+        )],
+    );
+    let main = Archive::parse(b.build()).unwrap();
+    let empty = || Archive::parse(Builder::new().build()).unwrap();
+    let data = park_assets::GameData::from_archives([main, empty(), empty(), empty()]).unwrap();
+    Catalog::from_data(data).unwrap()
+}
+
+#[test]
+fn raw_toggle_and_text_scrolling_work_without_breaking_group_nav() {
+    let opts = Options { group: Some(50), kind: Some(ResourceType::EMAIL.0), ..options() };
+    let mut v = Viewer::new(text_catalog(), &opts).unwrap();
+    assert!(!v.raw, "starts in parsed structured mode");
+    let fb_parsed = draw(&mut v, Size::DEFAULT);
+
+    // Scroll down with J, page down with Shift+J, and up with K without changing groups.
+    let start_group = v.group;
+    press(&mut v, Key::Character('j'), false);
+    assert_eq!(v.text_scroll, 1);
+    assert_eq!(v.group, start_group);
+    let fb_scrolled = draw(&mut v, Size::DEFAULT);
+    assert_ne!(fb_parsed, fb_scrolled, "scrolling changes the rendered text");
+
+    press(&mut v, Key::Character('j'), true);
+    assert!(v.text_scroll > 5, "Shift+J scrolls by a page: {}", v.text_scroll);
+    press(&mut v, Key::Character('k'), false);
+    let after_k = v.text_scroll;
+    press(&mut v, Key::Up, true);
+    assert_eq!(v.text_scroll, after_k - 1, "Shift+Up scrolls text up");
+    assert_eq!(v.group, start_group);
+
+    // Mouse wheel over the main area scrolls text instead of stepping frames.
+    let mut ctx = Context::new(park_platform::Pacing::PerFrame);
+    v.event(&Event::PointerMoved { pos: Point::new(400, 200), inside: true }, &mut ctx);
+    let before_wheel = v.text_scroll;
+    v.event(&Event::Wheel { x: 0.0, y: 1.0 }, &mut ctx);
+    assert_eq!(v.text_scroll, before_wheel.saturating_sub(WHEEL_ROWS));
+
+    // Toggle to raw mode with R: resets scroll and renders raw text differently from parsed.
+    press(&mut v, Key::Character('r'), false);
+    assert!(v.raw);
+    assert_eq!(v.text_scroll, 0);
+    let fb_raw = draw(&mut v, Size::DEFAULT);
+    assert_ne!(fb_parsed, fb_raw, "raw view differs from structured view");
+
+    // Plain Up/Down still navigate groups and reset scroll.
+    press(&mut v, Key::Character('r'), false);
+    press(&mut v, Key::Character('j'), false);
+    assert_eq!(v.text_scroll, 1);
+    press(&mut v, Key::Up, false);
+    assert_ne!(v.group, start_group, "Up still navigates the group list");
+    assert_eq!(v.text_scroll, 0, "changing groups resets text scroll");
 }
