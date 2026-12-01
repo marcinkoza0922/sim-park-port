@@ -24,6 +24,7 @@ Grab the archive for your platform from the
 | **Windows** | x64 (`x86_64`) | `sim-park-port-<version>-windows-x86_64.zip` |
 | **Windows** | ARM64 (`aarch64`) | `sim-park-port-<version>-windows-aarch64.zip` |
 | **macOS** | Apple Silicon (`aarch64`) | `sim-park-port-<version>-macos-aarch64.tar.gz` |
+| **Android** | ARM64 (`arm64-v8a`) | `sim-park-port-<version>-android-aarch64.apk` |
 
 ### 2. Add your original SimPark files
 
