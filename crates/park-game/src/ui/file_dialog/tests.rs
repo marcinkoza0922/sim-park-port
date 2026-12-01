@@ -30,6 +30,11 @@ fn open_mode_selects_scrolls_and_double_clicks() {
         FileAction::Pending
     );
     assert_eq!(dlg.scroll, 1);
+    // Mouse wheel scrolls down and back up.
+    assert_eq!(dlg.input(Input::Wheel(3), screen, &fonts, 150), FileAction::Pending);
+    assert_eq!(dlg.scroll, 4);
+    assert_eq!(dlg.input(Input::Wheel(-3), screen, &fonts, 160), FileAction::Pending);
+    assert_eq!(dlg.scroll, 1);
     // Click row 0 (which is entry 1), then double-click it to open.
     let r0 = (lay.rows_area.x + 10, lay.rows_area.y + 5);
     assert_eq!(dlg.input(Input::Press(r0.0, r0.1), screen, &fonts, 200), FileAction::Pending);

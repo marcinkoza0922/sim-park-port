@@ -134,6 +134,12 @@ impl Census {
         self.lists.iter_mut().for_each(|l| l.moved(y));
     }
 
+    pub fn wheel(&mut self, x: i32, y: i32, rows: i32) {
+        self.lists.iter_mut().for_each(|l| {
+            l.wheel(x, y, rows);
+        });
+    }
+
     pub fn release(&mut self) {
         self.lists.iter_mut().for_each(List::release);
     }

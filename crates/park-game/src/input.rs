@@ -32,6 +32,8 @@ pub enum Input {
     Char(char),
     /// A viewport-scroll key was pressed (`true`) or released (`false`).
     ScrollKey(ScrollKey, bool),
+    /// Mouse wheel scroll in list rows (positive scrolls down, negative scrolls up).
+    Wheel(i32),
 }
 
 /// Converts a platform event; one event may produce multiple inputs (e.g. W/A/S/D emits both
@@ -62,8 +64,18 @@ pub fn convert(event: &Event) -> Vec<Input> {
             }
             out
         }
+        Event::Wheel { y, .. } => wheel_rows(*y).into_iter().map(Input::Wheel).collect(),
         _ => Vec::new(),
     }
+}
+
+fn wheel_rows(y: f32) -> Option<i32> {
+    if !y.is_finite() || y == 0.0 {
+        return None;
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "clamped scroll lines fit in i32")]
+    let mag = y.abs().round().clamp(1.0, 20.0) as i32;
+    Some(if y > 0.0 { -mag } else { mag })
 }
 
 fn scroll_key(key: &KeyEvent) -> Option<ScrollKey> {
@@ -154,5 +166,10 @@ mod tests {
         assert_eq!(convert(&right), []);
         let touch = Event::Touch { id: 1, phase: TouchPhase::Started, pos: p };
         assert_eq!(convert(&touch), [Input::Move(10, 3), Input::Press(10, 3)]);
+        assert_eq!(convert(&Event::Wheel { x: 0.0, y: 1.0 }), [Input::Wheel(-1)]);
+        assert_eq!(convert(&Event::Wheel { x: 0.0, y: -3.0 }), [Input::Wheel(3)]);
+        assert_eq!(convert(&Event::Wheel { x: 0.0, y: 0.2 }), [Input::Wheel(-1)]);
+        assert_eq!(convert(&Event::Wheel { x: 0.0, y: 0.0 }), []);
+        assert_eq!(convert(&Event::Wheel { x: 0.0, y: f32::NAN }), []);
     }
 }

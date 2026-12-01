@@ -292,6 +292,12 @@ impl Identa {
         }
     }
 
+    pub fn wheel(&mut self, rows: i32) {
+        if self.verdict.is_none() {
+            self.list.scroll(rows);
+        }
+    }
+
     pub fn update(&mut self, now: u64) {
         self.list.update(now);
     }

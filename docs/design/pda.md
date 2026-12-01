@@ -67,7 +67,9 @@ and tooltips to them. Each page is a struct with `press`, `draw` and, where need
   shell time: the original's frames have a phase of their own that a press can't see. A
   press on the track above or below the thumb scrolls one row, without repeating. Pressing
   inside the thumb starts a drag (recording the vertical grab offset) and pointer moves map
-  smoothly across `0..=max_top` until release (wave 4C).
+  smoothly across `0..=max_top` until release (wave 4C). Mouse-wheel scrolling also scrolls
+  open lists (on single-list pages anywhere inside the PDA body; on Checklist and Census
+  whichever column is under the pointer; and in the Save/Open file picker list).
 - **Name That Song**: Play Again builds a fresh set-up, one player, Easy, as when the page
   is first built (R13, `pda.md` §10 and question 8; before 3H the port kept the choices).
 - **Park Census order** (R13, `pda.md` Park Census and question 4): plants and animals are

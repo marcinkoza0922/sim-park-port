@@ -371,3 +371,48 @@ fn options_settings_menu_item_volume_buses_and_live_d6_toggle() {
     assert!(m100 > 0, "100% music bus produces audio");
     assert_eq!(m0, 0, "0% volume silences music bus");
 }
+
+#[test]
+fn mouse_wheel_scrolls_identa_species_list() {
+    let data = require_data!();
+    let mut h = Headless::new(
+        Shell::new(Common::new(
+            data,
+            None,
+            Options { seed: Some(1), save_dir: Some(temp_dir("wheel")), ..Options::default() },
+        )),
+        Size::DEFAULT,
+    );
+    into_park(&mut h);
+    // Plant Alder trees and advance one week so the PDA weekly population sample populates
+    // Identa-Species with a full scrollable list of trees.
+    let tiles: Vec<_> = park_sim::Tile::all()
+        .filter(|&t| h.shell.common.sim.view().level(t) == park_sim::Level::Land)
+        .take(5)
+        .collect();
+    for tile in tiles {
+        h.shell
+            .common
+            .apply(park_sim::Command::Place { object_type: park_sim::ObjectType(51), tile });
+    }
+    h.sleep(6_000);
+    // Open PDA (Computer button) and select the Identa-Species tab (tab 0).
+    h.click(608, 332, 40);
+    h.click(100, 44, 40);
+    assert_eq!(park(&h).pda.as_ref().map(Pda::page), Some(PageId::Identa));
+    let (species, items) = park(&h).pda.as_ref().and_then(Pda::identa).expect("identa state");
+    assert!(species.is_some() && items.len() > 13, "scrollable Possible Species list");
+    // Pointer inside PDA body; capture before wheel, scroll down, then scroll back up.
+    h.shell.input(Input::Move(350, 250));
+    let before = h.frame().0.pixels().to_vec();
+    for input in park_game::input::convert(&Event::Wheel { x: 0.0, y: -3.0 }) {
+        h.shell.input(input);
+    }
+    let scrolled = h.frame().0.pixels().to_vec();
+    assert_ne!(before, scrolled, "wheel down scrolls Identa-Species Possible Species list");
+    for input in park_game::input::convert(&Event::Wheel { x: 0.0, y: 3.0 }) {
+        h.shell.input(input);
+    }
+    let back = h.frame().0.pixels().to_vec();
+    assert_eq!(before, back, "wheel up returns to the top of the list");
+}

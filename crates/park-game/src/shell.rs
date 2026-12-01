@@ -95,7 +95,7 @@ impl Shell {
         let c = &mut self.common;
         match input {
             Input::Move(x, y) | Input::Press(x, y) | Input::Release(x, y) => c.pointer = (x, y),
-            Input::Char(_) | Input::ScrollKey(..) => {}
+            Input::Char(_) | Input::ScrollKey(..) | Input::Wheel(_) => {}
         }
         let next = self.screen.input(input, c);
         self.go(next);

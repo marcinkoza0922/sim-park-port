@@ -112,6 +112,12 @@ impl Email {
         self.list.moved(y);
     }
 
+    pub fn wheel(&mut self, rows: i32) {
+        if self.open.is_none() {
+            self.list.scroll(rows);
+        }
+    }
+
     pub fn release(&mut self) {
         self.list.release();
     }

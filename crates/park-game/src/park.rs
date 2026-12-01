@@ -190,6 +190,14 @@ impl ParkScreen {
                 self.kb_scroll_key(key, pressed, c);
                 None
             }
+            Input::Wheel(rows) => {
+                if self.about.is_none()
+                    && let Some(p) = &mut self.pda
+                {
+                    p.wheel(c.pointer.0, c.pointer.1, rows, c);
+                }
+                None
+            }
             // 3G: keys are ignored while Rizzo speaks.
             Input::Char(_) if self.about.is_some() || self.rizzo.appearing() => None,
             Input::Char(ch) => {
@@ -298,7 +306,7 @@ impl ParkScreen {
             }
             for i in 0..COLUMN.len() {
                 if self.layout.toggle(i).contains(x, y) {
-                    toggle_layer(i, c);
+                    menu::toggle_layer(i, c);
                     return None;
                 }
                 if self.layout.category(i).contains(x, y) {
@@ -489,11 +497,4 @@ pub fn send(c: &mut Common, command: Command) -> Vec<Event> {
         c.sounds.play(n);
     }
     events
-}
-
-/// The show/hide toggle of category row `row`.
-fn toggle_layer(row: usize, c: &mut Common) {
-    let Some(cat) = COLUMN.get(row) else { return };
-    let layers = c.sim.view().layers;
-    send(c, Command::SetLayers(Layers(layers.0 ^ cat.bit())));
 }

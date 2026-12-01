@@ -240,6 +240,12 @@ impl Graphs {
         }
     }
 
+    pub fn wheel(&mut self, rows: i32) {
+        if let Some(p) = &mut self.picker {
+            p.list.scroll(rows);
+        }
+    }
+
     pub fn release(&mut self) {
         if let Some(p) = &mut self.picker {
             p.list.release();

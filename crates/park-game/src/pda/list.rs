@@ -141,6 +141,15 @@ impl List {
         self.top = usize::try_from(top.clamp(0, max)).unwrap_or(0);
     }
 
+    /// Mouse wheel at (`x`, `y`): scrolls by `rows` if the pointer is inside this list.
+    pub fn wheel(&mut self, x: i32, y: i32, rows: i32) -> bool {
+        if !self.rect.contains(x, y) || !self.scrollable() {
+            return false;
+        }
+        self.scroll(rows);
+        true
+    }
+
     /// A press at (`x`, `y`) at shell time `now`.
     pub fn press(&mut self, x: i32, y: i32, now: u64) -> Hit {
         if !self.rect.contains(x, y) {
@@ -368,5 +377,18 @@ mod tests {
         assert!(!l.is_dragging());
         l.moved(350);
         assert_eq!(l.top, 3);
+    }
+
+    #[test]
+    fn mouse_wheel_scrolls_inside_list_and_clamps() {
+        let mut l = list(30); // max_top = 12
+        assert!(!l.wheel(10, 10, 3), "outside list does nothing");
+        assert_eq!(l.top, 0);
+        assert!(l.wheel(120, 150, 3));
+        assert_eq!(l.top, 3);
+        assert!(l.wheel(120, 150, -5));
+        assert_eq!(l.top, 0);
+        assert!(l.wheel(120, 150, 20));
+        assert_eq!(l.top, 12);
     }
 }

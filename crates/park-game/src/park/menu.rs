@@ -25,6 +25,13 @@ pub enum FilePurpose {
     SaveAndExit,
 }
 
+/// The show/hide toggle of category row `row`.
+pub(super) fn toggle_layer(row: usize, c: &mut Common) {
+    let Some(cat) = super::COLUMN.get(row) else { return };
+    let layers = c.sim.view().layers;
+    send(c, Command::SetLayers(Layers(layers.0 ^ cat.bit())));
+}
+
 /// What an open message box is asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
@@ -312,7 +319,7 @@ impl ParkScreen {
                 self.menu.moved(x, y, &c.fonts, &Model::of(c));
                 None
             }
-            Input::Release(..) | Input::ScrollKey(..) => None,
+            Input::Release(..) | Input::ScrollKey(..) | Input::Wheel(_) => None,
         }?;
         let purpose = d.purpose;
         self.dialog = None;
