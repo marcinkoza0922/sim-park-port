@@ -74,9 +74,9 @@ Remaining:
   scaling, palette changes, mouse input, audio device and mixer.
 - Exit: the logo sequence plays with sound, then the main-menu background is shown.
 
-### M3 — Research ✅ (2026-11-30, waves 1–3)
+### M3 — Research ✅ (2026-12-01, waves 1–5)
 Research-role subagents, one subsystem each, producing reviewed behaviour specs in
-`docs/research/behaviour/`: R1–R13 (clock and money, park rendering, interface, objects,
+`docs/research/behaviour/`: R1–R15 (clock and money, park rendering, interface, objects,
 plants, animals, visitors, events, hazards, Rizzo, PDA screens, and follow-up clarifications),
 plus observation runs in `docs/research/observations/`.
 

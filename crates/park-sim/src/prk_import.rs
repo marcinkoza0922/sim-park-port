@@ -12,9 +12,10 @@ use crate::history::{History, RING_LENS};
 use crate::mailbox::Mailbox;
 use crate::mapgen;
 use crate::money::{Budget, Difficulty, Money, RangerClass};
-use crate::motion::Motion;
+use crate::motion::{Motion, TurnState};
 use crate::object::{
-    ColourSet, Creature, InUse, ObjectId, ObjectType, PROGRESS_CENTRE, PlacedObject, UsePhase,
+    ColourSet, Creature, InUse, ObjectId, ObjectType, PROGRESS_CENTRE, PROGRESS_MAX, PlacedObject,
+    UsePhase,
 };
 use crate::rng::Rng;
 use crate::save::{Reader, Writer};
@@ -37,6 +38,18 @@ fn corrupt(what: impl Into<String>) -> LoadError {
 
 fn money_u32(v: u32) -> Money {
     Money(i32::try_from(v).unwrap_or(i32::MAX))
+}
+
+fn decode_motion(state: u8, progress: u8) -> Option<(Motion, u8)> {
+    let p = progress.min(PROGRESS_MAX);
+    match (state >> 4, state & 0x0F) {
+        (1, 0) => Some((Motion::Walking(Dir::Ne), p)),
+        (2, 0) => Some((Motion::Walking(Dir::Se), p)),
+        (3, 0) => Some((Motion::Walking(Dir::Sw), p)),
+        (4, 0) => Some((Motion::Walking(Dir::Nw), p)),
+        (0, f @ 1..=8) => TurnState::new(f).map(|state| (Motion::Turning { state, tick: 0 }, p)),
+        _ => None,
+    }
 }
 
 fn tile_of(x: u16, y: u16, what: &str) -> Result<Tile, LoadError> {
@@ -182,11 +195,13 @@ fn load_individuals(
             .record(object_type)
             .ok_or_else(|| corrupt(format!("unknown object type {}", ind.kind)))?;
         if record.category.is_animal() {
-            let motion = World::new(&sim.tables, state).start_motion(record);
+            let (motion, progress) = decode_motion(ind.state, ind.progress).unwrap_or_else(|| {
+                (World::new(&sim.tables, state).start_motion(record), PROGRESS_CENTRE)
+            });
             let id = state.view.insert_creature(Creature {
                 object_type,
                 tile,
-                progress: PROGRESS_CENTRE,
+                progress,
                 motion,
                 colours: None,
             });
@@ -235,12 +250,15 @@ fn load_visitors(
         }
         let tile = tile_of(v.x, v.y, "visitor")?;
         let colours = colour_set(v.colour_set)?;
-        let dir = Dir::ALL.get(state.rng.index(Dir::ALL.len())).copied().unwrap_or(Dir::Se);
+        let (motion, progress) = decode_motion(v.state, v.progress).unwrap_or_else(|| {
+            let dir = Dir::ALL.get(state.rng.index(Dir::ALL.len())).copied().unwrap_or(Dir::Se);
+            (Motion::Walking(dir), PROGRESS_CENTRE)
+        });
         let id = state.view.insert_creature(Creature {
             object_type: ObjectType::VISITOR,
             tile,
-            progress: PROGRESS_CENTRE,
-            motion: Motion::Walking(dir),
+            progress,
+            motion,
             colours: Some(colours),
         });
         let age = u32::from(v.age);

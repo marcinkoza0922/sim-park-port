@@ -154,19 +154,21 @@ game thread                                   audio thread (cpal callback) or Of
   allocation in the callback, which holds by construction (see Shape) rather than by a counting
   allocator, since that would need `unsafe`.
 
-## Open questions
+## Open questions (settled by R15, 2026-12-01)
 
-For observation of the original (or research, if it comes to that):
-
-1. **How many sounds play at once** in the original, and what happens beyond that: is the new
-   sound dropped, or an old one cut? The default of 16 voices and the stealing policy above are
-   guesses that give the game shell room.
-2. **Retriggering**: does a sound started while the same sound is playing restart it, or
-   overlap? The mixer overlaps; restarting is `stop` + `play` in the shell.
-3. **Relative levels** of music and effects, and whether the music loops seamlessly.
-4. **Rizzo's spoken report** plays clips back to back. The shell can chain them on
-   `VoiceEnd` events (one frame of gap). If gaps are audible, add a queued-play command that
-   starts the next clip on the exact sample the previous one ends.
-5. **Panning**: everything is mono here. Does the original pan sounds by position in the park?
-6. Does the original resample (and how), or play 22,050 Hz directly? Only matters if the
-   linear interpolation sounds noticeably different from the original.
+Answered in `docs/research/behaviour/interface.md` ("Audio playback behaviour"):
+1. **Concurrency and slots**: the original mixer supports up to 6 concurrent voices with 4 fixed
+   slots in normal play (dedicated `BACKGND.DWD` music, dedicated fire loop 2005, one 32 KB
+   short-SFX slot, and one streaming/speech slot). Our 16-voice mixer with priority stealing is
+   a clean superset.
+2. **Retriggering**: short SFX (≤ 32 KB) immediately replace whatever is in the single short-SFX
+   slot (restarting if the same clip), while music, fire loop, one SFX, and one speech clip
+   play concurrently.
+3. **Relative levels and looping**: all voices play at equal 100% default gain with no dynamic
+   ducking; both `BACKGND.DWD` and fire loop 2005 loop seamlessly. Our mixer also exposes
+   per-bus Effects and Music volume sliders in Settings.
+4. **Rizzo's spoken report**: chained clips run sequentially on the speech slot; while a
+   microphone report sequence is active, non-sequence speech requests are dropped.
+5. **Panning**: strictly 22,050 Hz 8-bit mono, with no stereo panning by map position.
+6. **Resampling**: linear interpolation to the host output rate sounds clean and avoids native
+   22,050 Hz device limitations.

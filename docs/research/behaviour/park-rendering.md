@@ -647,7 +647,7 @@ screen moves the opposite way (pressing "up" makes the trees slide down by 42 px
       restored from the saved park's `STAT` record.
     - Loading during an active session (**`Park > Open...`**) reloads the park in place without
       rebuilding the park view, closing any open card strip and dropping the active tool; the
-      view origin `(*ox*, *oy*)` is **left unchanged** at whatever tile the previous park was
+      view origin (*ox*, *oy*) is **left unchanged** at whatever tile the previous park was
       scrolled to.
 
 ### 12. Map views

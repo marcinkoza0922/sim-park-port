@@ -9,10 +9,10 @@ use park_formats::object_table::ObjectTable;
 use park_formats::prk::build::{self, Builder};
 use park_formats::prk::{ChunkId, Individual as PrkInd, Park, container, species};
 use park_sim::{
-    Cause, Climate, ColourSet, Command, Difficulty, DisasterKind, Layers, Level, LoadError,
-    MAILBOX_LEN, MERRY_GO_ROUND, Money, ObjectType, PROGRESS_CENTRE, PROGRESS_MAX, RANGER_AWARD,
-    RIZZO_AWARD, RangerClass, Screen, Sim, TICKS_PER_WEEK, Tables, Tile, UsePhase, Vegetation,
-    ViewRect, events,
+    Cause, Climate, ColourSet, Command, Difficulty, Dir, DisasterKind, Layers, Level, LoadError,
+    MAILBOX_LEN, MERRY_GO_ROUND, Money, Motion, ObjectType, PROGRESS_MAX, RANGER_AWARD,
+    RIZZO_AWARD, RangerClass, Screen, Sim, TICKS_PER_WEEK, Tables, Tile, TurnState, UsePhase,
+    Vegetation, ViewRect, events,
 };
 
 const ELM_SAP: u16 = 1;
@@ -47,10 +47,12 @@ fn nat(id: u16, special: u16, name: &str, cat: u8, hp: u8, offspring: u16) -> Ve
     b.extend_from_slice(&[0x10, 0x08, 0, 2]);
     b.extend_from_slice(&u32::from(offspring).to_le_bytes());
     b.extend_from_slice(&[0, 0, 0, 0, 0, 0x07, 2, 0, 0, 0, 0]);
-    let extra = match cat {
-        c if c & 0x7F == 1 => 9,
-        c if c & 0x70 != 0 => 4,
-        _ => 0,
+    let extra = if cat & 0x7F == 1 {
+        9
+    } else if cat & 0x70 != 0 {
+        4
+    } else {
+        0
     };
     b.resize(b.len() + extra, 0);
     b
@@ -300,13 +302,19 @@ fn imports_every_chunk_and_preserves_session_semantics() {
     assert!(!obj(10, 10).dead && obj(14, 10).dead);
     assert_eq!(sim.individual(elm_id), Some(park_sim::Individual { health: 35, age: 12 }));
     assert_eq!(sim.individual(dead_id), Some(park_sim::Individual { health: 0, age: 9 }));
-    let deer_id = v.creatures_on(at(12, 10))[0];
-    assert_eq!(v.creature(deer_id).unwrap().progress, PROGRESS_CENTRE);
+    let (deer_id, jay_id) = (v.creatures_on(at(12, 10))[0], v.creatures_on(at(13, 10))[0]);
+    let (deer, jay) = (v.creature(deer_id).unwrap(), v.creature(jay_id).unwrap());
+    let turn5 = Motion::Turning { state: TurnState::new(5).unwrap(), tick: 0 };
+    assert_eq!(
+        (deer.motion, deer.progress, jay.motion, jay.progress),
+        (Motion::Walking(Dir::Se), 12, turn5, 30)
+    );
     assert_eq!(sim.individual(deer_id), Some(park_sim::Individual { health: 22, age: 7 }));
     let vis: Vec<_> = v.of_type(ObjectType::VISITOR).collect();
-    assert_eq!(vis.len(), 2);
-    assert_eq!(v.creature(vis[0]).unwrap().colours, Some(ColourSet(0)));
-    assert_eq!(v.creature(vis[1]).unwrap().colours, Some(ColourSet(107)));
+    assert_eq!(
+        (vis.len(), v.creature(vis[0]).unwrap().colours, v.creature(vis[1]).unwrap().colours),
+        (2, Some(ColourSet(0)), Some(ColourSet(107)))
+    );
 
     assert_eq!(sim.histories().samples, 121);
     let dh = sim.history(ot(DEER));
@@ -456,8 +464,7 @@ fn tick_and_round_trip(sim: &mut Sim, tables: &Tables, ticks: u32) {
 
 #[test]
 fn imports_real_saves_when_simpark_prk_dir_is_set() {
-    let (Some(dir), Some(tables)) = (std::env::var_os("SIMPARK_PRK_DIR"), load_game_tables())
-    else {
+    let (Some(dir), Some(t)) = (std::env::var_os("SIMPARK_PRK_DIR"), load_game_tables()) else {
         return;
     };
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -467,16 +474,15 @@ fn imports_real_saves_when_simpark_prk_dir_is_set() {
         .collect();
     files.sort();
     for path in &files {
-        let park = Park::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let mut sim = Sim::new(tables.clone(), 1);
-        sim.import_prk(&park).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        tick_and_round_trip(&mut sim, &tables, 80);
+        let mut sim = Sim::new(t.clone(), 1);
+        sim.import_prk(&Park::open(path).unwrap()).unwrap();
+        tick_and_round_trip(&mut sim, &t, 80);
     }
 }
 
 #[test]
 fn synthetic_prk_ticks_with_real_game_data() {
-    let Some(tables) = load_game_tables() else { return };
+    let Some(t) = load_game_tables() else { return };
     let b = Builder {
         climate: 3,
         vegetation: 1,
@@ -493,7 +499,7 @@ fn synthetic_prk_ticks_with_real_game_data() {
         graph: [u32::from(ELM_MATURE), u32::from(DEER), 0, 0, 0],
         ..Builder::default()
     };
-    let mut sim = Sim::new(tables.clone(), 1);
+    let mut sim = Sim::new(t.clone(), 1);
     sim.open_any(&b.build()).unwrap();
-    tick_and_round_trip(&mut sim, &tables, TICKS_PER_WEEK * 52);
+    tick_and_round_trip(&mut sim, &t, TICKS_PER_WEEK * 52);
 }

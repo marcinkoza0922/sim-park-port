@@ -146,10 +146,10 @@ const RAIN_BOTTOM: i32 = 268;
 const RAIN_COLOUR: u8 = 210;
 const TEMP_COLOUR: u8 = 144;
 
-/// The row of temperature `deg` °F on the gauge: row 253 is 0 °F, 2 °F per pixel, rounding
-/// toward the warmer side (measured on four regions).
+/// The row of temperature `deg` °F on the gauge: maps −30 °F … +100 °F across the 66 px inner
+/// bar height (`interface.md` Park location screen, R15).
 pub fn temp_row(deg: i32) -> i32 {
-    253 + (-deg).div_euclid(2)
+    RAIN_BOTTOM - 66 * (deg + 30) / 130
 }
 
 #[cfg(test)]

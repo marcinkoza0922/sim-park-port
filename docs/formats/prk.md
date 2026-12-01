@@ -391,12 +391,21 @@ describes for loading.
 
 ## Open questions
 
-- `EML ` +0x08 (perhaps "declined", if declining was not registered by the click).
-- `NSPC` +0x28: what its bits other than bit 0 (identified) are. (+0x04 … +0x26 answered by
-  R13: the cause tallies.)
-- The animal motion codes and facings, against R2 §8 and the animation definitions.
-- The week phase numbering.
-- Exactly where the view is placed when a park is loaded right after launch.
-- The arrival queue and hint counter: not seen in any field (their events didn't happen in
-  these saves). Free units and MERRYMERRY are not saved (R12); the ranger class is at
-  `STAT` +0x2b (R12), unverified against a save above Skink.
+All previously open `.PRK` field questions were settled by R15 (2026-12-01):
+- **`EML ` +0x08** (`events.md` §4.6): deleted flag (0 or 1; never "declined"). Always 0 in
+  game-written saves because saving trims deleted messages first; nonzero on load marks the
+  message deleted so the next mailbox refresh drops it.
+- **`NSPC` +0x28** (`objects.md`): verbatim 8-bit run-time flag byte — bit 7 (`0x80`)
+  available/buyable, bit 6 (`0x40`) has winter sprite, bit 5 (`0x20`) has autumn sprite, bit 4
+  (`0x10`) has dead sprite, bit 3 (`0x08`) has animation definition, bit 2 (`0x04`) has ambient
+  call, bit 1 (`0x02`) unused, bit 0 (`0x01`) identified. Load restores only bit 0.
+- **`CRET` / `PERS` byte 0** (`park-rendering.md` §8): walking has low nibble 0 and high nibble
+  1–4 clockwise (`1` = NE, `2` = SE, `3` = SW, `4` = NW); turning has high nibble 0 and low
+  nibble 1–8 (`animals.md` §5 turning states 1–8).
+- **`STAT` +0x28** (`clock-and-money.md`): weekly pass phase `0..=7` (0 climate/idle, 1 pass A,
+  2 pass B, 3 pass C, 4 pass D, 5 park-wide 1, 6 park-wide 2, 7 final per-species pass).
+- **View origin on load** (`park-rendering.md` §11): fresh launch ("Play a Saved Park" or
+  command line) runs the 100-candidate random land search from the restored RNG; in-session
+  `Park > Open…` leaves the view origin unchanged.
+- **Not stored**: arrival queue, hint counter, free units and MERRYMERRY (R12); ranger class is
+  at `STAT` +0x2b (0, 1, 2 confirmed by O3c), No Disasters at `STAT` +0x29 bit 1 (O3c).
