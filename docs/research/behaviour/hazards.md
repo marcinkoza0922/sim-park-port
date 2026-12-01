@@ -58,9 +58,11 @@ that tick's clock bookkeeping, the disaster roll runs if all of these hold:
    no Garbage Dump (189) and no Alien Tile (196) in the park.
 
 If any condition fails the whole roll is skipped, including the pressure growth: pressures do
-not grow while paused, while disasters are off, or while a disaster is in progress. (A
-Garbage Dump or an Alien Tile is permanent until the player removes it, so either one stops
-all random disasters until then.) (confidence: high)
+not grow while paused, while disasters are off, or while a disaster is in progress. (An Alien
+Tile is permanent until removed by the player or fire; a Garbage Dump also blocks random
+disasters until removed by the player, fire, aliens, or being eaten down to health 0 by
+garbage-eating animals — see section 3; corrected 2026-11-30, cross-check with R14.)
+(confidence: high)
 
 **Pressures.** Four non-negative real numbers, *A* (fire), *B* (kudzu), *C* (dump) and *D*
 (aliens). Each roll first updates them, in this order:
@@ -333,11 +335,25 @@ The dump disaster (random roll or menu item):
 
 (confidence: high)
 
-**The dump afterwards.** The Garbage Dump has vigor 200 and max health 200 (data). Each week
-it regains its vigor in health, and garbage-eating animals that forage locally eat its health
-([`animals.md`](animals.md), [`visitors.md`](visitors.md#8-litter-and-garbage) §8); reaching
-health 0 does not remove it. It never ages. **It cannot be bulldozed** (R4). It ends only by:
+**The dump afterwards.** The Garbage Dump has vigor 200 and max health 200 (data). Each week,
+in pass A (in random species order alongside animal species,
+[`clock-and-money.md`](clock-and-money.md)), every surviving Garbage Dump regains its vigor
+(+200, up to 200) in health. Garbage-eating animals that forage locally (Black Bear, Grizzly
+Bear, Raccoon, Rat; [`animals.md`](animals.md) §9) eat its health. **Reaching health 0 removes
+the dump immediately**, clearing all 25 tiles of its 5 × 5 footprint (they cease to be occupied
+or developed land). Because pass A visits species in random order, a dump eaten below 200 in an
+earlier week faces foraging first whenever a garbage-eating species runs before Garbage Dump in
+pass A; if that foraging pushes its health to 0, the dump vanishes before its own recovery turn
+can run, while any surviving dumps are then restored to 200 when Garbage Dump's turn runs. When
+Garbage Dump runs before the foragers, all dumps first heal to 200 and are then eaten down
+below 200 for the rest of that week. Placing a Garbage Dump sets food-mark bit 14 (garbage)
+**only on its single anchor tile (*x*₀, *y*₀ + 4)**, not on the other 24 footprint tiles
+(another footprint tile gains bit 14 only if its food mark is later recomputed while the dump
+stands, e.g. when a flying animal leaves that tile). It never ages. **It cannot be bulldozed**
+(R4). It ends only by:
 
+- being **eaten to health 0** by locally foraging garbage-eating animals (the whole 5 × 5 heap
+  is removed and all 25 tiles become free land again);
 - the **Water tool** on any of its 25 tiles: the dump is land-only, so the whole heap is
   removed (R4, "Terrain changes"); its tiles become free land again except the watered one;
 - **fire**: it burns like any structure, turning into 25 Fire (ground) tiles that later
@@ -345,11 +361,14 @@ health 0 does not remove it. It never ages. **It cannot be bulldozed** (R4). It 
   since no random disaster happens while it exists);
 - an **Alien Tile** laid on any of its tiles (section 5).
 
-While it exists no random disaster can happen. (confidence: high)
+While it exists no random disaster can happen. (corrected 2026-11-30, cross-check with R14;
+confidence: high)
 
-**Garbage (litter, 188)** is dropped by visitors and regains health weekly (R7 §8); it adds
-to the dump pressure *C*, can be bulldozed, burns, and is covered or removed like any other
-fixed object. (confidence: high)
+**Garbage (litter, 188)** is dropped by visitors and regains its vigor (+2, up to 15) weekly in
+pass A (in random species order alongside animals; R7 §8); like the Garbage Dump, it does not
+age, **is removed immediately** (clearing its tile) if local foraging reduces its health to 0,
+adds to the dump pressure *C*, can be bulldozed, burns, and is covered or removed like any
+other fixed object. (corrected 2026-11-30, cross-check with R14; confidence: high)
 
 **UberGarbage (hidden, 205)** is never created by the game: no disaster, cheat, card,
 arrival or email places it. It exists only if a park file already contains one. When present
@@ -490,8 +509,16 @@ contribute:
   the same roll, and the alien test runs on half of all rolls.
 - **Pressures reset on a successful test even when nothing happens** (a fire with nothing to
   burn, a dump with no room).
-- **Dump and aliens block the scheduler for good** until the player removes them, since they
-  never go away by themselves.
+- **Dump and aliens block the scheduler** while any remain: Alien Tiles never go away by
+  themselves (only the player or fire removes them), whereas a Garbage Dump can also disappear
+  on its own if garbage-eating animals eat its health to 0 (section 3), after which random
+  disasters resume. (corrected 2026-11-30, cross-check with R14)
+- **Garbage Dump anchor-only food mark.** Placing a 5 × 5 Garbage Dump sets bit 14 of the food
+  mark only on its single anchor tile (*x*₀, *y*₀ + 4), not on the other 24 footprint tiles
+  (another footprint tile gets bit 14 only if its food mark is later recomputed while the dump
+  stands, e.g. when a flyer leaves it). Local foragers such as Rats can therefore only find a
+  newly placed dump via that single corner tile; rats wandering on the north or east side of a
+  heap can miss it repeatedly and starve. (added 2026-11-30, R14)
 - **Menu disasters stack**: the menu adds fires to a burning park, a second dump next to the
   first, kudzu during a fire, all regardless of No Disasters or pause.
 - **Rat placement can fail.** If, for one rat, 500 redraws in a row find no free land
@@ -616,3 +643,55 @@ Open:
    health 0 does not remove it"). Does reaching health 0 from rat foraging actually remove a
    Garbage Dump, and what is the exact dump health-recovery timing/order relative to rat
    foraging?
+
+   **Answer (R14, 2026-11-30):**
+   - **Removal at health 0:** Yes. When local foraging reduces either a Garbage Dump (189) or
+     regular Garbage (188) to health 0, it is **removed from the park immediately**. Because
+     neither is a plant (both are People Stuff), it leaves no dead form and its full footprint
+     is cleared at once: all 25 tiles for a Garbage Dump (1 tile for Garbage) lose their fixed
+     object and have both their occupied and developed land flags cleared, and the anchor
+     tile's food mark is recomputed. Neither ages in pass D; they vanish only via being eaten
+     to health 0, fire, Alien Tiles, the Water tool, or (for Garbage only) bulldozing.
+   - **Recovery timing and pass A order:** Both Garbage Dump (+200, cap 200) and Garbage (+2,
+     cap 15) regain their vigor in **pass A** — the same weekly pass as animal foraging — and
+     pass A visits every present species in **random order** each week. On weeks when Garbage
+     Dump runs before Rat (probability 1/2), every dump heals to 200 first and Rats then forage
+     against it, leaving dumps below 200 at the end of the week. On weeks when Rat runs before
+     Garbage Dump (probability 1/2), Rats forage first against each dump's **remaining health
+     from the previous week**: any dump pushed to 0 is removed immediately (clearing all 25
+     tiles) before Garbage Dump's turn runs, and Garbage Dump's turn then adds +200 to every
+     surviving dump, clamping all survivors to 200 at the end of the week. That explains O3c
+     step 5 completely: the 34-rat dump at (72, 76) dropped from 200 to 96 in week 1 (Dump
+     before Rat) and was then eaten from 96 to 0 and removed on the next week when Rat ran
+     before Dump; the other 3 lowest-health dumps (76, 84, 96) met the same fate while dumps at
+     ≥ 120 survived; and all 6 surviving dumps read `< 200` on Dump-before-Rat weeks (steps 19,
+     21, 22, 24, 29, 30, 54) and all jumped to 200 together on Rat-before-Dump weeks (steps 27
+     and 42).
+   - **Why rat attrition was much faster (302 → 19 over 36 weeks):** There is no missed rat
+     foraging or death rule in pass A or pass D (Rat 122 has lifespan 156, vigor 3, appetite 4,
+     max health 10, weak threshold ⌊10/4⌋ = 2, cold threshold −30 °F, overpopulation cap 600,
+     diet fruit/nuts/seeds/garbage). Two missing rules explain the steeper drop:
+     1. **4 of 10 dumps vanished**, removing the only food source for their local rats (and
+        denying food to rats foraging after a dump reached 0).
+     2. **Anchor-only food mark on placement:** placing a 5 × 5 Garbage Dump sets food-mark
+        bit 14 (garbage) **only on its single anchor tile (*x*₀, *y*₀ + 4)**, not on the other
+        24 footprint tiles. Another footprint tile only acquires bit 14 if its food mark is
+        later recomputed while the dump stands (e.g. when a flying animal leaves that tile,
+        since walkers cannot enter occupied tiles). In `GD_10.prk` (no flyers), rats can only
+        detect and eat from a dump through that single corner tile. Rats spawned or wandering
+        on the north/east side of a 5 × 5 heap lie outside the 8 × 8 near-search window of
+        (*x*₀, *y*₀ + 4) and miss the 16 × 16 wide search half the time (columns with remainder
+        0 or 3 mod 4 are skipped), explaining why only 26 of 34 rats ate at (72, 76) in week 1
+        and why rats around even surviving dumps repeatedly miss food for three weeks
+        (10 → 7 → 4 → 1 < 2, entering the unrecoverable weakness spiral).
+
+   §1, §3, Edge cases, `animals.md` §9 and `visitors.md` §8 are corrected. Confidence: high.
+   **Port changes needed:**
+   1. Remove Garbage (188) and Garbage Dump (189) immediately when health reaches 0, clearing
+      the whole footprint (fixed object and occupied/developed flags on all 25 tiles for a dump,
+      1 tile for Garbage) and recomputing the anchor tile's food mark.
+   2. Run Garbage and Garbage Dump weekly health recovery in pass A in the same random species
+      order as animals (not before or after all animals).
+   3. When placing a Garbage Dump, set food-mark bit 14 only on its anchor tile (*x*₀, *y*₀ + 4),
+      not on the other 24 footprint tiles (a footprint tile's mark gets bit 14 only if later
+      recomputed while the dump stands).

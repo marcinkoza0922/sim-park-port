@@ -379,14 +379,15 @@ placed like a 1 × 1 structure. Garbage, Dirt Path (173) and Packed Earth (174) 
 - placing one does not remove the animals and visitors on the tile (the litterer stays);
 - visitors walk over them, and over paths on water (section 3).
 
-Garbage blocks planting like any fixed object, and nothing else is affected by it. It is
-never removed by the simulation: it does not age or die and stays until bulldozed. Each week
-it regains 2 health (its vigor) up to 15. Animals whose diet includes the garbage food group
-(bit 14) and that forage locally (Black Bear, Grizzly Bear, Raccoon, Rat;
-[`animals.md`](animals.md)) can eat the health of Garbage and Garbage Dump objects on tiles
-they forage, which only matters as food for them. The Vulture also has bit 14 but is a flyer,
-which never eats at a tile, so it does not eat Garbage. (confidence: high for placement and
-the covering rules; medium for the feeding link, which belongs to the animal spec)
+Garbage blocks planting like any fixed object, and nothing else is affected by it. It does not
+age, but it **is removed immediately** (clearing its tile) if local foraging brings its health
+to 0 (`hazards.md` §3). Each week, in pass A (visited in random species order alongside animal
+species), every surviving Garbage regains 2 health (its vigor) up to 15. Animals whose diet
+includes the garbage food group (bit 14) and that forage locally (Black Bear, Grizzly Bear,
+Raccoon, Rat; [`animals.md`](animals.md)) can eat the health of Garbage and Garbage Dump
+objects on tiles they forage. The Vulture also has bit 14 but is a flyer, which never eats at
+a tile, so it does not eat Garbage. (corrected 2026-11-30, cross-check with R14; confidence:
+high)
 
 **Garbage Dump.** Litter is the link between visitors and the Garbage Dump (189): every
 5-second disaster roll (section 10) adds 0.2 + 0.2 *G* to a dump pressure *C*, where *G* is

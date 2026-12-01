@@ -493,9 +493,16 @@ simulation work or evaluations happen until it ends (`events.md` §1). In order:
    channel at its start. From here on clicks no longer dismiss him.
 10. The park view is redrawn.
 
-A speaking step (5, 7 and the snack line) is section 8. A typical bottom appearance with three
-lines lasts the entry (~0.3 s), three 250 ms pauses, the greeting (~2 s), the lines (each as
-long as its mouth script, typically 3–10 s) and the exit (~0.6 s). (confidence: high)
+A speaking step (5, 7 and the snack line) is section 8. At the end of each of steps 2, 4, 5,
+each filler and each line in step 7, and step 7 itself, the appearance **waits until the voice
+channel finishes playing** (keeping sound playback serviced, without processing window input)
+before moving on to the 250 ms pause or next line. When the appearance ends and tears down
+(whether normally after step 10 or after dismissal), restoring the park view as the active
+screen triggers an immediate full-screen 640 × 480 redraw from the park's off-screen buffer.
+(corrected 2026-11-30, cross-check with R14) A typical bottom appearance with three lines lasts
+the entry (~0.3 s), three 250 ms pauses, the greeting (~2 s), the lines (each at least as long
+as its mouth script and its voice clip, typically 3–10 s) and the exit (~0.6 s). (confidence:
+high)
 
 ### 7. Dismissing him
 
@@ -513,8 +520,9 @@ R13).
 
 A speaking step takes a voice clip, a mouth script and a gesture script.
 
-1. The voice clip starts on the voice channel (section 9). The scripts do not wait for it:
-   timing comes only from the scripts.
+1. The voice clip starts on the voice channel (section 9). The mouth and gesture scripts
+   themselves do not wait for it: frame timing comes only from the scripts (after the script
+   finishes, the appearance waits for the voice channel to finish playing; see step 3 below).
 2. The step then runs in **ticks** of 125 ms measured from the start: tick *t* is computed, then
    its picture is drawn at 125 · (*t* + 1) ms. When the machine runs more than a tick late,
    drawing is skipped for that tick and the deadlines are caught up; the scripts never slow.
@@ -523,9 +531,14 @@ A speaking step takes a voice clip, a mouth script and a gesture script.
    tick is drawn and counted, and `E` itself adds no tick. So a mouth script lasts
    Σ (1 per `R`, *n* per `W`*n*) ticks; `R0,W2,E` lasts 3 ticks, 375 ms, its last picture drawn
    at 375 ms. The gesture script does not end the step, and if it reaches
-   `E` first the body keeps its last frame. The voice is **not** stopped at the end: it plays
-   on until it ends or the next clip on the voice channel replaces it (the next line starts
-   at once, so an over-long clip is cut).
+   `E` first the body keeps its last frame. The voice is **not** stopped at the end of the
+   script; instead, once the speaking step returns (for the snack line, greeting, each filler,
+   and each line), the appearance **waits until the voice channel finishes playing** before
+   proceeding to the 250 ms pause or the next line. Thus an over-long voice clip plays to its
+   end rather than being cut off by the next line (with Sound Off or a microphone report
+   holding the voice channel, the wait is 0 ms; only dismissal's farewell cuts a clip
+   currently playing, and a dismissed snack scene's clip 2703 cuts any remaining farewell
+   audio). (corrected 2026-11-30, cross-check with R14)
 
 **Mouth script** (head):
 - `R`*n*: show `RIZHEAD` frame *n* (0–14, counting from 0 in the file) for this tick, and read
@@ -733,14 +746,21 @@ arithmetic, which rests on R1's work estimates)
   dropped. (confidence: high)
 - **Promotion line timing.** The promotion line only comes if the appearance starts at the
   promoting evaluation. (confidence: high)
-- **Over-long voice clips** are cut by the next clip, since timing follows the mouth script.
+- **Over-long voice clips** are **not** cut by the next line: after the snack line, greeting,
+  each filler and each line finishes its mouth script, the appearance waits until the voice
+  channel finishes playing before the 250 ms pause or next line (0 ms with Sound Off or while
+  a microphone report holds the voice channel). (corrected 2026-11-30, cross-check with R14)
 - **Dismissed during the snack scene**: the farewell plays, the scene runs to its end (it
   cannot be stopped), then clip 2703 starts with no Rizzo drawn and the appearance ends.
   Precisely: the farewell is spoken in full while the scene is held, the park view is redrawn,
-  the scene then draws its remaining frames over it, 2703's sound plays to its end with no
-  picture, and after the 250 ms pause the appearance ends without a redraw, so the scene's
-  last frame stays until the park view next draws there. (corrected 2026-11-30, cross-check
-  with R13; confidence: high, was medium)
+  the scene then draws its remaining frames over it, clip 2703 starts on the voice channel and
+  its mouth script stops immediately before tick 0 (0 ms of script, no picture drawn), the
+  post-step voice wait blocks until 2703's **audio** finishes playing (~3.83 s with Sound On;
+  0 ms with Sound Off or while a microphone report holds the voice channel), the 250 ms pause
+  runs, and then tearing down the appearance restores the park view as the active screen,
+  which immediately triggers a full 640 × 480 redraw from the park's off-screen buffer and
+  erases the scene's leftover last frame. (corrected 2026-11-30, cross-check with R14;
+  confidence: high)
 - **Leftovers between steps**: speech repaints only Rizzo's area, so the parts of the snack
   scene's last frame outside it (only `CATFLY01` reaches outside; `PICTEE` lies inside) stay on
   screen through the snack line, greeting and lines,
@@ -911,12 +931,14 @@ Open questions:
    3. The scene carries on, drawing its remaining frames over the redrawn view, to its end.
    4. Clip 2703 then starts: its sound plays to its end, but no picture is drawn, since the
       speech stops before its first frame.
-   5. The usual 250 ms pause follows, and the appearance ends without another redraw. The
-      scene's last frame stays on screen until the park view next draws over that area.
+   5. The usual 250 ms pause follows, and the appearance ends without running the exit step's
+      redraw; however, tearing down the appearance immediately restores the park view as the
+      active screen, which triggers a full 640 × 480 redraw from the park's off-screen buffer
+      and erases the scene's last frame at once (see Question 5; corrected 2026-11-30,
+      cross-check with R14).
 
-   The edge case is corrected. Confidence: high (medium for how soon the park view's own
-   drawing covers the leftover frame). Port: change: let the scene run to its end, then start
-   2703 with no picture.
+   The edge case is corrected. Confidence: high (corrected 2026-11-30, cross-check with R14).
+   Port: see Question 5 below.
 5. **(O3d, 2026-11-30) Dismissed snack scene: 2703 duration and automatic clearing.** In O3d's
    `CATFLY01` mid-scene dismissal burst (`docs/research/observations/rizzo-pda-comparison.md`),
    after `CATFLY01` finished at 6.125 s, its final frame stayed frozen on screen for 3.875 s
@@ -927,3 +949,40 @@ Open questions:
    frame redraws the screen), or does something else trigger the redraw at 10.125 s? (Port:
    changed to wait `2703`'s 3,625 ms + 250 ms pause and clear the residue on the next 125 ms
    park frame, matching O3d.)
+
+   **Answer (R14, 2026-11-30):**
+   - **Why 6.125–10.000 s lasted ~3.875–4.000 s (audio wait, not mouth script):** After
+     `CATFLY01` finishes its remaining frames, the snack step starts clip 2703 on the voice
+     channel first and then enters its mouth-script loop. Because dismissal set the speech
+     stop flag, the loop exits immediately **before tick 0** — **0 frames drawn and 0 ms of
+     mouth script**. Immediately upon returning from the snack step, the appearance runs its
+     standard **post-step voice wait** (the same wait runs after entry, snack, greeting, each
+     filler, and each line): it polls the voice channel and blocks until clip 2703's **audio**
+     finishes playing (~3.83 s with Sound On; **0 ms** with Sound Off or while a microphone
+     report holds the voice channel), servicing sound playback without pumping window input.
+     The unconditional **250 ms** post-snack pause then runs (`~3.83 s + 0.25 s ≈ 4.08 s`
+     with Sound On; `0.25 s` with Sound Off). In O3d's 8 Hz (125 ms) capture, `f=049`
+     (6.125 s) to `f=081` (10.125 s) is 4.000 s, matching ~3.83 s audio + 0.25 s pause within
+     one 125 ms sample interval.
+   - **What clears the frozen frame automatically at 10.125 s:** Once the 250 ms pause ends,
+     the remaining steps (greeting, lines, exit and the exit step's redraw) are all skipped
+     because the appearance is dismissed, and the appearance immediately tears down. Teardown
+     restores the park view as the active screen handler; re-activating an already-initialized
+     park view automatically refreshes its controls, repaints the root view onto its
+     off-screen buffer, and blits the entire 640 × 480 off-screen buffer to the window. That
+     teardown redraw erases `CATFLY01`'s frozen last frame **immediately** when the 250 ms
+     pause ends — without waiting for any input, scroll, overlay, date change, or even another
+     125 ms park frame.
+   - **Does the port's O3d fix match?** Mostly, with two minor nuances:
+     1. Clearing the snack residue right after the 250 ms pause matches the observable visual
+        result (the original clears immediately on teardown rather than waiting an extra 125 ms
+        park frame).
+     2. Waiting 2703's 3,625 ms mouth script + 250 ms pause (3,875 ms) is close to the
+        original's ~3.83 s audio + 250 ms (~4.08 s) when Sound is On, though strictly the
+        original waits for **2703's audio playback** (so **0 ms + 250 ms** when Sound is Off
+        or while a microphone report holds the voice channel, and ~3.83 s + 250 ms when Sound
+        is On). Also note the general §8 correction discovered here: after every speaking step
+        (snack, greeting, filler, line), the original waits for any still-playing voice clip on
+        the voice channel to finish before proceeding to the pause or next line.
+
+   §6, §8, Edge cases and Question 4 are corrected. Confidence: high.
