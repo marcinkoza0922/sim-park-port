@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use park_assets::GameData;
 use park_formats::game_dir::GameDir;
+use park_formats::prk::build::Builder as PrkBuilder;
 use park_game::certificate;
 use park_game::common::{Common, Options};
 use park_game::config::UserConfig;
@@ -18,12 +19,14 @@ use park_game::park::{Overlay, ParkScreen};
 use park_game::pda::{PageId, Pda};
 use park_game::save;
 use park_game::screen::Screen;
-use park_game::shell::Shell;
+use park_game::shell::{PACING, Shell};
 use park_game::text::{FontId, Fonts};
 use park_game::ui::file_dialog::FileDialog;
 use park_game::ui::menubar::{MenuCmd, MenuModel as _};
-use park_platform::Size;
-use park_sim::Command;
+use park_platform::{
+    Context, Cursor, Event, Game as _, Key, KeyEvent, Modifiers, MouseButton, Point, Size,
+};
+use park_sim::{Command, Money};
 
 #[expect(clippy::expect_used, reason = "test helper: failing is the point")]
 fn data() -> Option<Arc<GameData>> {
@@ -110,27 +113,37 @@ fn certificate_exports_real_simpark_smk_with_text_at_expected_position() {
 }
 
 #[test]
-fn file_picker_handles_save_overwrite_main_menu_open_prk_hook_and_cli_load() {
+fn file_picker_handles_save_overwrite_prk_import_and_cli_load() {
     let data = require_data!();
     let dir = temp_dir("saves");
-    // Place a stub .prk file (IFF magic "FFIM") to verify the 4D hook error path.
+    // Build a valid synthetic original .PRK file via park_formats::prk::build.
     let prk_path = dir.join("Original.prk");
-    fs::write(&prk_path, b"FFIM\0\0\0\x04TEST").unwrap();
+    let prk = PrkBuilder {
+        name: b"Ranger Legacy".to_vec(),
+        money: 12_345,
+        step: 40,
+        ..PrkBuilder::default()
+    };
+    fs::write(&prk_path, prk.build()).unwrap();
 
     let options = Options { seed: Some(1), save_dir: Some(dir.clone()), ..Options::default() };
     let mut h = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
     into_park(&mut h);
-    let err = save::open(&mut h.shell.common, &prk_path).unwrap_err();
-    assert!(err.contains(".PRK"), "clean error for unwired .PRK: {err}");
 
-    // Save via Park > Save..., confirm default filename, dismiss saved info box.
+    // Opening a .PRK directly through save::open succeeds and renders cleanly.
+    save::open(&mut h.shell.common, &prk_path).expect("synthetic .PRK opens");
+    assert_eq!(h.shell.common.sim.view().name, "Ranger Legacy");
+    assert_eq!(h.shell.common.sim.view().money, Money(12_345));
+    assert_eq!(h.frame().0.size(), Size::DEFAULT);
+
+    // Save a port .spk park via Park > Save..., confirm default filename, dismiss info box.
     h.click(20, 5, 40);
     h.click(28, 92, 40);
     assert!(park(&h).file_dialog().is_some());
     h.type_text("\r");
     assert!(park(&h).dialog_open());
     h.type_text("\r");
-    let saved_path = dir.join("Ranger Tess.spk");
+    let saved_path = dir.join("Ranger Legacy.spk");
     assert!(saved_path.exists());
 
     // Saving again with the same name prompts overwrite confirmation.
@@ -143,6 +156,24 @@ fn file_picker_handles_save_overwrite_main_menu_open_prk_hook_and_cli_load() {
     h.send(Input::Char('\u{1b}'));
     assert!(park(&h).file_dialog().is_none());
 
+    // In-game Park > Open... lists both .spk and .prk and imports the .prk cleanly.
+    let prk_only_dir = temp_dir("prk-only");
+    let prk_copy = prk_only_dir.join("Original.prk");
+    fs::write(&prk_copy, prk.build()).unwrap();
+    let options = Options { seed: Some(4), save_dir: Some(prk_only_dir), ..Options::default() };
+    let mut hp =
+        Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    into_park(&mut hp);
+    assert_eq!(hp.shell.common.sim.view().name, "Ranger Tess");
+    hp.click(20, 5, 40);
+    hp.click(28, 74, 40); // Park > Open...
+    assert!(park(&hp).file_dialog().is_some());
+    hp.type_text("\r");
+    assert_eq!(hp.shell.screen.name(), "park");
+    assert_eq!(hp.shell.common.sim.view().name, "Ranger Legacy");
+    assert_eq!(hp.shell.common.sim.view().money, Money(12_345));
+    assert_eq!(hp.frame().0.size(), Size::DEFAULT);
+
     // MainMenu "Play a Saved Park" opens the picker and loads the saved park.
     let options = Options { seed: Some(2), save_dir: Some(dir), ..Options::default() };
     let mut h2 = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
@@ -151,16 +182,20 @@ fn file_picker_handles_save_overwrite_main_menu_open_prk_hook_and_cli_load() {
     h2.click(450, 200, 40);
     let Screen::MainMenu(menu) = &h2.shell.screen else { unreachable!() };
     assert!(menu.file_dialog().is_some());
-    // Select Ranger Tess.spk (newest file, index 0) and press Enter.
+    // Select the first entry and press Enter.
     h2.type_text("\r");
     assert_eq!(h2.shell.screen.name(), "park");
-    assert_eq!(h2.shell.common.sim.view().name, "Ranger Tess");
+    assert_eq!(h2.shell.common.sim.view().name, "Ranger Legacy");
 
-    // Direct CLI `--park <path>` skips startup and enters the park immediately.
-    let options = Options { seed: Some(3), load: Some(saved_path), ..Options::default() };
-    let h3 = Headless::new(Shell::new(Common::new(data, None, options)), Size::DEFAULT);
-    assert_eq!(h3.shell.screen.name(), "park");
-    assert_eq!(h3.shell.common.sim.view().name, "Ranger Tess");
+    // Direct CLI `--park <path>` skips startup and enters the park immediately for both .spk and .prk.
+    for path in [saved_path, prk_path] {
+        let options = Options { seed: Some(3), load: Some(path), ..Options::default() };
+        let mut h3 =
+            Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+        assert_eq!(h3.shell.screen.name(), "park");
+        assert_eq!(h3.shell.common.sim.view().name, "Ranger Legacy");
+        assert_eq!(h3.frame().0.size(), Size::DEFAULT);
+    }
 }
 
 #[test]
@@ -311,4 +346,116 @@ fn park_menu_lists_print_certificate_only_at_elk_class() {
     h.shell.common.apply(Command::Cheat("WARBUCKS".into()));
     let m = park_game::park::menu::Model::of(&h.shell.common);
     assert!(!m.visible(MenuCmd::PrintCertificate));
+}
+
+fn click_event(shell: &mut Shell, ctx: &mut Context, x: i32, y: i32) {
+    let pos = Point { x, y };
+    shell.event(&Event::PointerMoved { pos, inside: true }, ctx);
+    shell.event(&Event::PointerButton { pos, button: MouseButton::Left, pressed: true }, ctx);
+    shell.event(&Event::PointerButton { pos, button: MouseButton::Left, pressed: false }, ctx);
+}
+
+fn key_char(shell: &mut Shell, ctx: &mut Context, ch: char) {
+    shell.event(
+        &Event::Key(KeyEvent {
+            key: Key::Character(ch),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::default(),
+            text: Some(ch.to_string()),
+        }),
+        ctx,
+    );
+}
+
+#[test]
+fn custom_tool_cursors_sync_and_reset_over_menu_and_overlays() {
+    let data = require_data!();
+    let options = Options { seed: Some(1), ..Options::default() };
+    let mut h = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    into_park(&mut h);
+    let mut ctx = Context::new(PACING);
+    h.shell.update(&mut ctx);
+    assert_eq!(ctx.cursor(), &Cursor::Default);
+
+    // Select Net (cursor 30), Bulldozer (cursor 31), and Trees (cursor 50).
+    let net = park(&h).layout.tool(0);
+    let dozer = park(&h).layout.tool(1);
+    let trees = park(&h).layout.category(0);
+    let map = park(&h).layout.tool(3);
+
+    click_event(&mut h.shell, &mut ctx, net.x + 10, net.y + 10);
+    if data.cursor(30).is_some() {
+        assert!(matches!(ctx.cursor(), Cursor::Custom { id: 30, .. }), "got {:?}", ctx.cursor());
+    } else {
+        assert_eq!(ctx.cursor(), &Cursor::Default);
+    }
+
+    click_event(&mut h.shell, &mut ctx, dozer.x + 10, dozer.y + 10);
+    if data.cursor(31).is_some() {
+        assert!(matches!(ctx.cursor(), Cursor::Custom { id: 31, .. }), "got {:?}", ctx.cursor());
+    }
+
+    click_event(&mut h.shell, &mut ctx, trees.x + 10, trees.y + 10);
+    if data.cursor(50).is_some() {
+        assert!(matches!(ctx.cursor(), Cursor::Custom { id: 50, .. }), "got {:?}", ctx.cursor());
+    }
+
+    // Hovering the top menu bar resets the cursor to Default; leaving restores the tool cursor.
+    h.shell.event(&Event::PointerMoved { pos: Point { x: 20, y: 4 }, inside: true }, &mut ctx);
+    assert_eq!(ctx.cursor(), &Cursor::Default);
+    h.shell.event(&Event::PointerMoved { pos: Point { x: 300, y: 240 }, inside: true }, &mut ctx);
+    if data.cursor(50).is_some() {
+        assert!(matches!(ctx.cursor(), Cursor::Custom { id: 50, .. }), "got {:?}", ctx.cursor());
+    }
+
+    // Opening an overlay (Park Map) resets the cursor to Default.
+    click_event(&mut h.shell, &mut ctx, map.x + 10, map.y + 10);
+    assert!(matches!(park(&h).overlay, Overlay::Map(_)));
+    assert_eq!(ctx.cursor(), &Cursor::Default);
+}
+
+#[test]
+fn park_minimize_and_close_request_veto() {
+    let data = require_data!();
+
+    // On MainMenu, Event::CloseRequested quits immediately.
+    let options = Options { seed: Some(1), ..Options::default() };
+    let mut h_menu =
+        Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    h_menu.sleep(4_000);
+    assert_eq!(h_menu.shell.screen.name(), "main-menu");
+    let mut menu_ctx = Context::new(PACING);
+    h_menu.shell.event(&Event::CloseRequested, &mut menu_ctx);
+    assert!(menu_ctx.quit_requested(), "MainMenu quits immediately on CloseRequested");
+
+    // In ParkScreen: Park > Minimize forwards to ctx.minimize(), and CloseRequested vetoes exit.
+    let options = Options { seed: Some(1), ..Options::default() };
+    let mut h = Headless::new(Shell::new(Common::new(data, None, options)), Size::DEFAULT);
+    into_park(&mut h);
+    let mut ctx = Context::new(PACING);
+
+    // Park > Minimize (first item in Park menu, y = 21..39).
+    click_event(&mut h.shell, &mut ctx, 20, 5);
+    click_event(&mut h.shell, &mut ctx, 28, 28);
+    assert!(ctx.minimize_requested(), "Park > Minimize must request window minimize");
+    assert!(ctx.take_minimize());
+    assert!(!ctx.minimize_requested());
+
+    // CloseRequested opens the exit dialog and does NOT quit until confirmed.
+    h.shell.event(&Event::CloseRequested, &mut ctx);
+    assert!(park(&h).dialog_open());
+    assert!(!ctx.quit_requested(), "ParkScreen must veto CloseRequested until confirmed");
+
+    // Answering No dismisses the dialog without quitting.
+    key_char(&mut h.shell, &mut ctx, 'n');
+    assert!(!park(&h).dialog_open());
+    assert!(!ctx.quit_requested());
+
+    // Requesting close again and answering Yes quits.
+    h.shell.event(&Event::CloseRequested, &mut ctx);
+    assert!(park(&h).dialog_open());
+    assert!(!ctx.quit_requested());
+    key_char(&mut h.shell, &mut ctx, 'y');
+    assert!(ctx.quit_requested(), "confirming exit must call ctx.quit()");
 }

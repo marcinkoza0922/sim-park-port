@@ -1,5 +1,5 @@
-//! Saving and opening parks (`Sim::save` / `Sim::open`, roadmap D5). Both `.spk` (port format)
-//! and `.prk` (original format, wired in 4D) are listed in the portable file picker.
+//! Saving and opening parks (`Sim::save` / `Sim::open_any`, roadmap D5). Both `.spk` (port
+//! format) and `.prk` (original format) are listed in the portable file picker and opened.
 
 use std::fs;
 use std::io;
@@ -97,15 +97,12 @@ pub fn latest(dir: &Path) -> Option<PathBuf> {
     list_parks(dir, false).into_iter().next().map(|e| e.path)
 }
 
-/// Loads a saved park into the session's sim (`Sim::open`: the session's free units carry
-/// over, as in the original). Returns a message for the player on failure.
+/// Loads a saved park (`.spk` or original `.PRK`) into the session's sim (`Sim::open_any`:
+/// the session's free units carry over, as in the original). Returns a message for the player
+/// on failure.
 pub fn open(c: &mut Common, path: &Path) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if bytes.starts_with(b"FFIM") {
-        // 4D hook: replace this branch and `c.sim.open(&bytes)` with `c.sim.open_any(&bytes)`.
-        return Err("Original .PRK import is not yet wired.".to_owned());
-    }
-    c.sim.open(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+    c.sim.open_any(&bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

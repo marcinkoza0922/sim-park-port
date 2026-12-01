@@ -1,7 +1,7 @@
 //! The game shell: the screen state machine on `park-platform`'s [`Game`] trait, the shell
 //! clock, tooltips and sounds.
 
-use park_platform::{Context, Event, Framebuffer, Game, Pacing, Palette, Size};
+use park_platform::{Context, Cursor, CursorImage, Event, Framebuffer, Game, Pacing, Palette, Size};
 
 use crate::common::Common;
 use crate::input::{self, Input};
@@ -151,11 +151,52 @@ impl Shell {
         self.tooltip.draw(fb, &self.common.fonts);
     }
 
-    /// The window's close button: in the park view this asks first (the platform can't
-    /// cancel the close yet, see the design notes).
+    /// The window's close button: in the park view this asks before leaving (vetoing the
+    /// close until the player confirms); on start-up and launch screens it quits immediately.
     pub fn close_requested(&mut self) {
         if let Screen::Park(p) = &mut self.screen {
             p.ask_exit(&self.common);
+        } else {
+            self.common.quit = true;
+        }
+    }
+
+    fn sync_cursor(&self, ctx: &mut Context) {
+        let wanted = match &self.screen {
+            Screen::Park(p) => p.cursor().and_then(|id| u16::try_from(id).ok()),
+            _ => None,
+        };
+        let current = match ctx.cursor() {
+            Cursor::Default => None,
+            Cursor::Custom { id, .. } => Some(*id),
+        };
+        if wanted == current {
+            return;
+        }
+        let cursor = wanted
+            .and_then(|id| {
+                self.common.data.cursor(id).map(|img| Cursor::Custom {
+                    id,
+                    image: CursorImage {
+                        width: img.width,
+                        height: img.height,
+                        hotspot_x: img.hotspot_x,
+                        hotspot_y: img.hotspot_y,
+                        rgba: img.rgba.clone(),
+                    },
+                })
+            })
+            .unwrap_or(Cursor::Default);
+        ctx.set_cursor(cursor);
+    }
+
+    fn flush_platform(&mut self, ctx: &mut Context) {
+        self.sync_cursor(ctx);
+        if std::mem::take(&mut self.common.minimize) {
+            ctx.minimize();
+        }
+        if self.common.quit {
+            ctx.quit();
         }
     }
 }
@@ -166,9 +207,7 @@ impl Game for Shell {
             self.set_window_size(ctx.window_size());
         }
         self.step();
-        if self.common.quit {
-            ctx.quit();
-        }
+        self.flush_platform(ctx);
     }
 
     fn event(&mut self, event: &Event, ctx: &mut Context) {
@@ -186,9 +225,7 @@ impl Game for Shell {
         for i in input::convert(event) {
             self.input(i);
         }
-        if self.common.quit {
-            ctx.quit();
-        }
+        self.flush_platform(ctx);
     }
 
     fn draw(&mut self, fb: &mut Framebuffer, palette: &mut Palette) {

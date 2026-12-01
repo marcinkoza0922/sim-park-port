@@ -106,6 +106,7 @@ fn main() -> anyhow::Result<()> {
             framebuffer: Size::DEFAULT,
             window_scale: effective.scale,
             fullscreen: effective.fullscreen,
+            exit_on_close: false,
             pacing: PACING,
             ..Config::default()
         };

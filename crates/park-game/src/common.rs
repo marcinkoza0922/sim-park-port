@@ -84,6 +84,7 @@ impl Default for Options {
 }
 
 #[derive(Debug)]
+#[expect(clippy::struct_excessive_bools, reason = "independent shell lifecycle and UI flags")]
 pub struct Common {
     pub data: Arc<GameData>,
     pub ini: Option<Ini>,
@@ -102,6 +103,8 @@ pub struct Common {
     /// The game's palette (master palette with system colours).
     pub palette: [[u8; 3]; 256],
     pub quit: bool,
+    /// Pending window-minimize request from Park > Minimize, consumed by [`crate::shell::Shell`].
+    pub minimize: bool,
     /// Every command sent to the sim, in order (traces, tests, replays).
     pub commands: Vec<Command>,
     /// Every sim event with the shell time it happened at, when [`Options::log_events`] is
@@ -173,6 +176,7 @@ impl Common {
             size: Size::DEFAULT,
             palette,
             quit: false,
+            minimize: false,
             commands: Vec::new(),
             event_log: log_events.then(Vec::new),
             dismiss_tip: false,
