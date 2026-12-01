@@ -8,7 +8,7 @@ use anyhow::Context as _;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use park_assets::GameData;
 use park_sim::Tables;
-use sim_harness::{DumpMode, M4_SCRIPT, Options, run_source};
+use sim_harness::{DumpMode, M4_SCRIPT, Op, Options, Statement, run, run_source};
 
 #[derive(Debug, Parser)]
 #[command(about, version)]
@@ -30,6 +30,15 @@ enum Command {
     /// Run a recorded command log; its `expect-hash` line checks the result.
     Replay {
         log: PathBuf,
+        #[command(flatten)]
+        run: RunArgs,
+    },
+    /// Open a saved park (`.PRK` or `.spk`), optionally tick it, and dump its state.
+    Open {
+        file: PathBuf,
+        /// Number of weeks to tick after opening
+        #[arg(long, default_value_t = 0)]
+        weeks: u64,
         #[command(flatten)]
         run: RunArgs,
     },
@@ -73,9 +82,14 @@ struct RunArgs {
     record: Option<PathBuf>,
 }
 
+enum Source {
+    Text(String),
+    Statements(Vec<Statement>),
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    let (source, run) = match cli.command {
+    let (source, run_args) = match cli.command {
         Command::ShowM4 => {
             io::stdout().write_all(M4_SCRIPT.as_bytes())?;
             return Ok(());
@@ -83,27 +97,39 @@ fn main() -> anyhow::Result<()> {
         Command::Run { script: path, run } | Command::Replay { log: path, run } => {
             let source =
                 fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-            (source, run)
+            (Source::Text(source), run)
         }
-        Command::M4 { run } => (M4_SCRIPT.to_owned(), run),
+        Command::Open { file, weeks, run } => {
+            let mut stmts =
+                vec![Statement { line: 1, op: Op::Open(file.to_string_lossy().into_owned()) }];
+            if weeks > 0 {
+                stmts.push(Statement { line: 2, op: Op::Week(weeks) });
+            }
+            stmts.push(Statement { line: 3, op: Op::Dump });
+            (Source::Statements(stmts), run)
+        }
+        Command::M4 { run } => (Source::Text(M4_SCRIPT.to_owned()), run),
     };
     let data = GameData::locate(cli.game_dir.as_deref())?;
     let tables = Tables::from_game_data(&data);
     let options = Options {
-        seed: run.seed,
-        dump: match run.dump {
+        seed: run_args.seed,
+        dump: match run_args.dump {
             Dump::None => DumpMode::None,
             Dump::Events => DumpMode::Events,
             Dump::Week => DumpMode::Week,
             Dump::Tick => DumpMode::Tick,
             Dump::Species => DumpMode::Species,
         },
-        full: run.full,
-        terrain: run.terrain,
+        full: run_args.full,
+        terrain: run_args.terrain,
     };
-    let outcome = run_source(&source, tables, &options)?;
-    write(run.out.as_deref(), &outcome.output)?;
-    if let Some(path) = run.record {
+    let outcome = match source {
+        Source::Text(text) => run_source(&text, tables, &options)?,
+        Source::Statements(stmts) => run(&stmts, tables, &options)?,
+    };
+    write(run_args.out.as_deref(), &outcome.output)?;
+    if let Some(path) = run_args.record {
         fs::write(&path, &outcome.log).with_context(|| format!("writing {}", path.display()))?;
     }
     Ok(())

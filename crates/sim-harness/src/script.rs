@@ -50,6 +50,8 @@ pub enum Field {
 pub enum Op {
     /// `seed N`: the seed for `Sim::new`; only before the first sim statement.
     Seed(u32),
+    /// `open PATH`: open a `.PRK` or `.spk` saved park into the current session.
+    Open(String),
     NewMap,
     NewPark {
         name: String,
@@ -249,6 +251,10 @@ fn op(words: &[String]) -> Result<Op, String> {
             arity(1..=1)?;
             Op::Seed(u32::try_from(hex_or_decimal(arg(1))?).map_err(|e| e.to_string())?)
         }
+        "open" => {
+            arity(1..=1)?;
+            Op::Open(arg(1).to_owned())
+        }
         "newmap" => {
             arity(0..=0)?;
             Op::NewMap
@@ -373,6 +379,7 @@ mod tests {
             dump
             expect-hash 0xdeadbeef
             expect money 100
+            open "park.prk"
         "#;
         let ops: Vec<Op> = parse(script).unwrap().into_iter().map(|s| s.op).collect();
         assert_eq!(ops[0], Op::Seed(16));
@@ -399,7 +406,8 @@ mod tests {
         assert_eq!(ops[15], Op::Week(3));
         assert_eq!(ops[18], Op::ExpectHash(0xdead_beef));
         assert_eq!(ops[19], Op::Expect(Field::Money, 100));
-        assert_eq!(ops.len(), 20);
+        assert_eq!(ops[20], Op::Open("park.prk".into()));
+        assert_eq!(ops.len(), 21);
     }
 
     #[test]
