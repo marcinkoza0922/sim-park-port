@@ -1,5 +1,5 @@
-use std::io::{self, Write as _};
+//! `sim-park-port`: top-level launcher for SimPark (`park-game`).
 
-fn main() -> io::Result<()> {
-    writeln!(io::stdout().lock(), "Hello, world!")
+fn main() -> anyhow::Result<()> {
+    park_game::cli::run()
 }

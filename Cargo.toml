@@ -8,7 +8,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["sound"]
+sound = ["park-game/sound"]
+
 [dependencies]
+anyhow.workspace = true
+park-game = { path = "crates/park-game", default-features = false }
 
 [workspace]
 resolver = "3"
