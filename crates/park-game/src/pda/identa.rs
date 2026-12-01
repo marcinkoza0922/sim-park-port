@@ -73,6 +73,8 @@ pub struct Identa {
     items: Vec<(String, ObjectType)>,
     list: List,
     verdict: Option<Verdict>,
+    /// Pointer position frozen when `verdict` opened, keeping the clicked row highlighted.
+    verdict_pointer: (i32, i32),
     /// An answer button held down.
     pressed: Option<usize>,
 }
@@ -123,6 +125,7 @@ impl Identa {
             items: Vec::new(),
             list: List::new(LIST, LIST_STYLE, 0, &c.fonts),
             verdict: None,
+            verdict_pointer: (0, 0),
             pressed: None,
         };
         let cat = adapter::catalogue(c);
@@ -227,6 +230,7 @@ impl Identa {
         if let Hit::Item(i) = self.list.press(x, y, c.now)
             && let Some(&(_, t)) = self.items.get(i)
         {
+            self.verdict_pointer = (x, y);
             self.guess(t, c);
         }
         None
@@ -283,7 +287,9 @@ impl Identa {
     }
 
     pub fn moved(&mut self, y: i32) {
-        self.list.moved(y);
+        if self.verdict.is_none() {
+            self.list.moved(y);
+        }
     }
 
     pub fn update(&mut self, now: u64) {
@@ -324,7 +330,8 @@ impl Identa {
             }
         }
         let single = self.items.len() == 1;
-        self.list.draw(fb, c, c.pointer, |fb, i, r, text| {
+        let list_pointer = if self.verdict.is_some() { self.verdict_pointer } else { c.pointer };
+        self.list.draw(fb, c, list_pointer, |fb, i, r, text| {
             let text = if single && text == TEXT { SINGLE } else { text };
             if let Some((name, _)) = self.items.get(i) {
                 f.draw(fb, widgets::font(0), r.x + 8, r.y, name, text);

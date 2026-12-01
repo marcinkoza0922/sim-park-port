@@ -144,13 +144,16 @@ fn a_dismissal_during_the_snack_scene_lets_it_finish() {
     p.press();
     p.update(1_134);
     assert_eq!(shown_frame(&p), Some(7), "a second press changes nothing");
-    // 4. At frame 8 (400 ms later) 2703's sound starts with no picture of him, then
-    // 5. the 250 ms pause, and the end: no exit, and no redraw.
+    // 4. At frame 8 (400 ms later) 2703's sound starts with no picture of him, holding the
+    // final snack frame for 2703's script length (3,625 ms), then
+    // 5. the 250 ms pause (3,875 ms total, matching O3d), and the end: no exit, and no redraw.
     let cue = p.update(1_135);
     assert_eq!(cue.voice, Some(SNACK_LINE));
     assert_eq!(shown_frame(&p), Some(8));
-    assert!(!p.update(1_384).done);
-    let cue = p.update(1_385);
+    let snack_end = 1_135 + snack_line_ms();
+    assert!(!p.update(snack_end - 1).done);
+    assert!(!p.update(snack_end + PAUSE_MS - 1).done);
+    let cue = p.update(snack_end + PAUSE_MS);
     assert_eq!(cue, Cue { voice: None, done: true });
     assert_eq!(p.residue().map(|r| r.frame), Some(8), "the scene's last frame stays");
 }

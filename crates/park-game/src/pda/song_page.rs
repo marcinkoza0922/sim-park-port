@@ -213,11 +213,11 @@ impl SongPage {
                 ];
                 for (i, (label, score)) in rows.iter().take(g.players).enumerate() {
                     let text = format!("Player {} Score:", i + 1);
-                    Text::new(*label, &text, 14, BLUE).centred().draw(fb, f);
-                    let s = g.scores.get(i).copied().unwrap_or(0).to_string();
-                    Text::new(*score, &s, 14, ORANGE)
-                        .align(HAlign::Left, VAlign::Centre)
+                    Text::new(*label, &text, 14, BLUE)
+                        .align(HAlign::Centre, VAlign::Top)
                         .draw(fb, f);
+                    let s = g.scores.get(i).copied().unwrap_or(0).to_string();
+                    Text::new(*score, &s, 14, ORANGE).align(HAlign::Left, VAlign::Top).draw(fb, f);
                 }
                 if g.players == 2 {
                     Text::new(ltrb(69, 144, 531, 179), &g.winner_text(), 5, RED)

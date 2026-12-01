@@ -15,10 +15,19 @@ use park_formats::rizzo_script::Token;
 
 use super::SNACK_LINE;
 use super::clip::Clip;
-use super::script::{TICK_MS, gesture_frames, mouth_frames};
+use super::script::{TICK_MS, builtin_mouth, gesture_frames, mouth_frames, tokens};
+use park_formats::rizzo_script::Track;
 
 /// The pauses between the parts.
 pub const PAUSE_MS: u64 = 250;
+
+/// Duration of [`SNACK_LINE`] (2703) when played with no picture after a mid-snack dismissal
+/// (O3d: 29 mouth ticks = 3,625 ms, plus the 250 ms pause = 3,875 ms).
+pub fn snack_line_ms() -> u64 {
+    let mouth = builtin_mouth(SNACK_LINE).unwrap_or("");
+    let ticks = mouth_frames(&tokens(mouth, Track::Mouth), 0).len();
+    u64::try_from(ticks).unwrap_or(0) * TICK_MS
+}
 
 /// Which part of the appearance a video is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,8 +60,12 @@ pub enum Step {
         mouth: Vec<Token>,
         gesture: Vec<Token>,
     },
-    /// A voice clip with no picture, taking no time.
-    Voice(u32),
+    /// A voice clip with no picture, holding the current frame for `duration_ms` (O3d: 2703
+    /// after a mid-snack dismissal).
+    Voice {
+        clip: u32,
+        duration_ms: u64,
+    },
     /// The park view is redrawn: no picture and no leftovers.
     Redraw,
 }
@@ -84,6 +97,7 @@ pub enum Picture {
 enum Current {
     Video { clip: Option<Arc<Clip>>, at: (i32, i32), part: Part, end_ms: u64 },
     Pause,
+    Voice { end_ms: u64 },
     Speak { head: Vec<u8>, body: Vec<u8> },
 }
 
@@ -190,7 +204,7 @@ impl Player {
             self.steps.extend([
                 Step::Redraw,
                 Step::Video { clip, at, sound: None, part: rest },
-                Step::Voice(SNACK_LINE),
+                Step::Voice { clip: SNACK_LINE, duration_ms: snack_line_ms() },
                 Step::Pause,
             ]);
             self.no_final_redraw = true;
@@ -201,19 +215,20 @@ impl Player {
 
     /// Starts the next step at `now`; the voice clip it starts.
     fn start_next(&mut self, now: u64) -> Option<u32> {
-        let mut voice = None;
         let (current, sound) = loop {
             let Some(step) = self.steps.pop_front() else {
                 self.done = true;
                 self.current = None;
-                return voice;
+                return None;
             };
             match step {
                 Step::Redraw => {
                     self.picture = Picture::None;
                     self.leftover = None;
                 }
-                Step::Voice(clip) => voice = Some(clip),
+                Step::Voice { clip, duration_ms } => {
+                    break (Current::Voice { end_ms: duration_ms }, Some(clip));
+                }
                 Step::Video { clip, at, sound, part } => {
                     if matches!(part, Part::Snack | Part::Exit) {
                         self.picture = Picture::None;
@@ -238,7 +253,7 @@ impl Player {
             }
         };
         self.current = Some((current, now));
-        sound.or(voice)
+        sound
     }
 
     /// Advances to `now`. Returns what to play and whether it is over.
@@ -282,6 +297,7 @@ impl Player {
                     elapsed >= *end_ms
                 }
                 Current::Pause => elapsed >= PAUSE_MS,
+                Current::Voice { end_ms } => elapsed >= *end_ms,
                 Current::Speak { head, body } => {
                     // Tick t is drawn at 125 (t + 1) ms.
                     let ticks = elapsed / TICK_MS;
@@ -301,7 +317,7 @@ impl Player {
             }
             // The next step starts where this one ended, so lateness isn't carried.
             let end = match current {
-                Current::Video { end_ms, .. } => started + end_ms,
+                Current::Video { end_ms, .. } | Current::Voice { end_ms } => started + end_ms,
                 Current::Pause => started + PAUSE_MS,
                 Current::Speak { head, .. } => {
                     started + TICK_MS * u64::try_from(head.len()).unwrap_or(0)

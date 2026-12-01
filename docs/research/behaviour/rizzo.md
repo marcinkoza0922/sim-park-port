@@ -917,3 +917,13 @@ Open questions:
    The edge case is corrected. Confidence: high (medium for how soon the park view's own
    drawing covers the leftover frame). Port: change: let the scene run to its end, then start
    2703 with no picture.
+5. **(O3d, 2026-11-30) Dismissed snack scene: 2703 duration and automatic clearing.** In O3d's
+   `CATFLY01` mid-scene dismissal burst (`docs/research/observations/rizzo-pda-comparison.md`),
+   after `CATFLY01` finished at 6.125 s, its final frame stayed frozen on screen for 3.875 s
+   (6.125–10.000 s, matching clip 2703's 3.625 s script / 3.83 s audio plus the 250 ms pause)
+   while 2703 played with no picture, and then vanished completely by itself at 10.125 s on
+   bare land with no input, scroll, overlay or date change. Does 2703 still block for its
+   script/sound duration while dismissed before returning to the park view (whose next 125 ms
+   frame redraws the screen), or does something else trigger the redraw at 10.125 s? (Port:
+   changed to wait `2703`'s 3,625 ms + 250 ms pause and clear the residue on the next 125 ms
+   park frame, matching O3d.)
