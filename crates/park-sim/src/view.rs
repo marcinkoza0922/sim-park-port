@@ -6,6 +6,7 @@
 //! renderer's tests).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 
 use crate::clock::{Calendar, Climate, Vegetation};
 use crate::money::{Budget, Difficulty, Money, RangerClass};
@@ -75,12 +76,16 @@ pub struct ParkView {
     terrain: Vec<Terrain>,
     objects: BTreeMap<ObjectId, PlacedObject>,
     creatures: BTreeMap<ObjectId, Creature>,
-    /// The fixed object covering each tile.
-    occupant: Vec<Option<ObjectId>>,
+    /// The fixed object (and its type) covering each tile.
+    occupant: Vec<Option<(ObjectId, ObjectType)>>,
     /// Creatures per tile, in arrival order.
     on_tile: BTreeMap<Tile, Vec<ObjectId>>,
+    /// Number of creatures on each tile (fast-path filter before `on_tile`).
+    tile_creature_count: Vec<u16>,
     /// Fixed objects and creatures per type, in handle order.
     by_type: BTreeMap<ObjectType, BTreeSet<ObjectId>>,
+    /// Live count per type (fixed objects with `!dead`, plus creatures), non-zero entries only.
+    live_counts: BTreeMap<ObjectType, usize>,
     next_id: u32,
 }
 
@@ -107,7 +112,9 @@ impl Default for ParkView {
             creatures: BTreeMap::new(),
             occupant: vec![None; TILE_COUNT],
             on_tile: BTreeMap::new(),
+            tile_creature_count: vec![0; TILE_COUNT],
             by_type: BTreeMap::new(),
+            live_counts: BTreeMap::new(),
             next_id: 1,
         }
     }
@@ -141,7 +148,12 @@ impl ParkView {
 
     /// The fixed object covering `tile`, if any.
     pub fn object_at(&self, tile: Tile) -> Option<ObjectId> {
-        self.occupant.get(tile.index()).copied().flatten()
+        self.occupant.get(tile.index()).copied().flatten().map(|(id, _)| id)
+    }
+
+    /// The type of the fixed object covering `tile`, if any (O(1), no map lookup).
+    pub fn object_type_at(&self, tile: Tile) -> Option<ObjectType> {
+        self.occupant.get(tile.index()).copied().flatten().map(|(_, t)| t)
     }
 
     pub fn object(&self, id: ObjectId) -> Option<&PlacedObject> {
@@ -174,12 +186,17 @@ impl ParkView {
     }
 
     fn occupy(&mut self, id: ObjectId, object: PlacedObject, tiles: Vec<Tile>) {
+        let object_type = object.object_type;
+        let live = !object.dead;
         for t in tiles {
             if let Some(slot) = self.occupant.get_mut(t.index()) {
-                *slot = Some(id);
+                *slot = Some((id, object_type));
             }
         }
-        self.index(id, object.object_type);
+        self.index(id, object_type);
+        if live {
+            self.inc_live(object_type);
+        }
         self.objects.insert(id, object);
     }
 
@@ -187,18 +204,45 @@ impl ParkView {
     /// Returns false if there's no such object.
     pub fn edit_object(&mut self, id: ObjectId, edit: impl FnOnce(&mut ObjectState)) -> bool {
         let Some(o) = self.objects.get_mut(&id) else { return false };
+        let was_dead = o.dead;
+        let object_type = o.object_type;
         let mut state = ObjectState { dead: o.dead, joins: o.joins, in_use: o.in_use };
         edit(&mut state);
         (o.dead, o.joins, o.in_use) = (state.dead, state.joins, state.in_use);
+        if was_dead != state.dead {
+            if state.dead {
+                self.dec_live(object_type);
+            } else {
+                self.inc_live(object_type);
+            }
+        }
         true
     }
 
     /// Changes a fixed object's type in place (a tree growing to its next stage): same
     /// handle, footprint and state. Returns false if there's no such object.
     pub fn set_object_type(&mut self, id: ObjectId, object_type: ObjectType) -> bool {
-        let Some(old) = self.objects.get(&id).map(|o| o.object_type) else { return false };
+        let Some((old, dead, tiles)) = self
+            .objects
+            .get(&id)
+            .map(|o| (o.object_type, o.dead, o.tiles().collect::<Vec<_>>()))
+        else {
+            return false;
+        };
+        if old == object_type {
+            return true;
+        }
         self.unindex(id, old);
         self.index(id, object_type);
+        if !dead {
+            self.dec_live(old);
+            self.inc_live(object_type);
+        }
+        for t in tiles {
+            if let Some(slot) = self.occupant.get_mut(t.index()).filter(|s| s.is_some_and(|(oid, _)| oid == id)) {
+                *slot = Some((id, object_type));
+            }
+        }
         if let Some(o) = self.objects.get_mut(&id) {
             o.object_type = object_type;
         }
@@ -208,8 +252,13 @@ impl ParkView {
     pub fn remove_object(&mut self, id: ObjectId) -> Option<PlacedObject> {
         let object = self.objects.remove(&id)?;
         self.unindex(id, object.object_type);
+        if !object.dead {
+            self.dec_live(object.object_type);
+        }
         for t in object.tiles() {
-            if let Some(slot) = self.occupant.get_mut(t.index()).filter(|s| **s == Some(id)) {
+            if let Some(slot) =
+                self.occupant.get_mut(t.index()).filter(|s| s.is_some_and(|(oid, _)| oid == id))
+            {
                 *slot = None;
             }
         }
@@ -241,13 +290,17 @@ impl ParkView {
 
     /// The creatures standing on `tile`, in arrival order.
     pub fn creatures_on(&self, tile: Tile) -> &[ObjectId] {
+        if self.tile_creature_count.get(tile.index()).copied().unwrap_or(0) == 0 {
+            return &[];
+        }
         self.on_tile.get(&tile).map_or(&[], Vec::as_slice)
     }
 
     pub fn insert_creature(&mut self, creature: Creature) -> ObjectId {
         let id = self.allocate_id();
-        self.on_tile.entry(creature.tile).or_default().push(id);
+        self.list(id, creature.tile);
         self.index(id, creature.object_type);
+        self.inc_live(creature.object_type);
         self.creatures.insert(id, creature);
         id
     }
@@ -256,25 +309,33 @@ impl ParkView {
     /// to the end of the new tile's list) and between types if its type changed (an animal
     /// taking its water form).
     pub fn update_creature(&mut self, id: ObjectId, creature: Creature) {
-        let Some((old_tile, old_type)) = self.creatures.get(&id).map(|c| (c.tile, c.object_type))
-        else {
+        let Some(entry) = self.creatures.get_mut(&id) else {
             return;
         };
-        if old_tile != creature.tile {
+        let (old_tile, old_type) = (entry.tile, entry.object_type);
+        if old_tile == creature.tile && old_type == creature.object_type {
+            *entry = creature;
+            return;
+        }
+        *entry = creature;
+        let (new_tile, new_type) = (entry.tile, entry.object_type);
+        if old_tile != new_tile {
             self.unlist(id, old_tile);
-            self.on_tile.entry(creature.tile).or_default().push(id);
+            self.list(id, new_tile);
         }
-        if old_type != creature.object_type {
+        if old_type != new_type {
             self.unindex(id, old_type);
-            self.index(id, creature.object_type);
+            self.index(id, new_type);
+            self.dec_live(old_type);
+            self.inc_live(new_type);
         }
-        self.creatures.insert(id, creature);
     }
 
     pub fn remove_creature(&mut self, id: ObjectId) -> Option<Creature> {
         let creature = self.creatures.remove(&id)?;
         self.unlist(id, creature.tile);
         self.unindex(id, creature.object_type);
+        self.dec_live(creature.object_type);
         Some(creature)
     }
 
@@ -292,17 +353,50 @@ impl ParkView {
     /// The number of live individuals of a type: its fixed objects and creatures, dead plants
     /// excluded (population is live-only in the specs).
     pub fn live_count(&self, object_type: ObjectType) -> usize {
-        self.of_type(object_type).filter(|&id| !self.is_dead(id)).count()
+        self.live_counts.get(&object_type).copied().unwrap_or(0)
     }
 
     /// Whether a type has at least one live individual.
     pub fn has_live(&self, object_type: ObjectType) -> bool {
-        self.of_type(object_type).any(|id| !self.is_dead(id))
+        self.live_count(object_type) > 0
+    }
+
+    /// The fixed objects and creatures of a type strictly after `after`, in handle order.
+    pub fn of_type_after(
+        &self,
+        object_type: ObjectType,
+        after: Option<ObjectId>,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
+        let bound = match after {
+            Some(a) => Bound::Excluded(a),
+            None => Bound::Unbounded,
+        };
+        self.by_type
+            .get(&object_type)
+            .into_iter()
+            .flat_map(move |set| set.range((bound, Bound::Unbounded)).copied())
     }
 
     /// The live individuals of a type, in handle order.
     pub fn live_of_type(&self, object_type: ObjectType) -> impl Iterator<Item = ObjectId> + '_ {
-        self.of_type(object_type).filter(|&id| !self.is_dead(id))
+        let all_live = self
+            .by_type
+            .get(&object_type)
+            .is_some_and(|set| set.len() == self.live_count(object_type));
+        self.of_type(object_type).filter(move |&id| all_live || !self.is_dead(id))
+    }
+
+    fn inc_live(&mut self, object_type: ObjectType) {
+        *self.live_counts.entry(object_type).or_default() += 1;
+    }
+
+    fn dec_live(&mut self, object_type: ObjectType) {
+        if let Some(count) = self.live_counts.get_mut(&object_type) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.live_counts.remove(&object_type);
+            }
+        }
     }
 
     fn index(&mut self, id: ObjectId, object_type: ObjectType) {
@@ -318,11 +412,23 @@ impl ParkView {
         }
     }
 
+    fn list(&mut self, id: ObjectId, tile: Tile) {
+        let list = self.on_tile.entry(tile).or_default();
+        list.push(id);
+        if let Some(c) = self.tile_creature_count.get_mut(tile.index()) {
+            *c = u16::try_from(list.len()).unwrap_or(u16::MAX);
+        }
+    }
+
     fn unlist(&mut self, id: ObjectId, tile: Tile) {
         if let Some(list) = self.on_tile.get_mut(&tile) {
             list.retain(|&c| c != id);
-            if list.is_empty() {
+            let len = list.len();
+            if len == 0 {
                 self.on_tile.remove(&tile);
+            }
+            if let Some(c) = self.tile_creature_count.get_mut(tile.index()) {
+                *c = u16::try_from(len).unwrap_or(u16::MAX);
             }
         }
     }
@@ -358,8 +464,9 @@ impl ParkView {
 
     /// Re-adds a creature under its saved handle, at the end of its tile's list.
     pub(crate) fn restore_creature(&mut self, id: ObjectId, creature: Creature) {
-        self.on_tile.entry(creature.tile).or_default().push(id);
+        self.list(id, creature.tile);
         self.index(id, creature.object_type);
+        self.inc_live(creature.object_type);
         self.creatures.insert(id, creature);
     }
 
@@ -377,73 +484,4 @@ pub struct ObjectState {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::motion::Motion;
-    use crate::object::PROGRESS_CENTRE;
-    use crate::tile::Dir;
-
-    fn tile(x: i32, y: i32) -> Tile {
-        Tile::new(x, y).unwrap()
-    }
-
-    fn object(object_type: u16, anchor: Tile, footprint: u8) -> PlacedObject {
-        PlacedObject {
-            object_type: ObjectType(object_type),
-            anchor,
-            footprint,
-            dead: false,
-            joins: 0,
-            in_use: None,
-        }
-    }
-
-    #[test]
-    fn footprints_index_every_tile_and_refuse_overlap() {
-        let mut view = ParkView::new();
-        let id = view.insert_object(object(178, tile(10, 10), 2)).unwrap();
-        for t in [tile(10, 10), tile(11, 10), tile(10, 9), tile(11, 9)] {
-            assert_eq!(view.object_at(t), Some(id));
-        }
-        assert_eq!(view.object_at(tile(10, 11)), None);
-        assert_eq!(
-            view.insert_object(object(1, tile(11, 9), 1)),
-            Err(PlaceError::Occupied(tile(11, 9)))
-        );
-        assert_eq!(view.insert_object(object(178, tile(127, 0), 2)), Err(PlaceError::OffMap));
-        assert!(view.is_occupied(tile(10, 9), |_| true));
-        assert!(view.edit_object(id, |s| s.dead = true));
-        assert!(view.object(id).unwrap().dead);
-        view.remove_object(id);
-        assert_eq!(view.object_at(tile(10, 10)), None);
-    }
-
-    #[test]
-    fn creatures_keep_arrival_order_per_tile() {
-        let mut view = ParkView::new();
-        let c = |x| Creature {
-            object_type: ObjectType::VISITOR,
-            tile: tile(x, 5),
-            progress: PROGRESS_CENTRE,
-            motion: Motion::Walking(Dir::Se),
-            colours: None,
-        };
-        let a = view.insert_creature(c(5));
-        let b = view.insert_creature(c(6));
-        let d = view.insert_creature(c(5));
-        assert_eq!(view.creatures_on(tile(5, 5)), [a, d]);
-        view.update_creature(b, c(5));
-        assert_eq!(view.creatures_on(tile(5, 5)), [a, d, b]);
-        assert_eq!(view.creatures_on(tile(6, 5)).len(), 0);
-        view.remove_creature(a);
-        assert_eq!(view.creatures_on(tile(5, 5)), [d, b]);
-        assert!(a < b && b < d, "IDs increase");
-    }
-
-    #[test]
-    fn layers_ignore_the_fly_bit() {
-        assert!(Layers(0x20).shows(0xA0));
-        assert!(!Layers(0x10).shows(0xA0));
-        assert!(Layers::ALL.shows_visitors());
-    }
-}
+mod tests;

@@ -122,12 +122,7 @@ pub(crate) fn for_each_live(
 ) {
     let mut after: Option<ObjectId> = None;
     loop {
-        let batch: Vec<ObjectId> = world
-            .state
-            .view
-            .of_type(object_type)
-            .filter(|&id| after.is_none_or(|a| id > a))
-            .collect();
+        let batch: Vec<ObjectId> = world.state.view.of_type_after(object_type, after).collect();
         let Some(&last) = batch.last() else { return };
         for id in batch {
             let live = world

@@ -66,6 +66,10 @@ pub struct Tables {
     /// tables built by hand unless a test sets them.
     pub alien_pictures: Vec<AlienPicture>,
     links: Links,
+    /// Precomputed table-order list of types (avoids allocating per tick).
+    type_list: Vec<ObjectType>,
+    /// Precomputed food-group bitmask per `ObjectType` (indexed by `object_type.0`).
+    food_groups: Vec<u32>,
 }
 
 /// Tree stages and water forms, derived once from the object table.
@@ -124,7 +128,18 @@ impl Tables {
         anims: BTreeMap<ObjectType, AnimDef>,
     ) -> Self {
         let links = Links::new(&objects, &art);
-        Self { objects, art, anims, alien_pictures: Vec::new(), links }
+        let type_list: Vec<ObjectType> =
+            objects.records().iter().map(|r| ObjectType(r.id)).collect();
+        let max_id = objects.records().iter().map(|r| usize::from(r.id)).max().unwrap_or(0);
+        let mut food_groups = vec![0u32; max_id + 1];
+        for r in objects.records() {
+            if let Some(n) = r.body.natural()
+                && let Some(slot) = food_groups.get_mut(usize::from(r.id))
+            {
+                *slot = n.food_groups;
+            }
+        }
+        Self { objects, art, anims, alien_pictures: Vec::new(), links, type_list, food_groups }
     }
 
     pub fn from_game_data(data: &GameData) -> Self {
@@ -162,7 +177,17 @@ impl Tables {
 
     /// Every type in the table, in table order.
     pub fn types(&self) -> impl Iterator<Item = ObjectType> + '_ {
-        self.objects.records().iter().map(|r| ObjectType(r.id))
+        self.type_list.iter().copied()
+    }
+
+    /// Every type in the table as a slice, in table order.
+    pub fn type_list(&self) -> &[ObjectType] {
+        &self.type_list
+    }
+
+    /// The natural food-group bitmask for `object_type` (0 for non-natural / unknown types).
+    pub fn food_groups(&self, object_type: ObjectType) -> u32 {
+        self.food_groups.get(usize::from(object_type.0)).copied().unwrap_or(0)
     }
 
     /// A tree stage's mature stage (the last stage of its line, `plants.md`: next stage 0);

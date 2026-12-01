@@ -9,7 +9,6 @@
 
 use crate::clock::{TICK_MS, TICKS_PER_WEEK};
 use crate::evaluation;
-use crate::object::ObjectType;
 use crate::session::DisasterKind;
 use crate::state::World;
 use crate::subsystem::Subsystem;
@@ -18,8 +17,9 @@ use crate::weekly;
 /// The creature tick: each type with a live individual at its turn, in table order, then
 /// every visitor.
 fn creature_tick(world: &mut World<'_>, subsystems: &mut [Box<dyn Subsystem>]) {
-    let types: Vec<ObjectType> = world.tables.types().collect();
-    for t in types {
+    let count = world.tables.type_list().len();
+    for i in 0..count {
+        let Some(&t) = world.tables.type_list().get(i) else { break };
         if !world.state.view.has_live(t) {
             continue;
         }
