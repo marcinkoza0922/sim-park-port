@@ -443,7 +443,10 @@ A saved park keeps, per message in arrival order (oldest first): the email entry
 deleted and answered flags, and the date text (up to 31 characters). The list is trimmed just
 before it is written (4.2), so the deleted flag is always clear in the game's own saves; a
 loaded message marked deleted, or a loaded mailbox over 19, is dropped at the next look at
-the list. Loading restores the same order (newest first)
+the list. Specifically, the third 32-bit word of each saved `EML ` record stores this **deleted
+flag** (0 or 1, never a declined flag): game-written saves always write 0 because saving trims
+deleted messages beforehand, and a nonzero value on load marks the message deleted so the next
+mailbox refresh drops it (added 2026-11-30, R15; confidence: high). Loading restores the same order (newest first)
 and replaces the current mailbox. The ranger class is saved with the park and its unlocks are
 re-applied on load. Not saved: the evaluation clock, a pending disaster note, *D* and *I*
 (*I* is rebuilt by the load rule in section 2). (confidence: high; the byte layout belongs to

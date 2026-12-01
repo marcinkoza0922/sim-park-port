@@ -439,6 +439,17 @@ Confidence: high for the drawing formula, medium-high for the movement descripti
 - This applies to visitors and to animals (categories 16, 32, 64, and flyers). Plants and
   facilities are never offset or mirrored this way.
 
+**Saved motion and turning codes (`CRET` / `PERS`)** (added 2026-11-30, R15). Both animals and
+visitors share the same low-byte encoding of motion state in saved parks:
+- **Walking (low nibble, bits 0–3, is 0; high nibble, bits 4–7, is 1–4 in clockwise order):**
+  - `1`: walking **NE** (up-right, Δ*x* = 0, Δ*y* = −1; away-facing, side 1 / mirrored);
+  - `2`: walking **SE** (down-right, Δ*x* = +1, Δ*y* = 0; toward-facing, side 0 / as is);
+  - `3`: walking **SW** (down-left, Δ*x* = 0, Δ*y* = +1; toward-facing, side 1 / mirrored);
+  - `4`: walking **NW** (up-left, Δ*x* = −1, Δ*y* = 0; away-facing, side 0 / as is).
+- **Turning (low nibble, bits 0–3, is 1–8; high nibble, bits 4–7, is 0):** the eight quarter-turn
+  states 1–8 of `animals.md` §5 (`1` NE→SE, `2` SE→SW, `3` SW→NW, `4` NW→NE on side 0 / as is;
+  `5` NE→NW, `6` NW→SW, `7` SW→SE, `8` SE→NE on side 1 / mirrored).
+
 Confidence: high.
 
 **Strip drawing (depth sorting).** A creature whose animation definition has `Simple 1` (e.g.
@@ -628,7 +639,16 @@ screen moves the opposite way (pressing "up" makes the trees slide down by 42 px
     first of equally good candidates wins. It stops before the next candidate once a count
     of 4 is found.
   - The origin becomes (*x*, *y* + 12). If no candidate has any land, it's (60, 60).
-  - The saved park's origin on load is 2D's to find. Confidence: medium.
+  - **View origin on loading a saved park** (corrected 2026-11-30, cross-check with R15;
+    confidence: high):
+    - Loading right after launch (**Play a Saved Park** on the main menu, or passing a `.PRK`
+      path on the command line) creates a fresh park view and runs the **exact same 100-candidate
+      random land search** above (fallback `(60, 60)`), drawing from the shared generator just
+      restored from the saved park's `STAT` record.
+    - Loading during an active session (**`Park > Open...`**) reloads the park in place without
+      rebuilding the park view, closing any open card strip and dropping the active tool; the
+      view origin `(*ox*, *oy*)` is **left unchanged** at whatever tile the previous park was
+      scrolled to.
 
 ### 12. Map views
 

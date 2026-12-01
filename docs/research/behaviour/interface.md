@@ -40,7 +40,7 @@ follow it.
 |---|---|---|---|
 | 1 | COMPUTER 1, 0 | 640×480 | Maxis Kids logo (start-up) |
 | 2 | COMPUTER 1, 1 | 640×480 | SimPark title (shown while loading) |
-| 88, 89 | COMPUTER 88, 0–1 | 22×74, 15×74 | rain and temperature bar on the location screen (medium) |
+| 88, 89 | COMPUTER 88, 0–1 | 22×74, 15×74 | rain and temperature tube frames on the location screen (high; corrected 2026-11-30, cross-check with R15) |
 | 92 | COMPUTER 88, 4 | 640×480 | main menu background (four rocks) |
 | 94 | COMPUTER 88, 6 | 640×480 | name and difficulty background |
 | 96 | COMPUTER 88, 8 | 640×480 | park location background (climate map of the USA) |
@@ -119,6 +119,53 @@ what a sound *sounds like* was not checked).
 | 20084 | the new-mail flag starts flashing |
 | 4003 | microphone on an object of kind 4, the CATSNDOGS cheat, and the start of the Kudzu disaster (menu or random; [`plants.md`](plants.md) section 8) (corrected 2026-11-30, cross-check with R5) |
 
+#### Audio playback behaviour (added 2026-11-30, R15)
+
+- **Output format and panning.** The digital mixer is opened in **22,050 Hz, 8-bit mono** (one
+  channel). All audio is strictly mono: there is no stereo panning by map position or otherwise.
+  (confidence: high)
+- **Mixer capacity and channel slots.** The mixer supports up to **6 concurrent voices**, but
+  the game routes every sound through fixed slots that never exceed 4 concurrent voices in normal
+  play (5 in its legacy Windows 3.1 fallback mode):
+  1. **Background music (`BACKGND.DWD`)** — one dedicated voice, memory-mapped from disk and
+     played as a **seamless infinite loop** (priority slightly above normal effects so it is
+     never stolen). Plays while in a park with both Sound and Background Sounds enabled.
+  2. **Fire loop (sound 2005)** — one dedicated voice, preloaded in memory and played as a
+     **seamless infinite loop** while any Fire (190–192) exists in the park and both Sound and
+     Background Sounds are enabled (turning Background Sounds off stops the fire loop as well as
+     the music).
+  3. **Standard effects slot** — a single 32,768-byte buffer used for almost all UI clicks, tool
+     actions, placement/removal sounds, launch-screen sounds, Field Guide calls, Name That Song,
+     and ambient species calls.
+     - If the sound's resource size is **at most 32,768 bytes**, starting it **immediately stops
+       and replaces** whatever was playing in this slot (including restarting the same sound).
+       Two short sound effects never overlap.
+     - If the sound's resource size is **greater than 32,768 bytes**, it does not touch the
+       short-effects slot; instead it spills into the streaming slot if that slot is idle and no
+       voice sequence is active, and is **silently dropped** if the streaming slot is busy.
+  4. **Streaming / speech slot** — a single double-buffered 32,768-byte streaming slot used for
+     Rizzo voice lines, microphone voice reports and visitor remarks, animated-structure sounds,
+     and >32,768-byte effects overflowing from the standard slot.
+     - Starting a standalone sound here **stops and replaces** any standalone sound already
+       playing in this slot (restarting it if it is the same clip).
+     - While a **multi-clip voice sequence** (such as a microphone report or Rizzo sequence) is
+       in progress, non-sequence requests for the streaming slot (including overflowing effects)
+       are **silently dropped** until the sequence finishes.
+  - Because the four slots are independent, background music, the fire loop, one short sound
+    effect, and one speech/long clip **do** play concurrently.
+  - *Legacy fallback mode:* on Windows 3.1 (Win32s), `BACKGND.DWD` is not played; instead, two
+    additional 64 KB ambient-snatch slots trigger short clips from sounds 2000–2004 every 0, 1.7,
+    3.4 or 5.1 s (filling slot 1, then slot 2 if slot 1 is busy, otherwise stopping and replacing
+    slot 1).
+  (confidence: high)
+- **Relative volumes.** Every voice — `BACKGND.DWD`, the fire loop (2005), short effects, and
+  streaming/speech clips — is played at the **same full default mixer gain (100%)**, with no
+  dynamic volume changes or ducking. Any loudness balance between music, fire, voice, and effects
+  comes solely from the PCM amplitudes recorded in the audio data. (Quirk: the short-effect
+  player computes half-volume and a random left/right channel cut for the legacy Windows 3.1
+  ambient slots, but omits the mixer's volume-override flags and runs the mixer in mono, so the
+  mixer ignores those fields and plays them at 100% mono as well.) (confidence: high)
+
 ### Text
 
 All interface strings are embedded in the executable (visible text, quoted below). INI keys
@@ -177,6 +224,8 @@ against the data):
 | 110 | #FFFFBB pale yellow | date and money text |
 | 93 | #E7E3C3 pale beige | park map panel fill |
 | 98, 101 | #775343, #2B1B13 (browns) | park map panel inner and outer border lines |
+| 144 | #FF3300 red-orange | temperature gauge fill on the climate screens (added 2026-11-30, R15) |
+| 210 | #377FAF blue | rainfall gauge fill on the climate screens (added 2026-11-30, R15) |
 | 245 | #1F6B97 blue | background of the map preview on the map choice screen |
 | 253 | #FF00FF | selected-card outline, park map viewport rectangle |
 | 0 | (black on screen; magenta in the file) | text shadow, tooltip text, name text |
@@ -343,9 +392,40 @@ of the region keys below, sound 20073 plays and the region is selected. Selectin
 
 - draws the region's highlight sprite (400 + region) over the map (its hotspot positions it),
 - places the region name (font E, black, centred on the point) at the anchor below,
-- updates the climate gauge panel at (495,180)–(573,284): two halves, "Rain" with "in/yr" on
-  the left and "Temp" with "Hi", "Lo" and "°F" on the right, using bar sprites 88 and 89
-  (values per region, not studied).
+- updates the climate gauge panel at (495,180)–(573,284): hard-coded layout and scaling, shared
+  with the PDA's Change Park Location screen (where it sits at (494,174)–(572,278), offset
+  (+425, +115)–(+503, +219) from the climate map origin). Let (*L*, *T*)–(*R*, *B*) be the panel
+  rectangle (width 78, height 104) and *m* = ⌊(*L* + *R*)/2⌋ its horizontal midpoint (534 on the
+  location screen, 533 in the PDA):
+  - **Tubes:** rain tube sprite 88 (22×74) at (*m* − 24, *T* + 18)–(*m* − 2, *T* + 92), i.e.
+    (510,198)–(532,272) on the location screen; temperature tube sprite 89 (15×74) at
+    (*m* + 2, *T* + 18)–(*m* + 17, *T* + 92), i.e. (536,198)–(551,272).
+  - **Inner fill area:** inset 4 px on all four sides of each tube, so inner top
+    *y*<sub>top</sub> = *T* + 22 (202 on the location screen), exclusive inner bottom
+    *y*<sub>bot</sub> = *T* + 88 (268, last lit row 267), and inner height *H*<sub>in</sub> = 66 px.
+  - **Rain fill (palette index 210):** maps 0 to 60 in/yr linearly across the 66 px inner height
+    using the region's annual rainfall *r* (`clock-and-money.md` Constants):
+    *y*<sub>rain</sub> = *y*<sub>bot</sub> − trunc(66 · *r* / 60), filling
+    (*m* − 20, *y*<sub>rain</sub>)–(*m* − 6, *y*<sub>bot</sub>) (14 px wide, columns 514–527 on
+    the location screen).
+  - **Temperature fill (palette index 144):** maps −30 °F to +100 °F (span 130 °F; stored values
+    20 to 150 in °F + 50 units) linearly across the 66 px inner height using the region's yearly
+    low *t*<sub>lo</sub> and high *t*<sub>hi</sub> in °F (i.e. *L* − 50 and *H* − 50 from
+    `clock-and-money.md`):
+    *y*<sub>lo</sub> = *y*<sub>bot</sub> − trunc(66 · (*t*<sub>lo</sub> + 30) / 130) and
+    *y*<sub>hi</sub> = *y*<sub>bot</sub> − trunc(66 · (*t*<sub>hi</sub> + 30) / 130) (so 0 °F lands
+    at *y* = 268 − trunc(66 · 30 / 130) = 253 on the location screen), filling
+    (*m* + 6, *y*<sub>hi</sub>)–(*m* + 13, *y*<sub>lo</sub>) (7 px wide, columns 540–546).
+  - **Labels:** all drawn in font B (Arial regular, 12 px em), colour 0 (black), no shadow, with
+    the standard 2 px edge inset: `"Rain"` in (*L*, *T*)–(*m* − 2, *T* + 16) right/top;
+    `"in/yr"` in (*L*, *T* + 94)–(*m* − 2, *T* + 112) right/top; `"Temp"` in
+    (*m* + 2, *T*)–(*R*, *T* + 16) left/top; `"°F"` in (*m* + 2, *T* + 94)–(*R*, *T* + 112)
+    left/top. The numeric readouts are drawn beside the bars: rainfall *r* in
+    (*m* − 46, *y*<sub>rain</sub> − 4)–(*m* − 26, *y*<sub>rain</sub> + 4) right/v-centred;
+    *t*<sub>hi</sub> in (*m* + 19, *y*<sub>hi</sub> − 4)–(*m* + 39, *y*<sub>hi</sub> + 4)
+    left/v-centred; *t*<sub>lo</sub> in (*m* + 19, *y*<sub>lo</sub> − 4)–(*m* + 39,
+    *y*<sub>lo</sub> + 4) left/v-centred. `"Hi"` and `"Lo"` strings exist in the executable's
+    text table but are **not** drawn (corrected 2026-11-30, cross-check with R15).
 
 | Region | Name | Mask colour index | Label anchor |
 |---|---|---|---|
@@ -360,7 +440,7 @@ of the region keys below, sound 20073 plays and the region is selected. Selectin
 | 8 | Mediterranean | 156 | (170,255) |
 
 Default region for a new game: 5, Semi-Arid; otherwise the previous choice. Confidence: high
-for the mechanism and table, medium for the gauge layout.
+for the mechanism, table, and gauge layout/formulas (corrected 2026-11-30, cross-check with R15).
 
 ### Park map choice screen
 
@@ -673,7 +753,8 @@ when the pointer leaves. Menus:
 | | Open... | the "Load a Saved Park" dialog; success: the park runs (unpaused) in the park view; a failed load drops back to the main menu; cancelling keeps the current game |
 | | Save... | a save-file dialog titled "Save Your Park"; asks "%s is already an existing file.  Do you want to overwrite it?" before overwriting; "Your park could not be saved to disk.  It is probably write-protected or full." on failure |
 | | Print Certificate | only listed once the player's level is above 3 (Elk Class); prints the certificate (`SIMPARK.SMK`, a BMP) |
-| | Page Setup..., Print... | printing dialogs (not covered) |
+| | Page Setup... | opens the standard Windows Print Setup dialog and saves the chosen printer, paper and margins for both `Park > Print...` and the three PDA print buttons (updated 2026-11-30, R15) |
+| | Print... | opens the custom "SimPark: Print Park" modal dialog to print the entire isometric park as a multi-page colour tiled bitmap poster (details below; updated 2026-11-30, R15) |
 | | Exit | see Exiting |
 | Disasters | Fire, Kudzu, Garbage Dump, Alien Invasion | start that disaster; each is checked while it is in progress |
 | | No Disasters | toggles; checked when disasters are off |
@@ -684,6 +765,30 @@ when the pointer leaves. Menus:
 | About | About SimPark... | opens the credits screen |
 
 Confidence: high for items and their checks; medium for exact loading outcomes.
+
+### Printing the park (`Park > Print...`) (added 2026-11-30, R15)
+
+`Park > Print...` opens a custom modal dialog titled `"SimPark: Print Park"` that prints the
+**entire isometric park map as a tiled, multi-page colour bitmap poster** (rendered directly
+from the isometric park renderer in bands, not a screenshot of the current viewport). The dialog
+shows a miniature preview of the park overlaid with the printable page grid, where clicking a
+page cell toggles whether that page will be printed (unselected pages are shaded grey), along
+with these controls:
+
+- **larger (8.5 x 4 feet)** / **smaller**: selects the poster scale (at 300 DPI, 3× vs 1× pixel
+  scaling; at 180/200/360/400 DPI, 2× vs 1×), recomputing the page grid.
+- **lighten**: lightens every non-black palette colour one-third of the way toward white
+  (*c* ← *c* + ⌊(255 − *c*)/3⌋ per RGB channel) before printing.
+- **print page numbers** (labelled `"print page pumbers"` in the original dialog): stamps each
+  page's sequential number in its top-left corner.
+- **select all** / **select none**: enables or disables every page in the grid.
+- **setup...**: opens the standard Windows Print Setup dialog (`Park > Page Setup...`) and
+  recomputes the page grid for the chosen printer/paper.
+- **print** / **cancel**: clicking **print** mutes game sound, displays a modal
+  `"SimPark: Printing Progress"` window with a Cancel button, and prints each selected page as
+  its own print job (`SimPark Park <n>`), skipping completely blank interior bands.
+
+Confidence: high.
 
 ### Exiting
 
@@ -701,9 +806,35 @@ OK/Cancel warning. Ctrl+V anywhere shows "Version 1.0000" in a plain box. Confid
 
 ### Keyboard
 
-The game reacts only to typed characters. The name screen uses them for the name. Elsewhere,
-the last ten characters typed (upper-cased) are kept, and when they end with one of these words
-its effect happens at once:
+The game window processes **only** Windows character messages — it does not handle key-down or
+key-up messages, defines no accelerator table, and never polls keyboard state (added 2026-11-30,
+R15). Consequently:
+
+- **Non-character keys do nothing anywhere in the game**: arrow keys (`Up`/`Down`/`Left`/`Right`),
+  `Page Up`/`Page Down`, `Home`/`End`, `Insert`/`Delete`, function keys (`F1`–`F12`), and
+  standalone modifier keys never generate character messages and are completely ignored in the
+  park view, park map, PDA, About screen, and launch screens.
+- **`W`/`A`/`S`/`D`** are ordinary letters with no scrolling or navigation function; they act
+  only as typed text on the Name screen, as a start-up skip key, or as letters in the cheat
+  buffer.
+- **`Escape`** generates a character message (code 27): during start-up it skips the logo/intro
+  video like any other typed key; on the Name screen it plays sound 20072 and is rejected; on
+  in-game screens it enters the cheat buffer and does **not** close the PDA, park map, or About
+  box, nor pause or exit the game.
+- **Menu mnemonics and modal dialogs**: the four top-level menu titles (`Park`, `Disasters`,
+  `Options`, `About`) have no underlined mnemonics, so `Alt`+letter does not open them. Once the
+  `Park` dropdown is opened while the menu bar is visible, its items have standard Windows
+  mnemonics (`M` Minimize, `N` New, `O` Open, `S` Save, `T` Page Setup, `P` Print, `X` Exit);
+  the other three menus have no mnemonics. Standard Windows modal dialogs (message boxes,
+  Open/Save, Print/Page Setup) respond to standard Windows dialog keys while open.
+
+Confidence: high (R15).
+
+For typed characters: the start-up sequence uses any typed character to skip the logo or videos,
+and the name screen uses them for the name (falling through to the handler below if a control
+character such as Ctrl+V is not consumed). Elsewhere, Ctrl+V shows `"Version 1.0000"`, and the
+last ten characters typed (upper-cased) are kept; when they end with one of these words its
+effect happens at once:
 
 | Word | Effect | Confidence |
 |---|---|---|
@@ -847,7 +978,8 @@ Open questions:
   checklist list, field guide navigation, email list/reading/deleting, budget figures, park
   info and its three sub-pages, Name That Song game rules). Only the strings and backgrounds
   are known. Needs a follow-up research task. Answered: `pda.md` (answered 2026-11-30, R11).
-- The climate gauge values per region and how the bars are drawn.
+- ~~The climate gauge values per region and how the bars are drawn.~~ Answered: Park location
+  screen section (answered 2026-11-30, R15).
 - Answered: card sort order (by name) and the frame values 8 and 16 (suitability rating), see
   the card strip section (corrected 2026-11-29, cross-check with R4).
 - Which state of the compass eye shows sprite 9 (observe).
@@ -858,8 +990,9 @@ Open questions:
 - Use of sprites 100–105 (dark category icons, 47×48). Answered: the Identa-Species category
   buttons of categories with nothing left to identify (`pda.md` §1, §4; answered 2026-11-30,
   R11).
-- About screen (scrolling credits) and printing dialogs: not studied. The About screen is
-  answered in `pda.md` §11 (answered 2026-11-30, R11); printing stays open.
+- ~~About screen (scrolling credits) and printing dialogs: not studied.~~ Answered: About screen
+  in `pda.md` §11 (answered 2026-11-30, R11); `Park > Print...` and `Page Setup...` in Printing
+  the park above and the three PDA print buttons in `pda.md` (answered 2026-11-30, R15).
 - Rizzo's on-screen presence (R10). (answered 2026-11-30, R10: `rizzo.md`)
 
 ## Questions from implementation

@@ -363,7 +363,7 @@ Background 303 (static; nothing reacts except the print button).
 | "Animals" | (384,95)–(546,119) | font 5, colour 51, left, top |
 | Plants list | (109,118)–(310,375) | PDA list, *A* 198, *B* 199, text 0, no hover highlighting |
 | Animals list | (331,118)–(532,375) | same |
-| Print | (528,62)–(574,99) | invisible; tooltip "Print Species Checklist"; prints both lists (printing not covered) |
+| Print | (528,62)–(574,99) | invisible; tooltip "Print Species Checklist"; prints a single monochrome text-report page straight to the configured printer (no print dialog; uses `Park > Page Setup...` settings): bold Arial heading `"Species Checklist - <Month> <Year>"`, `"Plants"` and `"Animals"` column headings, and the entries of both lists (stripping any leading icon/control character), splitting either side into two sub-columns if it exceeds 45 entries (updated 2026-11-30, R15; confidence: high) |
 
 Entries: every available natural type (plants: trees, shrubs, grasses and flowers; animals:
 mammals, birds, reptiles and amphibians) that is identified or has a population above 0. The
@@ -548,7 +548,9 @@ Background 308 (the climate map) at the page origin.
   region name (font 14, colour 0, centred on the point) at the anchor relative to the page origin
   (Tropical (380,310), Subtropical (310,210), Maritime (70,60), Continental Warm (310,140),
   Continental Cool (330,90), Semi-Arid (200,200), Arid (140,230), Mountain (110,70),
-  Mediterranean (100,190); add (69,59)), and the rain/temperature gauge at (494,174)–(572,278).
+  Mediterranean (100,190); add (69,59)), and the rain/temperature gauge at (494,174)–(572,278)
+  (exact hard-coded layout, labels, colours 210/144 and scaling formulas in `interface.md` under
+  Park location screen; added 2026-11-30, R15).
   It starts on the park's current region.
 - "Change" (492,355)–(556,391): label font 3, colour 0, centred; tooltip "Change Park Location".
   Shows the confirmation box (no sound).
@@ -582,7 +584,7 @@ Background 309.
 | Plants list | (130,141)–(308,350) | PDA list, *A* 150, *B* 184, text 0, no hover highlighting |
 | Animals list | (335,141)–(513,350) | same |
 | Back | (87,355)–(133,392) | as above |
-| Print | (506,76)–(552,113) | invisible; tooltip "Print Park Census" |
+| Print | (506,76)–(552,113) | invisible; tooltip "Print Park Census"; prints a single monochrome text-report page using the same routine as Print Species Checklist (no print dialog): bold Arial heading `"Park Census - <Month> <Year>"`, `"Plants"` and `"Animals"` headings, and all Plants and Animals list entries (species names and counts, stripping any leading icon/control character), splitting either side into two sub-columns if it exceeds 45 entries (updated 2026-11-30, R15; confidence: high) |
 | legend | skull 346 at (224,366); "I'm starving" (244,366)–(349,384); mouth 345 at (354,366); "I'm being overeaten" (374,366)–(539,384) | labels font 0, colour 0, left, top |
 
 Entries: every available natural type with a population above 0, as "*name* (*count*)" with the
@@ -633,7 +635,7 @@ Background 315. Opening it plays 20047 (the Park Information button) and 20054.
 | "Select the number\|of years to graph:" | (139,358)–(369,399) | font 3, colour 138, multi-line, spacing −3 |
 | Years buttons "1", "5", "10", "50", "100" | (270,367)–(309,390), (329,367)–(368,390), (387,367)–(426,390), (443,367)–(482,390), (497,367)–(536,390) | font 3, colour 0, centred; the chosen one has sprite 329 at its top-left + (3,2), drawn under the number (corrected 2026-11-30, cross-check with R13) |
 | Back | (87,355)–(133,392) | as above |
-| Print | (506,76)–(552,113) | invisible; tooltip "Print Population Graph" |
+| Print | (506,76)–(552,113) | invisible; tooltip "Print Population Graph"; prints a single monochrome vector line-graph page straight to the configured printer (no print dialog; 8 × 10 in monochrome bitmap rendered from a metafile): bold Arial heading `"Population Graphs - <Month> <Year>"`, a labelled 5×5 grid matching the current scale (population on the vertical axis; 1, 5, 10, 50 or 100 years on the horizontal axis), up to 5 plotted species curves distinguished by 5 monochrome line styles (solid, dashed, dotted, dash-dot, dash-dot-dot) rather than colour, and a legend below pairing each selected species' name with its line style (updated 2026-11-30, R15; confidence: high) |
 
 X labels, left to right: for 1 year "12 Mo.|ago", "9", "7", "5", "3", "Now"; for *Y* = 5, 10,
 50 or 100 years "*Y* Yrs.|ago", then ⌊4*Y*/5⌋, ⌊3*Y*/5⌋, ⌊2*Y*/5⌋, ⌊*Y*/5⌋, "Now".
@@ -930,8 +932,9 @@ order at the bottom of the credits; that park-view timers (new-mail flag, ambien
 run while the PDA is up; what stays visible behind the About box.
 
 Open questions:
-- Printing (Print Species Checklist, Park Census, Population Graph, and Page Setup/Print) is not
-  covered.
+- ~~Printing (Print Species Checklist, Park Census, Population Graph, and Page Setup/Print) is not
+  covered.~~ Answered: the three PDA print buttons above and `Park > Print...` / `Page Setup...`
+  in `interface.md` (answered 2026-11-30, R15).
 - The accept effects, pay-on-read emails and the email voices belong to R8 (`events.md`).
 
 ## Questions from implementation
