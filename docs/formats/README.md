@@ -21,4 +21,5 @@ otherwise.
 | `DATA/*.SMK` | Smacker 2 video (public format; 19 files, no audio) | [smk.md](smk.md) | `park_smacker` (port of FFmpeg's) |
 | `DATA/SIMPARK.SMK` | the ranger certificate: a plain 8-bit Windows BMP despite its name | [bmp.md](bmp.md) | `park_formats::bmp` |
 | `SIMPARK.INI` | Windows INI: video directory, archive paths, tutorial | [ini.md](ini.md) | `park_formats::ini` |
+| `SIMPARK.EXE` (`.rsrc`) | PE cursor resources (`RT_GROUP_CURSOR` / `RT_CURSOR`) | [pe-cursor.md](pe-cursor.md) | `park_formats::pe_cursor` |
 | `*.PRK` | saved parks: a reversed-ID chunk file (terrain, money and calendar, individuals, visitors, species histories, email, graph slots) | [prk.md](prk.md) | `park_formats::prk` |
