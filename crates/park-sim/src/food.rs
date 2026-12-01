@@ -18,18 +18,18 @@ use crate::view::ParkView;
 /// The garbage food group's bit.
 pub const GARBAGE_BIT: u32 = 1 << 14;
 
-/// Whether a fixed object of this type marks its tiles with the garbage bit.
-fn marks_garbage(object_type: ObjectType) -> bool {
-    object_type == ObjectType::GARBAGE
-        || object_type == ObjectType::GARBAGE_DUMP
-        || object_type.is_fire()
-}
-
 /// The food mark of `tile`.
+///
+/// Per `hazards.md` §3 / `animals.md` §9 (R14), a 5 × 5 Garbage Dump sets [`GARBAGE_BIT`]
+/// only on its anchor tile `(x₀, y₀ + 4)`, not on the other 24 footprint tiles.
 pub fn marks(tables: &Tables, view: &ParkView, tile: Tile) -> u32 {
     let fixed = view.object_type_at(tile).map_or(0, |t| {
-        let garbage = if marks_garbage(t) { GARBAGE_BIT } else { 0 };
-        tables.food_groups(t) | garbage
+        let garbage = if t == ObjectType::GARBAGE_DUMP {
+            view.object_at(tile).and_then(|id| view.object(id)).is_some_and(|o| o.anchor == tile)
+        } else {
+            t == ObjectType::GARBAGE || t.is_fire()
+        };
+        tables.food_groups(t) | if garbage { GARBAGE_BIT } else { 0 }
     });
     let creatures = view.creatures_on(tile);
     if creatures.is_empty() {

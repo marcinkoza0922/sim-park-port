@@ -21,7 +21,7 @@ use park_sim::{Appearance, AppearanceSide, Command, Event, SnackScene};
 
 use self::clip::Clip;
 use self::layout::{Layout, Video};
-use self::play::{Frame, Part, Picture, Player, Step};
+use self::play::{Part, Picture, Player, Step};
 use self::voice::VoiceChannel;
 use crate::common::Common;
 use crate::sound::{VoiceClip, id};
@@ -61,15 +61,6 @@ impl Peek {
     }
 }
 
-/// What an appearance left on screen (a dismissed snack scene's last frame), cleared on
-/// the park view's next 125 ms frame (or earlier on scroll/overlay; O3d).
-#[derive(Debug)]
-struct Residue {
-    frame: Frame,
-    clear_at: u64,
-    seen: Option<(i32, i32)>,
-}
-
 /// Rizzo's shell state, kept by the park view.
 #[derive(Debug, Default)]
 pub struct RizzoShell {
@@ -79,7 +70,6 @@ pub struct RizzoShell {
     /// A press hit the peek: it ends on the next update.
     clicked: bool,
     appearance: Option<(Player, AppearanceSide)>,
-    residue: Option<Residue>,
     last_update: Option<u64>,
 }
 
@@ -130,7 +120,6 @@ impl RizzoShell {
                     self.voice.say(VoiceClip::Rizzo(*call), c.now, &mut c.sounds);
                 }
                 Event::RizzoAppearance(a) => {
-                    self.residue = None;
                     let player = self.player(a, c);
                     self.appearance = Some((player, a.side));
                 }
@@ -166,21 +155,15 @@ impl RizzoShell {
         self.voice.update(now, &mut c.sounds);
         let mut out = vec![];
         if let Some((player, _)) = &mut self.appearance {
-            let cue = player.update(now);
+            let cue = player.update(now, self.voice.rizzo_busy(now));
             if let Some(clip) = cue.voice {
                 self.voice.say(VoiceClip::Rizzo(clip), now, &mut c.sounds);
             }
             if cue.done {
-                let clear_at = now + u64::from(park_sim::TICK_MS);
-                self.residue =
-                    player.residue().map(|frame| Residue { frame, clear_at, seen: None });
                 self.appearance = None;
                 out.push(Command::RizzoDone);
             }
             return out;
-        }
-        if self.residue.as_ref().is_some_and(|r| now >= r.clear_at) {
-            self.residue = None;
         }
         if let Some(peek) = &mut self.peek {
             peek.elapsed += step;
@@ -192,28 +175,8 @@ impl RizzoShell {
         out
     }
 
-    /// The park view, every update: a leftover frame goes on the park view's next 125 ms
-    /// frame, or sooner on a scroll or an overlay (map, PDA) opening (O3d).
-    pub fn view(&mut self, origin: (i32, i32), overlay: bool) {
-        if let Some(r) = &mut self.residue {
-            match r.seen {
-                None if !overlay => r.seen = Some(origin),
-                Some(o) if o == origin && !overlay => {}
-                _ => self.residue = None,
-            }
-        }
-    }
-
-    /// What an appearance left on screen, if anything (tests, traces).
-    pub fn residue(&self) -> Option<&Frame> {
-        self.residue.as_ref().map(|r| &r.frame)
-    }
-
     /// Draws the peek or Rizzo over the screen.
     pub fn draw(&self, fb: &mut Framebuffer, c: &Common) {
-        if let Some(r) = &self.residue {
-            r.frame.clip.draw(fb, r.frame.frame, r.frame.at.0, r.frame.at.1);
-        }
         if let Some((player, side)) = &self.appearance {
             // The snack scene's last frame outside his area (which speech repaints) and
             // outside the video on screen (the exit paints over it).

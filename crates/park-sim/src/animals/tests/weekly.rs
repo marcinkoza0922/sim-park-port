@@ -134,7 +134,7 @@ fn foraging_eats_plants_and_sets_the_target() {
 }
 
 #[test]
-fn garbage_eaters_eat_litter_which_stays_at_zero() {
+fn garbage_eaters_eat_litter_which_is_removed_at_zero() {
     let mut park = Park::new();
     let mut animals = Animals::default();
     let litter: Vec<ObjectId> =
@@ -145,9 +145,12 @@ fn garbage_eaters_eat_litter_which_stays_at_zero() {
     let bear = park.animal(BEAR, tile(10, 10), Dir::Se);
     park.set_health(bear, 5);
     pass_a(&mut park, &mut animals, BEAR);
-    let left: i32 = litter.iter().map(|&l| park.health(l)).sum();
+    let left: i32 = litter.iter().map(|&l| park.health(l).max(0)).sum();
     assert!(left < 3, "some litter eaten");
-    assert!(litter.iter().all(|&l| park.state.view.object(l).is_some()), "litter stays");
+    assert!(
+        litter.iter().all(|&l| (park.health(l) > 0) == park.state.view.object(l).is_some()),
+        "litter eaten to 0 is removed immediately (R14)"
+    );
     // e = 3 − left of appetite 4.
     let e = 3 - left;
     assert_eq!(park.health(bear), 5 + (2 * e - 4) * 3 / 4);

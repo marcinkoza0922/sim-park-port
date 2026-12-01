@@ -109,8 +109,9 @@ fn rat_tile(world: &mut World<'_>, x0: i32, y0: i32) -> Option<Tile> {
     None
 }
 
-/// Pass A for the Garbage Dump: each dump regains its vigor in health, up to its max health.
-/// It never ages, and health 0 doesn't remove it.
+/// Pass A for the Garbage Dump (visited in random species order alongside animals): each
+/// surviving dump regains its vigor in health, up to its max health. It never ages; eating it
+/// down to health 0 removes it immediately (`hazards.md` §3, R14).
 pub fn regain(world: &mut World<'_>) {
     let Some(common) = world.record(ObjectType::GARBAGE_DUMP).map(|r| r.common) else { return };
     let ids: Vec<_> = world.state.view.live_of_type(ObjectType::GARBAGE_DUMP).collect();

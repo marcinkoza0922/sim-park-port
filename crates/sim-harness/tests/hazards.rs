@@ -19,7 +19,8 @@ const SCRIPT: &str = include_str!("../scripts/hazards.sim");
 
 /// The state hash at the end of the hazards scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const HAZARDS_HASH: u64 = 0x8e6b_b7ab_12fa_f8f6;
+/// Updated for R14: Garbage Dump marks `GARBAGE_BIT` only on its anchor tile and vanishes at 0.
+const HAZARDS_HASH: u64 = 0xb44a_51bd_2d63_af38;
 
 /// The Fire Hydrant of the script.
 const HYDRANT: (i32, i32) = (55, 42);

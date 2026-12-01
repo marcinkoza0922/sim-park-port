@@ -24,6 +24,8 @@ mod tests;
 use std::collections::BTreeMap;
 
 pub use census::FoodCensus;
+#[cfg(test)]
+pub(crate) use health::change_health;
 pub use mic::{AnimalReport, animal_report, food_types_present};
 
 use crate::LoadError;

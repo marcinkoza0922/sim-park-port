@@ -24,18 +24,17 @@ pub fn health(world: &World<'_>, id: ObjectId) -> i32 {
     world.state.individuals.get(&id).map_or(0, |i| i32::from(i.health))
 }
 
-/// Changes an individual's health by `delta`, clamped to 0 … its type's maximum. A plant or
-/// animal brought to 0 dies at once (`World::kill` with `death`); Garbage and the Garbage
-/// Dump stay at 0 (`hazards.md` §3). Returns whether the individual is still there.
+/// Changes an individual's health by `delta`, clamped to 0 … its type's maximum. Reaching 0
+/// kills the individual at once (`World::kill` with `death`), including Garbage and the
+/// Garbage Dump (`hazards.md` §3, R14). Returns whether the individual is still there.
 pub fn change_health(world: &mut World<'_>, id: ObjectId, delta: i32, death: Removal) -> bool {
     let Some(object_type) = type_of(world, id) else { return false };
     let record = world.record(object_type);
     let max = record.map_or(0, |r| i32::from(r.common.max_health));
-    let natural = record.is_some_and(|r| r.body.natural().is_some());
     let Some(individual) = world.state.individuals.get_mut(&id) else { return false };
     let h = (i32::from(individual.health) + delta).clamp(0, max);
     individual.health = u8::try_from(h).unwrap_or(0);
-    if h == 0 && natural {
+    if h == 0 {
         world.kill(id, death);
         return false;
     }

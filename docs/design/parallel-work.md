@@ -600,12 +600,12 @@ Same machine budget as wave 2: at most three implementation worktrees building a
 
 ## Wave 4: completeness and other platforms (M8–M9)
 
-**Status: done 2026-11-30.** All four implementation tasks (4A, 4B, 4C, 4D) and both remaining
-reference comparisons (O3c-ref, O3d) are merged into `main`, with O3d's three port bugs fixed
-and O3c's `.PRK` `STAT +0x29` No Disasters flag wired into `park-formats`, `park-tool`, and
-`park-sim`. Two open spec questions remain for a future short research check (R14): `hazards.md`
-question 3 (Garbage Dump vanishing at health 0 and health recovery timing) and `rizzo.md`
-question 5 (dismissed snack-scene `2703` blocking/redraw mechanism).
+**Status: done 2026-11-30.** All four implementation tasks (4A, 4B, 4C, 4D), both remaining
+reference comparisons (O3c-ref, O3d), and the R14 research/sync pass (4E) are merged into
+`main`: O3d's three port bugs are fixed, O3c's `.PRK` `STAT +0x29` No Disasters flag is wired
+into `park-formats`, `park-tool`, and `park-sim`, and R14's reviewed answers (Garbage/Garbage
+Dump removal at health 0, anchor-only dump food mark, Rizzo post-step voice wait and immediate
+teardown redraw) are implemented and tested.
 
 **Goal (M8–M9 exit):** `.PRK` parks saved by the original game load and play cleanly in
 `park-game` and `sim-harness`; the Elk ranger certificate exports to PNG; the player has

@@ -307,16 +307,17 @@ screens where no park is open, `Event::CloseRequested` quits immediately.
   final redraw (R13, `rizzo.md` question 3; only `CATFLY01` reaches outside his area, and
   `JUMPDIS1`'s rectangle covers all of it). The exit clears Rizzo first, which looks the same
   as the original's composing over the park captured before the appearance.
-- **Dismissal**: any press before the exit starts (one made during a pause counts when the
-  pause ends) cuts to the farewell 2200 + *a* with its built-in script, then the end, with no
-  exit video or sound; further presses are ignored. The snack scene can't be stopped (R13,
-  `rizzo.md` question 4): a press during it gets the farewell in full while the scene is held
-  (its frame stays outside his area), then the park view is redrawn, the scene plays its
-  remaining frames, 2703's sound plays with no picture, and after the 250 ms pause the
-  appearance ends without a redraw. Its last frame then stays over the park view
-  (`RizzoShell::residue`) until the park view next redraws there, which the port takes as
-  the view scrolling or an overlay (map, PDA, About box) opening; the original's own
-  redraws of that area aren't specified. (Before 3H the port stopped the scene at once.) Keys are ignored while he speaks; during a peek they
+- **Dismissal**: any press before the exit starts (one made during a pause or voice wait
+  counts when it ends) cuts to the farewell 2200 + *a* with its built-in script, then the
+  end, with no exit video or sound; further presses are ignored. The snack scene can't be
+  stopped (R13/R14, `rizzo.md` questions 4–5): a press during it gets the farewell in full
+  while the scene is held (its frame stays outside his area), then the park view is redrawn,
+  the scene plays its remaining frames, 2703's sound plays with no picture while the
+  post-step voice wait blocks until its audio finishes (`~3.83 s` with Sound On; `0 ms` with
+  Sound Off or while a microphone report holds the voice channel), the 250 ms pause runs,
+  and teardown immediately redraws the full park view (no lingering residue). Every speaking
+  step likewise waits for any still-playing voice clip to finish before advancing (`rizzo.md`
+  §8, R14). Keys are ignored while he speaks; during a peek they
   reach the cheat buffer, and a RIZME appearance plays over the peek, which resumes after.
 - **The clock stall** (`park/rizzo_stall.rs`): while a peek or an appearance is on screen
   the park view runs no frames (no ticks, scrolling or ambient checks) and the time

@@ -549,11 +549,14 @@ Decisions:
   groups meet the attacker's; the damage draw is made once an opponent is found, even if it
   is then capped to 0. Both losses are starvation.
 - **Eating** lowers the individual's health, records predation on the eaten type, and kills
-  a plant or animal at 0 through `World::kill(id, Removal::Eaten)` (a dead plant then, which
-  3A's revival handles). Garbage and the Garbage Dump stay at health 0 (`hazards.md` §3).
-  Other deaths are `Removal::Died`; a jumping fish vanishing is `Removal::Sim`.
+  any individual at 0 through `World::kill(id, Removal::Eaten)` (a dead plant then, which
+  3A's revival handles; Garbage and the Garbage Dump are removed immediately, clearing their
+  full footprint, per `hazards.md` §3 / R14). Other deaths are `Removal::Died`; a jumping
+  fish vanishing is `Removal::Sim`.
 - **Food marks** are the core's derived ones (`food.rs`): the eater's own groups are on its
-  own tile, as in the original, so a cannibal-capable animal examines its own tile.
+  own tile, as in the original, so a cannibal-capable animal examines its own tile. Per
+  `hazards.md` §3 / `animals.md` §9 (R14), a 5 × 5 Garbage Dump sets `GARBAGE_BIT` only on
+  its anchor tile `(x₀, y₀ + 4)`, not on the other 24 footprint tiles.
 - **The food-shortage halving** (`objects.md` quirks; `animals.md` question 1, answered by
   R13): the diet's balance is Σ (supply − demand) over the diet's groups 0–15 (14 and 15
   included, fish not) from the last census, kept as an unsigned 32-bit wrapping sum and
@@ -1067,7 +1070,7 @@ Scenario hashes re-recorded: every one for save version 5. M4 (`0x4376_86b4_d76f
 unchanged, see "sim-harness"). Visitors (`0x8b07_df95_6a6f_bce3`): the park has no natural
 species, so the promotion's Rizzo rating is 0 instead of 1, which re-sorts Rizzo's sources
 from the first evaluation. Plants (`0x6e74_9565_3d18_2d02`), animals
-(`0x13c7_c3e2_4bb8_a125`), mail (`0xffda_2916_b4f2_4970`), hazards (`0x8e6b_b7ab_12fa_f8f6`)
+(`0x13c7_c3e2_4bb8_a125`), mail (`0xd942_d261_de40_825d`), hazards (`0xb44a_51bd_2d63_af38`)
 and Rizzo (`0x5c6f_1f56_65db_49d6`): the halving coin's new place shifts the draws as soon
 as a lone attracted arrival breeds short of food (checked by reverting the change: these
 five then match the old play). Loosened, not re-tuned: the mail scenario's mailbox at the
@@ -1426,7 +1429,8 @@ grove of twelve elms and a meadow of daisies and bluebells with three cottontail
 deer; a path of 31 tiles with a swingset, an outhouse, a slide, a bench, a picnic table and a
 hot dog stand on it, a trash can and a gazebo, and a bench a week for ten weeks to queue
 visitors; Rizzo on and his peeks unanswered; a fire from the Disasters menu at step 110;
-random disasters on. Hash `0x42bb_8bc5_3304_7ee8`. On it the visitors make 39 visits and
+random disasters on. Hash `0x8bcf_7c6c_e1f4_b676` (updated for R14: Garbage/Garbage Dump
+removal at health 0 and anchor-only dump food mark). On it the visitors make 39 visits and
 pay $90 at each year-end, the flowers grow to about 235 bluebells and 145 daisies, most elm
 saplings die and many revive (14 saplings and 4 poles at the end), about twenty species arrive and several breed, seven
 messages arrive, Rizzo makes two tries of six peeks, and the fire takes the swingset.

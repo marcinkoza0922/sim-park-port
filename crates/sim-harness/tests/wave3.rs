@@ -19,7 +19,8 @@ const SCRIPT: &str = include_str!("../scripts/wave3.sim");
 
 /// The state hash at the end of the scenario. Update it (saying why in the commit and in
 /// `docs/design/sim.md`) only when a rule change is meant to change the scenario's outcome.
-const WAVE3_HASH: u64 = 0x42bb_8bc5_3304_7ee8;
+/// Updated for R14: Garbage and Garbage Dump are removed immediately when eaten to health 0.
+const WAVE3_HASH: u64 = 0x8bcf_7c6c_e1f4_b676;
 
 /// The last calendar step.
 const END: u32 = 250;

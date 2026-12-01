@@ -76,7 +76,11 @@ fn the_dump_regains_its_vigor_and_goes_with_the_water_tool() {
     let mut s = sim();
     s.apply(Command::StartDisaster(DisasterKind::GarbageDump));
     let id = s.view().of_type(DUMP).next().unwrap();
-    s.state.individuals.get_mut(&id).unwrap().health = 0;
+    let anchor = s.view().object(id).unwrap().anchor;
+    let non_anchor = Tile::new(anchor.x() + 2, anchor.y() - 2).unwrap();
+    assert_eq!(s.food_marks(anchor), crate::GARBAGE_BIT, "R14: anchor tile marked");
+    assert_eq!(s.food_marks(non_anchor), 0, "R14: non-anchor dump tiles unmarked");
+    s.state.individuals.get_mut(&id).unwrap().health = 50;
     let mut subsystems = std::mem::take(&mut s.subsystems);
     let mut world = crate::World::new(&s.tables, &mut s.state);
     for sub in &mut subsystems {
@@ -84,15 +88,36 @@ fn the_dump_regains_its_vigor_and_goes_with_the_water_tool() {
     }
     assert_eq!(s.individual(id).unwrap().health, 200, "+200, capped at 200");
     s.subsystems = subsystems;
-    let anchor = s.view().object(id).unwrap().anchor;
     s.apply(Command::Bulldoze { tile: anchor, target: None });
     assert_eq!(s.view().of_type(DUMP).count(), 1, "can't be bulldozed");
-    s.apply(Command::Place {
-        object_type: WATER,
-        tile: Tile::new(anchor.x() + 2, anchor.y() - 2).unwrap(),
-    });
+    s.apply(Command::Place { object_type: WATER, tile: non_anchor });
     assert_eq!(s.view().of_type(DUMP).count(), 0);
     assert!(!s.is_occupied(anchor));
+}
+
+#[test]
+fn eating_garbage_or_dump_to_zero_removes_it_immediately() {
+    let mut s = sim();
+    s.apply(Command::StartDisaster(DisasterKind::GarbageDump));
+    let dump_id = s.view().of_type(DUMP).next().unwrap();
+    let dump_tiles: Vec<Tile> = s.view().object(dump_id).unwrap().tiles().collect();
+    assert_eq!(dump_tiles.len(), 25);
+    let anchor = s.view().object(dump_id).unwrap().anchor;
+    let g_tile = Tile::new(1, 1).unwrap();
+    let g_id = {
+        let mut world = crate::World::new(&s.tables, &mut s.state);
+        world.spawn_fixed(crate::ObjectType::GARBAGE, g_tile, crate::OnAdded::Skip).unwrap()
+    };
+    {
+        let mut world = crate::World::new(&s.tables, &mut s.state);
+        assert!(!crate::animals::change_health(&mut world, dump_id, -200, Removal::Eaten));
+        assert!(!crate::animals::change_health(&mut world, g_id, -15, Removal::Eaten));
+    }
+    assert_eq!(s.view().of_type(DUMP).count(), 0);
+    assert!(dump_tiles.iter().all(|&t| !s.is_occupied(t) && !s.is_developed(t)));
+    assert_eq!(s.food_marks(anchor), 0);
+    assert_eq!(s.view().of_type(crate::ObjectType::GARBAGE).count(), 0);
+    assert!(!s.is_developed(g_tile));
 }
 
 #[test]

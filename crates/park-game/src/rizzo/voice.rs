@@ -53,6 +53,12 @@ impl VoiceChannel {
         self.playing.filter(|&(_, end)| now < end).map(|(c, _)| c)
     }
 
+    /// Whether a non-report voice clip is still playing (`rizzo.md` §8, R14: post-step voice
+    /// wait blocks only on Rizzo's own clip, not when Sound is Off or a report holds the channel).
+    pub fn rizzo_busy(&self, now: u64) -> bool {
+        !self.report && self.playing(now).is_some()
+    }
+
     /// The sound service: every 50 ms, an idle channel starts the report's next clip.
     pub fn update(&mut self, now: u64, sounds: &mut Sounds) {
         if now < self.next_service {

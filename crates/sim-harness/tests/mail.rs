@@ -15,7 +15,8 @@ const SCRIPT: &str = include_str!("../scripts/mail.sim");
 
 /// The state hash at the end of the mail scenario. Update it (saying why in the commit) only
 /// when a rule change is meant to change the scenario's outcome.
-const MAIL_HASH: u64 = 0xffda_2916_b4f2_4970;
+/// Updated for R14: Garbage and Garbage Dump are removed immediately when eaten to health 0.
+const MAIL_HASH: u64 = 0xd942_d261_de40_825d;
 
 #[expect(clippy::unwrap_used, reason = "test helper: failing is the point")]
 fn load() -> Option<Tables> {
