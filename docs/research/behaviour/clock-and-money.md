@@ -163,21 +163,23 @@ confirm. (confidence: high for the formula, low for the meaning)
 
   (confidence: medium for the constants and unit counts)
 
-**Order of events in one week** (the step counter *s* is incremented at the end):
+**Order of events in one week** (the step counter *s* is incremented at the end; saved-park
+`STAT` weekly pass phase numbering 0–7 added 2026-11-30, R15; confidence: high):
 
-1. Wait until at least 5000 ms after the previous week started.
-2. Climate update: recompute *T*, the vegetation state and the cold level for the current *t*.
-3. Per-species passes, each visiting every species present in the park in a random order:
-   pass A for all; pass B for the tree species only (tree growth, see
-   [`plants.md`](plants.md); corrected 2026-11-30, cross-check with R5); pass C **only in the first week of each
-   month** (*w* = 0), the monthly update; pass D for all.
-4. Two park-wide updates.
-5. A final per-species pass over all species.
-6. *s* ← *s* + 1. If the new *s* is a multiple of 48 (the first week of January), apply the
-   **year-end budget** (below) immediately.
+| Phase | What runs |
+|---|---|
+| 0 | Wait until at least 5000 ms after the previous week started, then run the **climate update** (recompute *T*, vegetation state and cold level for the current *t*). Also the initial state of a new park and the idle state between weeks. |
+| 1 | **Pass A** (health & feeding) over every present species in random order. |
+| 2 | **Pass B** (tree growth; [`plants.md`](plants.md)) over present tree species only, in random order. |
+| 3 | **Pass C** (monthly reproduction) over present species in random order — runs **only in the first week of each month** (*w* = 0, i.e. (*s* mod 48) mod 4 = 0), otherwise skipped straight to phase 4. |
+| 4 | **Pass D** (aging & old-age death) over every present species in random order. |
+| 5 | **First park-wide update**: ages every visitor by 1 week with a 2% chance each to drop Garbage, then updates every Garbage item (cleared near trash cans, or 1% chance to spawn a Rat). |
+| 6 | **Second park-wide update**: places one queued arrival from the deferred-spawn queue (if non-empty), spawns 0–2 jumping fish (types 206–207) on visible water tiles, and rebuilds the 4×4-tile regional density tables and food-web supply/demand totals. |
+| 7 | **Final per-species pass** over all 207 object-table types in random order (population history sample & cause-tally fold). When all 207 types finish, the phase wraps from 7 back to 0, *s* ← *s* + 1, if the new *s* is a multiple of 48 (first week of January) the **year-end budget** (below) runs immediately, and the 5000 ms floor is armed. (Because phase 7 holds 207 work units vs only a handful for phases 0–6 in a small park, saves made during a week's ~4.5 s work window almost always record phase 7.) |
 
-Because of the batching, step 6 (when the date display changes) comes about 4–5 s *after*
-step 2 of the same week, close to the end of the 5 s window, not at its start.
+Because of the batching, the step increment at the end of phase 7 (when the date display changes)
+comes about 4–5 s *after* phase 0 of the same week, close to the end of the 5 s window, not at
+its start.
 
 The contents of the passes belong to other subsystems (growth, animals, visitors). For this
 spec, what matters is that monthly logic runs on week 0 of each month, and that the year-end

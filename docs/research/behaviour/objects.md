@@ -205,6 +205,27 @@ Check is "the archive has a non-empty entry with that ID". (confidence: high for
 scheme and which images exist; medium for the season and dead labels, see
 [Image selection](#image-selection))
 
+**Species status and resource flag byte (`NSPC` saved flags)** (added 2026-11-30, R15). Each
+species keeps an 8-bit run-time flag byte that is written verbatim when saving a park (`NSPC`
+record):
+
+| Bit | Mask | Meaning |
+|---|---|---|
+| 7 | `0x80` | available / buyable (card picture 8000 + *N* exists; also updated by ranger-class unlocks and `MERRYMERRY`) |
+| 6 | `0x40` | has winter sprite (7000 + *N* exists) |
+| 5 | `0x20` | has autumn sprite (6000 + *N* exists) |
+| 4 | `0x10` | has dead sprite (4000 + *N* exists) |
+| 3 | `0x08` | has animation definition (30000 + 50 · *N* exists) |
+| 2 | `0x04` | has ambient call sound (21000 + *N* exists) |
+| 1 | `0x02` | unused (always 0; never read or written) |
+| 0 | `0x01` | identified via Identa-Species |
+
+Because bits 2–7 are derived from the `.SPD` archives at program start-up (and bit 7 is
+recomputed from the saved ranger class when `STAT` loads), only bit 0 is per-park mutable state.
+Loading a saved park therefore preserves bits 2–7 from start-up and restores **only bit 0** (and
+rebuilds the session's identification count from the species whose bit 0 is set). (confidence:
+high)
+
 ### Animation definitions (type 1)
 
 Text, one keyword per line, `;` starts a comment. Group ID = 30000 + 50 · *N*. The first word
