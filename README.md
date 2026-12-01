@@ -1,77 +1,133 @@
-# SimPark Source Port (`sim-park-port`)
+# SimPark Source Port
 
-A clean-room source port of **SimPark** (Maxis, 1996) written in Rust.
+A clean-room, open-source Rust port of **SimPark** (Maxis, 1996) that lets you play the classic
+park-building and ecology game natively on modern **Linux**, **Windows**, and **macOS** — no
+Windows 95 VM, DOSBox, or Wine required.
 
-This repository contains no original game code, art, sound, video, or text. You supply the
-original SimPark game files; the port reads all assets from them and runs natively on modern
-64-bit systems.
+> **Bring your own game files:** This project contains **no** original game code, sprites, sounds,
+> music, video, or text. You need a copy of the original 1996 SimPark files; the port reads all
+> game assets directly from them.
 
-## Features
+---
 
-- **Full deterministic simulation** (`park-sim`): plants, trees with growth stages, animals and food
-  webs, seasons and regional climates, park visitors, random events, hazards (fire, garbage,
-  kudzu, aliens), and Rizzo's park evaluations.
-- **Faithful 8-bit palette rendering** (`park-render`, `park-platform`): draws to an 8-bit indexed
-  framebuffer presented via `wgpu` + `winit` with crisp integer or fill-window fit scaling,
-  letterboxing, a **resizable park view** (D6) that expands the visible park area on larger
-  windows, and an optional native-DPI `egui` overlay pass.
-- **Complete PDA**: Identa-Species, checklist, Field Guide encyclopedia, email, budget, Park
-  Information, Name That Song, and About/credits, plus PNG export for the park view and PDA
-  printable pages (`Park > Print...` and PDA print buttons).
-- **Rizzo**: Smacker video playback (`park-smacker`), mouth and gesture scripts, spoken voice
-  reports, and microphone queries.
-- **Audio and streaming music** (`park-audio`): deterministic fixed-point integer mixer for sound
-  effects and Rizzo's voice, streamed looping `BACKGND.DWD` music via `cpal`, and independent
-  effects/music bus volume controls.
-- **Saved parks & certificates**: portable Save/Open picker supporting both versioned `.spk` saves
-  and importing original `.PRK` saved parks, plus **Elk Ranger Certificate** PNG export.
-- **Desktop polish**: native-DPI **Options › Settings…** window (`egui`), Arrow/WASD keyboard
-  viewport scrolling, persistent `config.ini` settings, and original custom tool cursors decoded
-  from `SIMPARK.EXE`.
+## Quick Start (Prebuilt Releases)
 
-## Quick Start
+### 1. Download a release
 
-### 1. Supply the original game files
+Grab the archive for your platform from the
+[**Releases**](https://github.com/marcinkoza0922/sim-park-port/releases) page:
 
-Copy or symlink your original SimPark installation directory to `SIMPARK/` at the repository root
-(git-ignored), or point the port at it with `SIMPARK_DIR` or `--game-dir`. File lookup is
-case-insensitive.
+| Platform | Architecture | Archive |
+|---|---|---|
+| **Linux** | x64 (`x86_64`) | `sim-park-port-<version>-linux-x86_64.tar.gz` |
+| **Linux** | ARM64 (`aarch64`) | `sim-park-port-<version>-linux-aarch64.tar.gz` |
+| **Windows** | x64 (`x86_64`) | `sim-park-port-<version>-windows-x86_64.zip` |
+| **Windows** | ARM64 (`aarch64`) | `sim-park-port-<version>-windows-aarch64.zip` |
+| **macOS** | Apple Silicon (`aarch64`) | `sim-park-port-<version>-macos-aarch64.tar.gz` |
+
+### 2. Add your original SimPark files
+
+Extract the release archive, then copy (or symlink) your original SimPark installation folder as
+`SIMPARK/` right next to the `sim-park-port` executable — or drop `sim-park-port` directly into
+your existing SimPark folder. File lookup is case-insensitive.
 
 ```text
 SIMPARK/
-├── SIMPARK.SPD
-├── SOUNDZ.SPD
-├── COMPUTER.SPD
-├── RIZZO.SPD
 ├── BACKGND.DWD
 ├── SIMPARK.INI
-├── SIMPARK.EXE     (optional: used for custom tool cursors)
-└── ...             (Smacker .SMK videos, etc.)
+├── SIMPARK.EXE     (optional: enables original custom tool cursors)
+└── DATA/
+    ├── SIMPARK.SPD
+    ├── SOUNDZ.SPD
+    ├── COMPUTER.SPD
+    ├── RIZZO.SPD
+    └── *.SMK       (Smacker intro and Rizzo videos)
 ```
 
-### 2. Build and run
+You can also point the game anywhere on disk with `--game-dir /path/to/SIMPARK` or the
+`SIMPARK_DIR` environment variable.
 
-On Linux, install the ALSA development headers (`libasound2-dev` on Debian/Ubuntu,
-`alsa-lib-devel` on Fedora) for live audio, or pass `--no-default-features` to build without
-`cpal` sound output.
+### 3. Play!
+
+Run `sim-park-port` (or `sim-park-port.exe` on Windows):
 
 ```sh
-# Run from the workspace root (uses ./SIMPARK or $SIMPARK_DIR)
-cargo run --release
+# Launch normally (auto-detects ./SIMPARK, $SIMPARK_DIR, or SIMPARK/ next to the binary)
+./sim-park-port
 
-# Or run the park-game crate directly with an explicit game directory
-cargo run --release -p park-game -- --game-dir /path/to/SIMPARK
+# Point to a specific game directory
+./sim-park-port --game-dir /path/to/SIMPARK
 
-# Open a saved park (.spk or original .PRK) directly, skipping the intro
-cargo run --release -- MyPark.spk
+# Jump straight into a saved park (.spk or original 1996 .PRK)
+./sim-park-port MyPark.spk
 ```
 
-### Command-line flags
+<details>
+<summary><strong>Platform notes (macOS Gatekeeper &amp; Linux audio)</strong></summary>
+
+- **macOS:** Release builds are not Apple-notarized. If macOS blocks launching the downloaded
+  binary, remove the quarantine attribute once from Terminal:
+  ```sh
+  xattr -dr com.apple.quarantine ./sim-park-port
+  ```
+- **Linux:** Audio output uses ALSA (`libasound2`, installed by default on most desktop Linux
+  distributions). Pass `--mute` if running on a headless system without audio.
+
+</details>
+
+---
+
+## What's Included
+
+- **Complete SimPark simulation** — plants, trees with multi-stage growth, animals and food webs,
+  regional climates and seasons, park visitors, random events, hazards (fire, garbage, kudzu,
+  aliens), and Rizzo's evaluations.
+- **Faithful 8-bit visuals on modern displays** — renders to the original 8-bit indexed palette
+  framebuffer via `wgpu` + `winit`, with crisp **integer** or **fit-to-window** scaling,
+  fullscreen mode, original custom tool cursors decoded from `SIMPARK.EXE`, and an optional
+  **resizable park view** that shows more of your park on larger monitors.
+- **Full PDA & Rizzo** — Identa-Species, Species Checklist, Field Guide encyclopedia, Email,
+  Budget, Park Information (Census & Population Graphs), Name That Song, Smacker video playback,
+  spoken voice reports, and microphone queries.
+- **Audio & streaming music** — fixed-point mixer for sound effects and Rizzo's voice, looping
+  `BACKGND.DWD` background music, and separate effects/music volume sliders.
+- **Saves & PNG exports** — built-in Save/Open picker supporting both modern `.spk` saves and
+  importing original 1996 `.PRK` saved parks, plus PNG export for the park view
+  (**Park › Print…**), PDA printable reports, and your **Elk Ranger Certificate**.
+- **Modern quality-of-life touches** — native-DPI **Options › Settings…** menu (`egui`),
+  **Arrow / WASD** viewport scrolling, **mouse-wheel scrolling** in PDA lists and the file picker,
+  menu bar hover highlighting, and persistent `config.ini` preferences.
+
+---
+
+## Controls & Settings
+
+- **Pan the park:** click/drag the minimap, edge-scroll, or use **Arrow keys** / **WASD** (WASD
+  can be toggled in Settings).
+- **Scroll lists:** use the scrollbar arrows, drag the scrollbar thumb, or spin the **mouse wheel**
+  inside PDA lists (Identa-Species, Checklist, Email, Census, Population Graphs) and the Save/Open
+  file picker.
+- **Settings menu:** open **Options › Settings…** in the top menu bar to adjust scaling mode
+  (`Integer` / `Fit`), fullscreen, resizable park view, WASD scrolling, and independent Effects /
+  Music volume sliders.
+
+Settings are saved automatically in `config.ini` (CLI flags override saved values for that run):
+
+- **Linux:** `$XDG_CONFIG_HOME/simpark/config.ini` (default `~/.config/simpark/config.ini`)
+- **macOS:** `~/Library/Application Support/SimPark/config.ini`
+- **Windows:** `%APPDATA%\SimPark\config.ini`
+
+Supported keys: `game_dir`, `save_dir`, `scale`, `scaling` (`integer` or `fit`), `fullscreen`,
+`sound_off`, `music_off`, `rizzo_off`, `resizable_park_view`, `wasd_scroll`, `effects_volume`
+(`0`–`100`), `music_volume` (`0`–`100`).
+
+<details>
+<summary><strong>Command-line flags</strong></summary>
 
 | Flag / Argument | Description |
 |---|---|
 | `[SAVED_PARK]` | Saved park (`.spk` or `.PRK`) to open immediately, skipping the start-up sequence |
-| `--game-dir <DIR>` | Path to the original SimPark files (default: `$SIMPARK_DIR`, then `./SIMPARK`) |
+| `--game-dir <DIR>` | Path to the original SimPark files (default: `$SIMPARK_DIR`, `./SIMPARK`, or next to the binary) |
 | `--save-dir <DIR>` | Directory used by Save / Open dialogs (default: current working directory) |
 | `--scale <N>` | Initial window size as a multiple of 640 × 480 (default: `2`) |
 | `--scaling <integer\|fit>` | Presentation scaling mode: `integer` (sharp pixels, default) or `fit` (fill window) |
@@ -85,79 +141,72 @@ cargo run --release -- MyPark.spk
 | `--trace` | Headless mode: print final screen name and played sounds |
 | `--trace-every <MS>` | Headless mode: log shell time, date, money, events, and sounds every `MS` ms |
 
-### Configuration (`config.ini`)
+</details>
 
-Settings changed in **Options › Settings…**, toggled in the Options menu (Sound Off, Background
-Sounds Off, Rizzo Off), and startup preferences are persisted in `config.ini`. CLI flags override
-values in the file.
+---
 
-- **Linux**: `$XDG_CONFIG_HOME/simpark/config.ini` (or `~/.config/simpark/config.ini`)
-- **macOS**: `~/Library/Application Support/SimPark/config.ini`
-- **Windows**: `%APPDATA%\SimPark\config.ini`
+## Building from Source
 
-Supported keys: `game_dir`, `save_dir`, `scale`, `scaling` (`integer` or `fit`), `fullscreen`,
-`sound_off`, `music_off`, `rizzo_off`, `resizable_park_view`, `wasd_scroll`, `effects_volume`
-(`0`–`100`), `music_volume` (`0`–`100`).
+Requires the Rust toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml) (installed
+automatically by `rustup`). On Linux, install ALSA development headers (`libasound2-dev` on
+Debian/Ubuntu, `alsa-lib-devel` on Fedora) for audio, or pass `--no-default-features` to build
+without live sound output.
 
-## Workspace Tools
+```sh
+# Build and run in release mode
+cargo run --release
 
-- **`park-viewer`**: interactive (and headless `--screenshot`) browser for `.SPD` archives,
-  sprites, frame animations, palettes, and structured/raw text & object-table resources.
+# Or pass an explicit game directory
+cargo run --release -- --game-dir /path/to/SIMPARK
+```
+
+### Workspace Tools & Testing
+
+The repository also includes developer tools for inspecting game archives and running headless
+simulation scripts:
+
+- **`park-viewer`** — browse `.SPD` archives, sprites, animations, palettes, and structured text /
+  object tables:
   ```sh
   cargo run -p park-viewer -- --game-dir /path/to/SIMPARK
   ```
-- **`park-tool`**: command-line inspection and extraction utility (`ls`, `extract`, `sheet`,
-  `wav`, `smk`, `text`, `objects`, `ini`, `prk`).
+- **`park-tool`** — CLI inspector and extractor (`ls`, `extract`, `sheet`, `wav`, `smk`, `text`,
+  `objects`, `ini`, `prk`):
   ```sh
   cargo run -p park-tool -- ls
-  cargo run -p park-tool -- text --check
   ```
-- **`sim-harness`**: headless simulation runner with a line-based scripting language, state dumps,
-  and deterministic replay/hash verification (`scripts/m4.sim`, `scripts/wave3.sim`,
-  `scripts/long_run.sim`).
+- **`sim-harness`** — headless simulation runner for deterministic scripted replays:
   ```sh
   cargo run -p sim-harness -- crates/sim-harness/scripts/m4.sim
   ```
 
-## Development & Testing
-
-The repository uses a pinned Rust toolchain ([`rust-toolchain.toml`](rust-toolchain.toml)) and
-[`cargo-nextest`](https://nexte.st/) for running tests.
+Run the full check suite (uses [`cargo-nextest`](https://nexte.st/)):
 
 ```sh
-# Format check
 cargo fmt --all -- --check
-
-# Clippy across all targets and features (warnings are errors)
 cargo qlint
-
-# Unit and integration tests (pass SIMPARK_DIR to also run game-data sweeps)
 SIMPARK_DIR=/path/to/SIMPARK cargo qtest
 ```
 
-### Target platforms
-
-Designed for modern 64-bit little-endian platforms: **Linux** (`x86_64`, `aarch64`), **Windows**
-(`x86_64`, `aarch64`), **macOS** (`aarch64` / Apple Silicon), and **Android** (`aarch64`). All
-portable crates are cross-checked across these targets in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
-
-### Documentation map
+### Documentation
 
 - [`docs/architecture/overview.md`](docs/architecture/overview.md) — crate structure, layering, and data flow
-- [`docs/design/`](docs/design/) — project goals, constraints, roadmap, and per-subsystem design docs (`sim.md`, `renderer.md`, `game-shell.md`, `pda.md`, `audio.md`, `platform.md`, `video-decoding.md`)
+- [`docs/design/`](docs/design/) — project goals, constraints, roadmap, and per-subsystem design docs
 - [`docs/formats/`](docs/formats/) — byte-level specifications of original file formats (`.SPD`, sprites, `.DWD`, `.SMK`, `.PRK`, `.INI`, object table, text resources, PE cursors)
 - [`docs/research/`](docs/research/) — clean-room behaviour specifications and observation notes
 
+---
+
 ## Licensing & Provenance
 
-- **SimPark source port**: licensed under the **GNU General Public License v3.0 or later**
+- **SimPark source port:** licensed under the **GNU General Public License v3.0 or later**
   ([`LICENSE`](LICENSE)).
-- **`crates/park-smacker`**: licensed under the **GNU Lesser General Public License v2.1 or
+- **`crates/park-smacker`:** licensed under the **GNU Lesser General Public License v2.1 or
   later** ([`crates/park-smacker/LICENSE`](crates/park-smacker/LICENSE)), a Rust port of FFmpeg
   8.1.3's Smacker demuxer and video decoder (see
   [`crates/park-smacker/PROVENANCE.md`](crates/park-smacker/PROVENANCE.md)).
-- **Bundled fonts**: Liberation Sans in `crates/park-game/fonts/` is licensed under the **SIL
-  Open Font License 1.1** ([`crates/park-game/fonts/LICENSE`](crates/park-game/fonts/LICENSE)).
-- **Clean-room policy**: all game logic is implemented from plain-language specifications and data
+- **Bundled fonts:** Liberation Sans in `crates/park-game/fonts/` is licensed under the **SIL Open
+  Font License 1.1** ([`crates/park-game/fonts/LICENSE`](crates/park-game/fonts/LICENSE)).
+- **Clean-room policy:** all game logic is implemented from plain-language specifications and data
   observation following our two-team clean-room process; see
   [`docs/design/goals-and-constraints.md#clean-room-policy`](docs/design/goals-and-constraints.md#clean-room-policy).

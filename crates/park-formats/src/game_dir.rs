@@ -79,16 +79,22 @@ impl GameDir {
         if dir.resolve(MARKER).is_some() { Ok(dir) } else { Err(LocateError::NotGameDir(dir.root)) }
     }
 
-    /// Uses `explicit` if given; otherwise `$SIMPARK_DIR`, then `./SIMPARK`.
+    /// Uses `explicit` if given; otherwise `$SIMPARK_DIR`, `./SIMPARK`, `.`, `<exe_dir>/SIMPARK`,
+    /// then `<exe_dir>`.
     pub fn locate(explicit: Option<&Path>) -> Result<Self, LocateError> {
         if let Some(path) = explicit {
             return Self::new(path);
         }
-        let candidates: Vec<PathBuf> = env::var_os(ENV_VAR)
-            .map(PathBuf::from)
-            .into_iter()
-            .chain([DEFAULT_DIR.into()])
-            .collect();
+        let mut candidates: Vec<PathBuf> =
+            env::var_os(ENV_VAR).map(PathBuf::from).into_iter().collect();
+        candidates.push(DEFAULT_DIR.into());
+        candidates.push(PathBuf::from("."));
+        if let Some(exe_dir) =
+            env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+        {
+            candidates.push(exe_dir.join(DEFAULT_DIR));
+            candidates.push(exe_dir);
+        }
         candidates
             .iter()
             .find_map(|c| Self::new(c.clone()).ok())

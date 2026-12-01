@@ -1,0 +1,168 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v0.1.0)"
+        required: true
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            bin: sim-park-port
+            archive: tar.gz
+          - platform: linux-aarch64
+            target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            bin: sim-park-port
+            archive: tar.gz
+          - platform: windows-x86_64
+            target: x86_64-pc-windows-msvc
+            os: windows-latest
+            bin: sim-park-port.exe
+            archive: zip
+          - platform: windows-aarch64
+            target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            bin: sim-park-port.exe
+            archive: zip
+          - platform: macos-aarch64
+            target: aarch64-apple-darwin
+            os: macos-latest
+            bin: sim-park-port
+            archive: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux audio dev headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev
+
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin sim-park-port
+
+      - name: Package archive (Unix)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="sim-park-port-${{ steps.meta.outputs.tag }}-${{ matrix.platform }}"
+          STAGE="dist/${NAME}"
+          mkdir -p "${STAGE}/licenses"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "${STAGE}/"
+          cp README.md LICENSE "${STAGE}/"
+          cp crates/park-smacker/LICENSE "${STAGE}/licenses/park-smacker-LGPL-2.1.txt"
+          cp crates/park-game/fonts/LICENSE "${STAGE}/licenses/LiberationSans-OFL.txt"
+          tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
+
+      - name: Package archive (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = "sim-park-port-${{ steps.meta.outputs.tag }}-${{ matrix.platform }}"
+          $stage = "dist\$name"
+          New-Item -ItemType Directory -Force -Path "$stage\licenses" | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\${{ matrix.bin }}" "$stage\"
+          Copy-Item "README.md", "LICENSE" "$stage\"
+          Copy-Item "crates\park-smacker\LICENSE" "$stage\licenses\park-smacker-LGPL-2.1.txt"
+          Copy-Item "crates\park-game\fonts\LICENSE" "$stage\licenses\LiberationSans-OFL.txt"
+          Compress-Archive -Path "$stage" -DestinationPath "dist\$name.zip" -Force
+
+      - name: Upload release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist/sim-park-port-*.${{ matrix.archive }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA256 checksums
+        working-directory: dist
+        run: sha256sum sim-park-port-* > SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          NOTES=$(cat <<'EOF'
+          Native 64-bit builds of **SimPark Source Port** for Linux (x64 & ARM64), Windows (x64 & ARM64), and macOS (Apple Silicon).
+
+          > **Note:** Original 1996 SimPark game files are not included. Copy your `SIMPARK/` folder next to the `sim-park-port` executable (or pass `--game-dir /path/to/SIMPARK`) to play. See the included `README.md` for details.
+          EOF
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* \
+              --title "SimPark Source Port ${TAG}" \
+              --notes "${NOTES}" \
+              --generate-notes
+          fi
