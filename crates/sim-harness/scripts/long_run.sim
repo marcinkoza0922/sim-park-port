@@ -1,0 +1,87 @@
+# Multi-decade (25+ years) rich park scenario for determinism and stress testing (M8/4D).
+# Sets up a living park with plants, animals, paths, facilities, mail, Rizzo and disasters on,
+# then runs through 25+ years (1,200+ weeks, 48,000+ ticks).
+seed 1996
+newmap
+newpark "Quarter Century" easy continental-warm
+
+# Three species per category (all suitable in Continental Warm).
+place "American Elm" 30 30
+place "Beech" 32 30
+place "Black Cherry" 34 30
+place "Blueberry" 30 33
+place "Currant" 32 33
+place "Lilac" 34 33
+place "Daisy" 30 36
+place "Bluebell" 32 36
+place "Buttercup" 34 36
+place "Deer" 30 39
+place "Chipmunk" 32 39
+place "Mouse" 34 39
+place "Cottontail" 36 39
+place "Robin" 30 42
+place "Blue Jay" 32 42
+place "Grouse" 34 42
+place "Garter Snake" 30 45
+place "Lizard" 32 45
+place "Newt" 34 45
+
+# Path and facilities for visitors.
+place "Dirt Path" 30 48
+place "Dirt Path" 31 48
+place "Dirt Path" 32 48
+place "Dirt Path" 33 48
+place "Dirt Path" 34 48
+place "Dirt Path" 35 48
+place "Dirt Path" 36 48
+place "Dirt Path" 37 48
+place "Dirt Path" 38 48
+place "Dirt Path" 39 48
+place "Dirt Path" 40 48
+place "Dirt Path" 41 48
+place "Dirt Path" 42 48
+place "Dirt Path" 43 48
+place "Dirt Path" 44 48
+place "Dirt Path" 45 48
+place "Dirt Path" 46 48
+place "Dirt Path" 47 48
+place "Dirt Path" 48 48
+place "Dirt Path" 49 48
+place "Dirt Path" 49 45
+place "Dirt Path" 49 46
+place "Dirt Path" 49 47
+place "Dirt Path" 49 49
+place "Dirt Path" 49 50
+place "Dirt Path" 49 51
+place "Dirt Path" 49 52
+
+place "Swingset" 37 47
+place "Outhouse" 42 47
+place "Slide" 46 50
+place "Bench" 48 52
+place "Picnic Table" 50 50
+place "Hot Dog Stand" 50 46
+place "Trash Can" 39 50
+place "Gazebo" 44 54
+
+# First evaluation promotes the park; read the mail for the award.
+tick 1
+expect evaluations 1
+mail 1 back
+
+# Queue several visitors over the first weeks.
+place "Bench" 30 52
+week
+place "Bench" 32 52
+week
+place "Bench" 34 52
+week
+place "Bench" 36 52
+week
+place "Bench" 38 52
+week
+
+# Run past 25 full years (start step 17 + 1,200 weeks = 1,217 -> 1,220).
+until 1220
+expect step 1220
+dump
