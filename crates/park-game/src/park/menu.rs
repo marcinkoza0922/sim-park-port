@@ -7,7 +7,9 @@ use super::tools::Tool;
 use super::{Overlay, ParkScreen, reactions, send};
 use crate::certificate;
 use crate::common::Common;
+use crate::export;
 use crate::input::Input;
+use crate::pda::PdaAction;
 use crate::save;
 use crate::screen::Next;
 use crate::sound::id;
@@ -76,11 +78,13 @@ impl MenuModel for Model {
             | MenuCmd::New
             | MenuCmd::Open
             | MenuCmd::Save
+            | MenuCmd::Print
             | MenuCmd::Exit
             | MenuCmd::Pause
             | MenuCmd::SoundOff
             | MenuCmd::MusicOff
             | MenuCmd::RizzoOff
+            | MenuCmd::Settings
             | MenuCmd::About
             // 3E: the Disasters menu.
             | MenuCmd::Fire
@@ -88,7 +92,7 @@ impl MenuModel for Model {
             | MenuCmd::GarbageDump
             | MenuCmd::AlienInvasion
             | MenuCmd::NoDisasters => true,
-            MenuCmd::PageSetup | MenuCmd::Print => false,
+            MenuCmd::PageSetup => false,
         }
     }
 
@@ -138,6 +142,7 @@ impl ParkScreen {
 
     /// Starts the exit flow (Park > Exit, or the window being closed).
     pub fn ask_exit(&mut self, c: &Common) {
+        self.kb_scroll.clear();
         let cal = c.sim.view().calendar;
         self.dialog = Some(if cal.year() == 0 && cal.step < 18 {
             Dialog::new("Are you sure you want to exit SimPark?", Buttons::YesNo, Ask::Exit)
@@ -147,7 +152,51 @@ impl ParkScreen {
         });
     }
 
+    pub(super) fn map_press(&mut self, x: i32, y: i32, c: &mut Common) {
+        let camera = self.camera();
+        let Overlay::Map(m) = &mut self.overlay else { return };
+        if !m.geom.panel.contains(x, y) {
+            let layers = m.layers;
+            self.overlay = Overlay::None;
+            send(c, Command::SetScreen(park_sim::Screen::ParkView));
+            send(c, Command::SetLayers(layers));
+        } else if let Some(i) = m.button_at(x, y) {
+            m.toggle(i);
+            m.refresh(c);
+            c.sounds.play(id::MAP_LAYER);
+        } else {
+            m.dragging = true;
+            c.sounds.start_loop(id::SCROLL_LOOP);
+            if let Some(o) = m.drag_to(x, y, &camera, super::MAP) {
+                self.origin = o;
+            }
+        }
+    }
+
+    pub(super) fn pda_press(&mut self, x: i32, y: i32, c: &mut Common) {
+        let action = self.pda.as_mut().map_or(PdaAction::Close, |p| p.press(x, y, c));
+        match action {
+            PdaAction::Stay => {}
+            PdaAction::Close => {
+                self.pda = None;
+                self.overlay = Overlay::None;
+                send(c, Command::SetScreen(park_sim::Screen::ParkView));
+            }
+            PdaAction::Print(page_name) => {
+                if let Some(pda) = &self.pda {
+                    let text = match export::pda_page(pda, page_name, c) {
+                        Ok(path) => format!("{page_name} saved to {}.", path.display()),
+                        Err(err) => format!("Could not save {page_name}: {err}"),
+                    };
+                    self.kb_scroll.clear();
+                    self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
+                }
+            }
+        }
+    }
+
     pub(super) fn menu_command(&mut self, cmd: MenuCmd, c: &mut Common) -> Option<Next> {
+        self.kb_scroll.clear();
         match cmd {
             MenuCmd::Minimize => c.minimize = true,
             MenuCmd::New => {
@@ -165,6 +214,13 @@ impl ParkScreen {
                 let text = match certificate::export(c) {
                     Ok(path) => format!("Certificate saved to {}.", path.display()),
                     Err(err) => format!("Could not save certificate: {err}"),
+                };
+                self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
+            }
+            MenuCmd::Print => {
+                let text = match export::park_view(self, c) {
+                    Ok(path) => format!("Park view saved to {}.", path.display()),
+                    Err(err) => format!("Could not save park view: {err}"),
                 };
                 self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
             }
@@ -192,6 +248,9 @@ impl ParkScreen {
                 c.options.config.rizzo_off = !on;
                 c.save_config();
             }
+            MenuCmd::Settings => {
+                c.settings_open = true;
+            }
             // 3E: a disaster at once (paused or not), and the No Disasters toggle.
             MenuCmd::Fire | MenuCmd::Kudzu | MenuCmd::GarbageDump | MenuCmd::AlienInvasion => {
                 if let Some(kind) = disaster(cmd) {
@@ -206,7 +265,7 @@ impl ParkScreen {
                 self.about = Some(crate::pda::about::About::new(c));
                 send(c, Command::SetScreen(park_sim::Screen::Other));
             }
-            _ => {}
+            MenuCmd::PageSetup => {}
         }
         None
     }
@@ -250,10 +309,10 @@ impl ParkScreen {
             Input::Press(x, y) => d.press(x, y, c.screen(), &c.fonts),
             Input::Char(ch) => d.typed(ch),
             Input::Move(x, y) => {
-                self.menu.pointer(x, y);
+                self.menu.moved(x, y, &c.fonts, &Model::of(c));
                 None
             }
-            Input::Release(..) => None,
+            Input::Release(..) | Input::ScrollKey(..) => None,
         }?;
         let purpose = d.purpose;
         self.dialog = None;
@@ -337,10 +396,13 @@ mod tests {
         assert!(m.checked(MenuCmd::MusicOff));
         assert!(
             m.enabled(MenuCmd::Minimize)
+                && m.enabled(MenuCmd::Print)
+                && m.enabled(MenuCmd::Settings)
                 && m.enabled(MenuCmd::Exit)
                 && m.enabled(MenuCmd::Fire)
                 && m.enabled(MenuCmd::RizzoOff)
         );
+        assert!(!m.enabled(MenuCmd::PageSetup));
         assert!(!m.visible(MenuCmd::PrintCertificate) && !m.enabled(MenuCmd::PrintCertificate));
         let elk = Model { elk: true, ..m };
         assert!(elk.visible(MenuCmd::PrintCertificate) && elk.enabled(MenuCmd::PrintCertificate));

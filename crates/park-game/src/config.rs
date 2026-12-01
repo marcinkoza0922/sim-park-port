@@ -22,6 +22,15 @@ pub struct UserConfig {
     pub music_off: bool,
     pub rizzo_off: bool,
     pub resizable_park_view: bool,
+    /// Presentation scaling mode: `false` = crisp integer scaling (`scaling = integer`),
+    /// `true` = fill-window aspect-preserving scaling (`scaling = fit`).
+    pub scaling_fit: bool,
+    /// Allow W/A/S/D keys to pan the park viewport (arrow keys always pan).
+    pub wasd_scroll: bool,
+    /// Sound-effects bus volume in `0..=100` percent.
+    pub effects_volume: u8,
+    /// Background-music bus volume in `0..=100` percent.
+    pub music_volume: u8,
 }
 
 impl Default for UserConfig {
@@ -35,6 +44,10 @@ impl Default for UserConfig {
             music_off: false,
             rizzo_off: false,
             resizable_park_view: true,
+            scaling_fit: false,
+            wasd_scroll: true,
+            effects_volume: 100,
+            music_volume: 100,
         }
     }
 }
@@ -60,6 +73,10 @@ pub struct EffectiveConfig {
     pub music_off: bool,
     pub rizzo_off: bool,
     pub resizable_park_view: bool,
+    pub scaling_fit: bool,
+    pub wasd_scroll: bool,
+    pub effects_volume: u8,
+    pub music_volume: u8,
 }
 
 impl UserConfig {
@@ -114,6 +131,26 @@ impl UserConfig {
                         cfg.resizable_park_view = b;
                     }
                 }
+                "scaling" => match val.to_ascii_lowercase().as_str() {
+                    "fit" => cfg.scaling_fit = true,
+                    "integer" => cfg.scaling_fit = false,
+                    _ => {}
+                },
+                "wasd_scroll" => {
+                    if let Some(b) = parse_bool(val) {
+                        cfg.wasd_scroll = b;
+                    }
+                }
+                "effects_volume" => {
+                    if let Ok(n) = val.parse::<u8>() {
+                        cfg.effects_volume = n.min(100);
+                    }
+                }
+                "music_volume" => {
+                    if let Ok(n) = val.parse::<u8>() {
+                        cfg.music_volume = n.min(100);
+                    }
+                }
                 _ => {}
             }
         }
@@ -139,6 +176,10 @@ impl UserConfig {
         lines.push(format!("music_off = {}", self.music_off));
         lines.push(format!("rizzo_off = {}", self.rizzo_off));
         lines.push(format!("resizable_park_view = {}", self.resizable_park_view));
+        lines.push(format!("scaling = {}", if self.scaling_fit { "fit" } else { "integer" }));
+        lines.push(format!("wasd_scroll = {}", self.wasd_scroll));
+        lines.push(format!("effects_volume = {}", self.effects_volume.min(100)));
+        lines.push(format!("music_volume = {}", self.music_volume.min(100)));
         lines.push(String::new());
         lines.join("\n")
     }
@@ -176,6 +217,10 @@ impl UserConfig {
             music_off: self.music_off,
             rizzo_off: self.rizzo_off,
             resizable_park_view: self.resizable_park_view,
+            scaling_fit: self.scaling_fit,
+            wasd_scroll: self.wasd_scroll,
+            effects_volume: self.effects_volume.min(100),
+            music_volume: self.music_volume.min(100),
         }
     }
 }
@@ -245,8 +290,16 @@ mod tests {
             music_off: true,
             rizzo_off: true,
             resizable_park_view: false,
+            scaling_fit: true,
+            wasd_scroll: false,
+            effects_volume: 70,
+            music_volume: 40,
         };
         let text = original.format();
+        assert!(text.contains("scaling = fit"));
+        assert!(text.contains("wasd_scroll = false"));
+        assert!(text.contains("effects_volume = 70"));
+        assert!(text.contains("music_volume = 40"));
         let parsed = UserConfig::parse(&text);
         assert_eq!(parsed, original);
     }
@@ -263,8 +316,13 @@ sound_off = yes
 music_off = 0
 rizzo_off = ON
 resizable_park_view = false
+scaling = FIT
+wasd_scroll = off
+effects_volume = 150
+music_volume = notanumber
 malformed line without equals
 scale = 0
+scaling = stretched
 ";
         let cfg = UserConfig::parse(text);
         assert_eq!(cfg.scale, Some(2), "zero scale is ignored");
@@ -272,6 +330,10 @@ scale = 0
         assert!(!cfg.music_off);
         assert!(cfg.rizzo_off);
         assert!(!cfg.resizable_park_view);
+        assert!(cfg.scaling_fit, "invalid 'stretched' does not overwrite 'FIT'");
+        assert!(!cfg.wasd_scroll);
+        assert_eq!(cfg.effects_volume, 100, "volumes above 100 clamp to 100");
+        assert_eq!(cfg.music_volume, 100, "invalid volume keeps default");
         assert_eq!(cfg.game_dir, None);
     }
 
@@ -282,6 +344,9 @@ scale = 0
         let cfg = UserConfig::load(&path);
         assert_eq!(cfg, UserConfig::default());
         assert!(cfg.resizable_park_view);
+        assert!(!cfg.scaling_fit);
+        assert!(cfg.wasd_scroll);
+        assert_eq!((cfg.effects_volume, cfg.music_volume), (100, 100));
         assert!(!cfg.sound_off && !cfg.music_off && !cfg.rizzo_off);
     }
 
@@ -296,6 +361,10 @@ scale = 0
             music_off: false,
             rizzo_off: true,
             resizable_park_view: true,
+            scaling_fit: true,
+            wasd_scroll: false,
+            effects_volume: 60,
+            music_volume: 30,
         };
         let cli = CliOverrides {
             game_dir: Some(PathBuf::from("/from/cli/game")),
@@ -310,6 +379,9 @@ scale = 0
         assert!(eff.fullscreen);
         assert!(eff.sound_off && !eff.music_off && eff.rizzo_off);
         assert!(eff.resizable_park_view);
+        assert!(eff.scaling_fit);
+        assert!(!eff.wasd_scroll);
+        assert_eq!((eff.effects_volume, eff.music_volume), (60, 30));
     }
 
     #[test]

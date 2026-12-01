@@ -9,6 +9,7 @@ mod clock;
 pub mod compass;
 mod draw;
 pub mod extras;
+pub mod kb_scroll;
 pub mod layout;
 pub mod map_window;
 pub mod menu;
@@ -24,6 +25,7 @@ use self::cards::{Memories, Strip};
 use self::clock::SessionSync;
 use self::compass::{Scroll, Zone};
 use self::extras::{CheatBuffer, MailFlag};
+use self::kb_scroll::KbScroll;
 use self::layout::ParkLayout;
 use self::map_window::MapWindow;
 use self::menu::{Ask, FilePurpose};
@@ -69,6 +71,7 @@ pub struct ParkScreen {
     pub strip: Option<Strip>,
     memories: Memories,
     scroll: Option<Scroll>,
+    pub(super) kb_scroll: KbScroll,
     drag: Option<ToolDrag>,
     pub overlay: Overlay,
     /// The open PDA (with [`Overlay::Pda`]).
@@ -115,6 +118,7 @@ impl ParkScreen {
             strip: None,
             memories: Memories::new(),
             scroll: None,
+            kb_scroll: KbScroll::default(),
             drag: None,
             overlay: Overlay::None,
             pda: None,
@@ -161,14 +165,16 @@ impl ParkScreen {
 
     pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
         if self.file_dialog.is_some() {
+            self.kb_scroll.clear();
             return self.file_dialog_input(input, c);
         }
         if self.dialog.is_some() {
+            self.kb_scroll.clear();
             return self.dialog_input(input, c);
         }
         match input {
             Input::Move(x, y) => {
-                self.menu.pointer(x, y);
+                self.menu.moved(x, y, &c.fonts, &menu::Model::of(c));
                 self.moved(x, y, c);
                 None
             }
@@ -180,10 +186,15 @@ impl ParkScreen {
                 }
                 None
             }
+            Input::ScrollKey(key, pressed) => {
+                self.kb_scroll_key(key, pressed, c);
+                None
+            }
             // 3G: keys are ignored while Rizzo speaks.
             Input::Char(_) if self.about.is_some() || self.rizzo.appearing() => None,
             Input::Char(ch) => {
                 if ch == CTRL_V {
+                    self.kb_scroll.clear();
                     let text = format!("SimPark port, version {}", env!("CARGO_PKG_VERSION"));
                     self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
                 } else if let Some(word) = self.cheats.push(ch) {
@@ -240,7 +251,12 @@ impl ParkScreen {
         let model = menu::Model::of(c);
         match self.menu.press(x, y, &c.fonts, &model) {
             MenuPress::Command(cmd) => return self.menu_command(cmd, c),
-            MenuPress::Consumed => return None,
+            MenuPress::Consumed => {
+                if self.menu.open().is_some() {
+                    self.kb_scroll.clear();
+                }
+                return None;
+            }
             MenuPress::NotMine => {}
         }
         if let Some(about) = &self.about {
@@ -252,33 +268,13 @@ impl ParkScreen {
             }
             return None;
         }
-        let camera = self.camera();
-        match &mut self.overlay {
-            Overlay::Map(m) => {
-                if !m.geom.panel.contains(x, y) {
-                    let layers = m.layers;
-                    self.overlay = Overlay::None;
-                    send(c, Command::SetScreen(Screen::ParkView));
-                    send(c, Command::SetLayers(layers));
-                } else if let Some(i) = m.button_at(x, y) {
-                    m.toggle(i);
-                    m.refresh(c);
-                    c.sounds.play(id::MAP_LAYER);
-                } else {
-                    m.dragging = true;
-                    c.sounds.start_loop(id::SCROLL_LOOP);
-                    if let Some(o) = m.drag_to(x, y, &camera, MAP) {
-                        self.origin = o;
-                    }
-                }
+        match &self.overlay {
+            Overlay::Map(_) => {
+                self.map_press(x, y, c);
                 return None;
             }
             Overlay::Pda => {
-                if self.pda.as_mut().is_none_or(|p| p.press(x, y, c)) {
-                    self.pda = None;
-                    self.overlay = Overlay::None;
-                    send(c, Command::SetScreen(Screen::ParkView));
-                }
+                self.pda_press(x, y, c);
                 return None;
             }
             Overlay::None => {}
@@ -341,11 +337,13 @@ impl ParkScreen {
         let click = tools::click_tool(self.tool, button);
         self.tool = click.tool;
         if click.open_map {
+            self.kb_scroll.clear();
             let mut m = MapWindow::new(self.layout.view, c.sim.view().layers);
             m.refresh(c);
             self.overlay = Overlay::Map(m);
             send(c, Command::SetScreen(Screen::Map));
         } else if click.open_pda {
+            self.kb_scroll.clear();
             self.pda = Some(Pda::open(c));
             self.overlay = Overlay::Pda;
             send(c, Command::SetScreen(Screen::Pda));
@@ -407,7 +405,7 @@ impl ParkScreen {
     /// Whether the view's frames run: not while the window is inactive or a modal dialog is
     /// open (`clock-and-money.md`, Background and modal dialogs).
     pub fn running(&self, c: &Common) -> bool {
-        c.active && self.dialog.is_none() && self.file_dialog.is_none()
+        c.active && !c.settings_open && self.dialog.is_none() && self.file_dialog.is_none()
     }
 
     pub fn update(&mut self, c: &mut Common) -> Option<Next> {
@@ -415,12 +413,11 @@ impl ParkScreen {
         let elapsed = now.saturating_sub(self.last_update);
         self.last_update = now;
         if self.rizzo_update(elapsed, c) {
+            self.kb_scroll.clear();
             return None;
         }
         if !self.running(c) {
-            // Everything the frames drive stops (the date, the sim, the compass, animation,
-            // the mail check, ambient calls), and the time isn't caught up: the next frame
-            // comes a frame after the return. The sim's session clock gets it later.
+            self.kb_scroll.clear();
             self.next_tick = now + u64::from(TICK_MS);
             self.sync.stalled(elapsed);
             return None;
@@ -432,6 +429,8 @@ impl ParkScreen {
             self.next_tick += u64::from(TICK_MS);
             if let Some(s) = &mut self.scroll {
                 s.frame(&mut self.origin, MAP);
+            } else {
+                self.kb_scroll_frame(c);
             }
             if !c.sim.view().paused {
                 self.sync.resume(c);

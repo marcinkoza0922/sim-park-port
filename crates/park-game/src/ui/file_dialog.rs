@@ -237,7 +237,7 @@ impl FileDialog {
             let answer = match input {
                 Input::Press(x, y) => dialog.press(x, y, screen, fonts),
                 Input::Char(ch) => dialog.typed(ch),
-                Input::Move(..) | Input::Release(..) => None,
+                Input::Move(..) | Input::Release(..) | Input::ScrollKey(..) => None,
             };
             if let Some(ans) = answer {
                 let path = dialog.purpose.clone();
@@ -261,6 +261,7 @@ impl FileDialog {
                 FileAction::Pending
             }
             Input::Char(ch) => self.typed(ch),
+            Input::ScrollKey(..) => FileAction::Pending,
         }
     }
 

@@ -95,10 +95,13 @@ impl Shell {
         let c = &mut self.common;
         match input {
             Input::Move(x, y) | Input::Press(x, y) | Input::Release(x, y) => c.pointer = (x, y),
-            Input::Char(_) => {}
+            Input::Char(_) | Input::ScrollKey(..) => {}
         }
         let next = self.screen.input(input, c);
         self.go(next);
+        if self.desired_size() != self.common.size {
+            self.sync_size();
+        }
         if matches!(input, Input::Move(..) | Input::Press(..)) {
             let (x, y) = self.common.pointer;
             self.tooltip.hover(self.screen.tip(x, y, &self.common));
@@ -110,6 +113,9 @@ impl Shell {
 
     /// One 25 ms step.
     pub fn step(&mut self) {
+        if self.desired_size() != self.common.size {
+            self.sync_size();
+        }
         self.common.now += UPDATE_MS;
         let next = self.screen.update(&mut self.common);
         self.go(next);
@@ -119,6 +125,9 @@ impl Shell {
     /// The window became active or inactive (focus, or suspended on Android).
     pub fn set_active(&mut self, active: bool) {
         self.common.active = active;
+        if !active && let Screen::Park(p) = &mut self.screen {
+            p.clear_kb_scroll();
+        }
     }
 
     fn go(&mut self, next: Option<Next>) {
@@ -164,9 +173,13 @@ impl Shell {
     }
 
     fn sync_cursor(&self, ctx: &mut Context) {
-        let wanted = match &self.screen {
-            Screen::Park(p) => p.cursor().and_then(|id| u16::try_from(id).ok()),
-            _ => None,
+        let wanted = if self.common.settings_open {
+            None
+        } else {
+            match &self.screen {
+                Screen::Park(p) => p.cursor().and_then(|id| u16::try_from(id).ok()),
+                _ => None,
+            }
         };
         let current = match ctx.cursor() {
             Cursor::Default => None,

@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use park_assets::GameData;
-use park_audio::{Audio, DwdStream, Looping, PlayParams, Priority, Sound, VoiceId};
+use park_audio::{Audio, Bus, DwdStream, Looping, PlayParams, Priority, Sound, VoiceId, Volume};
 
 /// Sound numbers (`SOUNDZ.SPD` type 5, group ID + entry index).
 pub mod id {
@@ -91,6 +91,10 @@ pub struct Sounds {
     effects_on: bool,
     /// Options > Background Sounds Off clears it.
     music_on: bool,
+    /// Sound-effects bus volume percentage (0..=100).
+    effects_volume: u8,
+    /// Background-music bus volume percentage (0..=100).
+    music_volume: u8,
     /// The music should be playing (the park view is open).
     music_wanted: bool,
     music_playing: bool,
@@ -122,6 +126,8 @@ impl Sounds {
             system_on: true,
             effects_on: true,
             music_on: true,
+            effects_volume: 100,
+            music_volume: 100,
             music_wanted: false,
             music_playing: false,
             music_starts: 0,
@@ -161,6 +167,32 @@ impl Sounds {
 
     pub fn music_on(&self) -> bool {
         self.music_on
+    }
+
+    pub fn effects_volume(&self) -> u8 {
+        self.effects_volume
+    }
+
+    pub fn music_volume(&self) -> u8 {
+        self.music_volume
+    }
+
+    /// Sets the sound-effects bus volume as a percentage in `0..=100` (clamped).
+    pub fn set_effects_volume(&mut self, percent: u8) {
+        let pct = percent.min(100);
+        self.effects_volume = pct;
+        if let Some(out) = &mut self.output {
+            out.audio.set_bus_volume(Bus::Effects, Volume::from_percent(pct), 0);
+        }
+    }
+
+    /// Sets the background-music bus volume as a percentage in `0..=100` (clamped).
+    pub fn set_music_volume(&mut self, percent: u8) {
+        let pct = percent.min(100);
+        self.music_volume = pct;
+        if let Some(out) = &mut self.output {
+            out.audio.set_bus_volume(Bus::Music, Volume::from_percent(pct), 0);
+        }
     }
 
     /// Whether the music is playing now (or would be, without an output device).
@@ -287,7 +319,7 @@ impl Sounds {
             self.fire_voice = None;
             self.fire_playing = false;
             if let Some(out) = &mut self.output {
-                out.audio.stop_all(Some(park_audio::Bus::Effects), 0);
+                out.audio.stop_all(Some(Bus::Effects), 0);
             }
         }
         self.sync_fire();

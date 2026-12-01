@@ -8,14 +8,17 @@ of `clock-and-money.md` (R1), §11–§12 of `park-rendering.md` (R2) and "Tools
 screen tour). This note records how the shell is built, the decisions taken where the specs
 are silent, and how each screen compares with the original.
 
-Status: wave 4 complete (tasks 4A–4D), on `park-sim`, `park-render` and `park-platform`. The
+Status: wave 4 complete (tasks 4A–4D), plus wave 5C shell UX upgrades, on `park-sim`, `park-render` and `park-platform`. The
 shell only consumes their public API. Wave 2I brought it in line with R12's answers; wave 3
 added the PDA (3F), Disasters menu (3E) and Rizzo (3G); wave 4C added Elk Ranger Certificate PNG
 export, the portable Save/Open file picker, persistent `config.ini` settings, D6 larger park
 views and PDA scrollbar thumb dragging; wave 4D wired original `.PRK` import (`Sim::open_any`),
 custom tool cursors (`GameData::cursor` → `Context::set_cursor`), `Park > Minimize`
 (`Context::minimize`), and window close-request veto (`Config::exit_on_close = false`), and
-exposed `park_game::cli::run()` for both `park-game` and the root `sim-park-port` binary.
+exposed `park_game::cli::run()` for both `park-game` and the root `sim-park-port` binary; wave 5C
+added menu bar hover & active highlighting, Arrow/WASD keyboard viewport scrolling, `Park > Print...`
+and PDA print-button PNG exports, `Options > Settings...` overlay hooks, bus volume controls, and
+extended `config.ini` settings (`scaling`, `wasd_scroll`, `effects_volume`, `music_volume`).
 
 ## Requirements
 
@@ -47,15 +50,16 @@ headless.rs ── Headless: the same Shell, a script of inputs, frames to PNG
 | `screen` | `Screen` (one variant per screen) and `Next` (where to go). Screens are plain structs with `input`, `update`, `draw` and `tip`; the enum dispatches, so tests can look inside (`Screen::Park(p)`). |
 | `common` | `Common`: what every screen shares. `Common::apply` sends a command to the sim and logs it. |
 | `launch/*` | Start-up sequence and the four launch screens. |
-| `park` and `park/*` | The park view: `layout` (rectangles from the view's size), `tools` (tool and cursor rules), `compass`, `cards` (strip paging), `status` (date and money), `map_window`, `extras` (cheat buffer, mail flag), `menu` (menu commands, message boxes, tool actions), `reactions` (events to sounds, ambient calls, local adapters), `draw`. |
+| `park` and `park/*` | The park view: `layout` (rectangles from the view's size), `tools` (tool and cursor rules), `compass`, `kb_scroll` (Arrow/WASD viewport panning), `cards` (strip paging), `status` (date and money), `map_window`, `extras` (cheat buffer, mail flag), `menu` (menu commands, message boxes, tool actions), `reactions` (events to sounds, ambient calls, local adapters), `draw`. |
 | `pda` and `pda/*` | The PDA: frame, tabs, every page and the About box, with their own design note, [`pda.md`](pda.md). |
 | `ui/*` | Labels, sprites, rectangles; `tooltip`, `dialog` (message boxes), `file_dialog` (portable Save/Open file picker), `menubar`. |
 | `text` | Fonts A–F, the port's menu/dialog face, PDA faces, and `Cert` (~8 pt Liberation Sans for the Ranger certificate), rasterised once at start-up; includes RGBA drawing for certificate export. |
-| `sound` | Interface sounds by number, the scroll loop, the music, Sound Off / Background Sounds Off, the main-menu shutdown. |
+| `sound` | Interface sounds by number, the scroll loop, the music, Sound Off / Background Sounds Off, per-bus effects/music volume, the main-menu shutdown. |
 | `video` | Full-screen Smacker playback for the start-up sequence. |
 | `cli` | CLI parsing (`clap`), `config.ini` + CLI resolution, windowed (`park_platform::run`) and headless (`--script`) entry point shared by `park-game` and `sim-park-port`. |
 | `save` | Listing, saving (`.spk`) and opening (`.spk` and original `.PRK` via `Sim::open_any`) parks. |
 | `certificate` | Elk-level Ranger Certificate PNG export (`events.md` §6): `SIMPARK.SMK` BMP decode, civil-date formatting, 10-character verification code, text overlay at `(45, H - 25)`. |
+| `export` | PNG export for `Park > Print...` (`<name> - Park View.png`) and the three PDA print buttons (cropped 576 × 475 PDA body). |
 | `config` | Persistent `config.ini` (`key = value`) settings with per-platform config-directory resolution and CLI override merging. |
 | `headless` | Scripted runs and PNG frames. |
 
@@ -103,9 +107,22 @@ down and leaving it starts it again (R3, "Sound system around the menus").
 ### Input
 
 The original reacts to the pointer, the left button and typed characters only. `input.rs`
-reduces platform events to `Move`, `Press`, `Release` and `Char` (Backspace as `'\u{8}'`,
-Enter as `'\r'`, Escape and Android's Back as `'\u{1b}'`, Ctrl+V as `'\u{16}'`). Touch is
+reduces platform events to `Move`, `Press`, `Release`, `Char` (Backspace as `'\u{8}'`,
+Enter as `'\r'`, Escape and Android's Back as `'\u{1b}'`, Ctrl+V as `'\u{16}'`), and
+`ScrollKey(ScrollKey, bool)` for Arrow keys and `W`/`A`/`S`/`D`. Touch is
 the pointer plus the left button. Controls act on the press, as in the original.
+
+- **Keyboard viewport scrolling** (`park/kb_scroll.rs`, wave 5C): Arrow keys always pan the park
+  viewport, and `W`/`A`/`S`/`D` pan when `config.wasd_scroll` is `true` (default `true`). Pressing
+  `W`/`A`/`S`/`D` without Ctrl/Alt/Logo emits both `Input::Char` and `Input::ScrollKey` so text
+  entry (Name screen, FileDialog) and park-view cheat codes (`WARBUCKS`, `CATSNDOGS`, `SDI`) keep
+  working seamlessly. Auto-repeat presses ignore `ScrollKey`, while key releases always clear the
+  held bit. Held keys are also cleared on focus loss (`Event::Focus(false)` / `Event::Suspended`)
+  and whenever any modal (`dialog`, `file_dialog`, `settings_open`), overlay (`Map`, `Pda`),
+  `about`, open menu drop-down, or Rizzo appearance is active. Active held keys resolve to the
+  compass's exact 8 directions (`compass::Dir8`) and step `origin` on the 125 ms park frame tick;
+  keyboard panning is intentionally silent (it does not loop sound `20001`, unlike compass/map
+  dragging).
 
 ### Drawing
 
@@ -159,15 +176,20 @@ other presses (layer buttons, show/hide toggles) keep it.
 
 The original shows its Windows menu bar while the pointer is in the top 10 px of an in-game
 screen, and uses Windows message boxes. The port draws both itself, the bar in the colours
-seen in the reference (white bar rows 0–18, the open title on blue, palette 41; white drop-downs
-with a grey border and separators, palette 71; 18 px items). It appears when the pointer
+seen in the reference (white bar rows 0–18, open or hovered titles on blue, palette 41, with white
+text; white drop-downs with a grey border and separators, palette 71; 18 px items, with hovered
+enabled items drawn in blue with white text and a white check mark when checked; separators and
+disabled items are never hover-highlighted). It appears when the pointer
 enters the top 10 px and stays while the pointer is over the bar or a menu is open. Menus and
-items are R3's plus Page Setup... and Print... seen in the reference. Enabled: Park >
-Minimize, New, Open..., Save..., Print Certificate (when Elk class), Exit; Disasters > Fire,
+items are R3's plus Page Setup..., Print... (seen in the reference) and Options > Settings... (a
+port addition under a separator at the bottom of Options). Enabled: Park >
+Minimize, New, Open..., Save..., Print Certificate (when Elk class), Print... (PNG export of a
+clean park-view snapshot), Exit; Disasters > Fire,
 Kudzu, Garbage Dump, Alien Invasion, No Disasters; Options > Pause Simulation, Sound Off,
-Background Sounds Off, Rizzo Off; About > About SimPark... (opens the About box, 3F,
-[`pda.md`](pda.md)). Greyed: Page Setup... and Print... (no native printing; Elk certificates
-export to PNG). Message boxes are modal, centred, with the
+Background Sounds Off, Rizzo Off, Settings... (opens `Common::settings_open` for the native-DPI
+`egui` overlay); About > About SimPark... (opens the About box, 3F,
+[`pda.md`](pda.md)). Greyed: Page Setup... (no native printer setup; printing exports PNGs).
+Message boxes are modal, centred, with the
 original's texts; Enter picks the first button, Escape cancels, a button's initial letter
 picks it.
 
@@ -188,6 +210,10 @@ needed: loading takes no visible time.
   species (20065; People Stuff refusals are silent), CATSNDOGS (4003), MERRYMERRY (20061).
   Each sound plays at most once per command.
 - The scroll loop 20001 plays at high priority while the compass or the map is held.
+- Per-bus volume percentages (`0..=100`, persisted in `config.ini` as `effects_volume` and
+  `music_volume`) drive `park_audio`'s `Bus::Effects` and `Bus::Music` via
+  `Sounds::set_effects_volume` / `Sounds::set_music_volume` (applied at startup and live from
+  Settings).
 - **Music** (settled by R12, `interface.md` question 26): `BACKGND.DWD` streams and loops
   only while the park view is open (new or loaded park), unless Background Sounds Off. The
   launch screens are silent. Leaving the park view (Park > New, Open, quitting) stops it, and
@@ -225,13 +251,23 @@ taking 2 s), which the port has done before the logo.
   `0..127` upper-cased, 6th char from last char of name, 7th from 2nd char of `MM/DD/YY`), draws
   `*name* *MM/DD/YY*    *CODE*` in black on white (~8 pt Liberation Sans) at `(45, H - 25)`, and
   exports `<sanitised name> - Certificate.png` into `save_dir` via `park_platform::headless::write_png`.
-- **Persistent settings** (`config.rs`): flat `key = value` `config.ini` stored in the platform
-  config directory (Unix XDG / `~/.config/simpark`, Windows `%APPDATA%\SimPark`, macOS
-  `~/Library/Application Support/SimPark`, `None` on Android). Stores `game_dir`, `save_dir`,
-  `scale`, `fullscreen`, `sound_off`, `music_off`, `rizzo_off`, and `resizable_park_view`
-  (default `true`). Controlled by `--config <PATH>` and `--no-config` (headless `--script`
-  defaults to `--no-config`). CLI flags override file settings; toggling Sound Off, Background
-  Sounds Off or Rizzo Off in the menu persists the updated file when enabled.
+- **Park view & PDA PNG export** (`export.rs`, wave 5C): `Park > Print...` renders a clean
+  park-view snapshot (without menu bar, dialogs, outline, or Rizzo) to RGBA via
+  `park_platform::convert::to_rgba` and writes `<sanitised name> - Park View.png` in `save_dir`.
+  The three PDA print buttons (*Species Checklist*, *Park Census*, *Population Graphs*) render the
+  current PDA page onto a 640 × 480 framebuffer, crop the 576 × 475 PDA body at `(32, 2)`, write
+  `<sanitised name> - <Page>.png` in `save_dir`, and display a confirmation dialog.
+- **Persistent settings & overlay hooks** (`config.rs`, `common.rs`): flat `key = value`
+  `config.ini` stored in the platform config directory (Unix XDG / `~/.config/simpark`, Windows
+  `%APPDATA%\SimPark`, macOS `~/Library/Application Support/SimPark`, `None` on Android). Stores
+  `game_dir`, `save_dir`, `scale`, `fullscreen`, `sound_off`, `music_off`, `rizzo_off`,
+  `resizable_park_view` (default `true`), `scaling` (`integer` | `fit`, default `integer`),
+  `wasd_scroll` (default `true`), `effects_volume` (`0..=100`, default `100`), and `music_volume`
+  (`0..=100`, default `100`). Controlled by `--config <PATH>` and `--no-config` (headless
+  `--script` defaults to `--no-config`). CLI flags override file settings; toggling Sound Off,
+  Background Sounds Off or Rizzo Off in the menu persists the updated file when enabled. `Common`
+  exposes `settings_open`, `want_scaling_fit`, and `want_fullscreen` for the native-DPI `egui`
+  Settings overlay and live platform scaling/fullscreen switching.
 
 ### Exiting
 

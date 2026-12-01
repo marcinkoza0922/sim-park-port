@@ -121,6 +121,9 @@ impl Census {
             c.sounds.play(sound::BACK_TO_INFO);
             return Some(Go::Page(PageId::Info));
         }
+        if PRINT.contains(x, y) {
+            return Some(Go::Print("Park Census"));
+        }
         for l in &mut self.lists {
             l.press(x, y, c.now);
         }
