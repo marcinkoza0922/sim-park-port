@@ -1,14 +1,15 @@
 //! The name and difficulty screen (`interface.md`, Name and difficulty screen).
 
-use park_platform::Framebuffer;
+use park_platform::{Framebuffer, egui};
 use park_sim::Difficulty;
 
 use super::{BACK, NEXT, back_next_tip};
 use crate::common::Common;
-use crate::input::{BACKSPACE, Input};
+use crate::input::{BACKSPACE, ESCAPE, Input};
 use crate::screen::Next;
 use crate::sound::id;
 use crate::text::FontId;
+use crate::touch_ui::TouchNameInput;
 use crate::ui::tooltip::Tip;
 use crate::ui::{Label, Rect, colour, fill, ltrb};
 
@@ -42,25 +43,58 @@ pub fn type_char(name: &mut String, c: char) {
 }
 
 #[derive(Debug, Default)]
-pub struct NameScreen;
+pub struct NameScreen {
+    touch_editor: TouchNameInput,
+}
 
 impl NameScreen {
     pub fn new(c: &mut Common) -> Self {
         c.sounds.set_system(true);
         // The music plays only in the park view (`interface.md` question 26).
         c.sounds.want_music(false);
-        Self
+        Self { touch_editor: TouchNameInput::default() }
+    }
+
+    pub fn has_blocking_touch_overlay(&self) -> bool {
+        self.touch_editor.is_open()
+    }
+
+    pub fn dismiss_touch_overlay(&mut self) -> bool {
+        if self.touch_editor.is_open() {
+            self.touch_editor.close();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn overlay(&mut self, ui: &egui::Context, c: &mut Common) {
+        self.touch_editor.draw(ui, c.safe_insets, &mut c.setup.name);
     }
 
     pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
         match input {
+            Input::Char(ESCAPE) => {
+                if self.touch_editor.is_open() {
+                    self.touch_editor.close();
+                    None
+                } else {
+                    c.sounds.play(id::BACK);
+                    Some(Next::MainMenu)
+                }
+            }
             Input::Char(ch) => {
                 c.sounds.play(id::NAME_KEY);
                 type_char(&mut c.setup.name, ch);
                 None
             }
             Input::Press(x, y) => {
-                if let Some(&(_, _, d)) = DIFFICULTIES.iter().find(|(r, _, _)| r.contains(x, y)) {
+                if c.touch_mode && NAME_FIELD.contains(x, y) {
+                    self.touch_editor.open();
+                    None
+                } else if let Some(&(_, _, d)) =
+                    DIFFICULTIES.iter().find(|(r, _, _)| r.contains(x, y))
+                {
                     c.sounds.play(id::MENU_CHOICE);
                     c.setup.difficulty = d;
                     None

@@ -31,6 +31,8 @@ pub enum Event {
         pos: Point,
     },
     Key(KeyEvent),
+    /// Text committed by an input method or mobile soft keyboard.
+    ImeCommit(String),
     /// The window gained or lost keyboard focus.
     Focus(bool),
     /// The window's size (physical pixels) changed, e.g. to pick a larger framebuffer.

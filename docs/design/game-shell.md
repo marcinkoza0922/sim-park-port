@@ -282,6 +282,31 @@ taking 2 s), which the port has done before the logo.
   never leak into the park. `Shell::overlay` immediately runs `sync_size()` and
   `flush_platform(ctx)` so live `ScalingMode`, fullscreen, and D6 changes apply on the same frame.
 
+- **Android & Touch UX (`touch.rs`, `park/pan.rs`, `park/touch_overlay.rs`, `touch_ui/`)**:
+  enabled automatically on Android, on the first `Event::Touch`, or via `--touch` on desktop.
+  - *Touch-friendly native-DPI overlays*: Settings (`settings_ui.rs` touch layout with UI Size
+    presets `Auto`/`1×`–`4×` and building-placement toggle), Save/Open Park picker
+    (`touch_ui/file_picker.rs` with single-tap cards, `.spk`/`.PRK` badges, delete & overwrite
+    confirmations, and native soft-keyboard filename input), Game Menu sheet & top-centre
+    floating `☰ Menu` / `✕ <Tool>` HUD pills (`touch_ui/game_menu.rs`), modal confirmation
+    dialogs, top-anchored Ranger Name input (`touch_ui/name_input.rs`), and first-run Android
+    Data Setup (`touch_ui/setup.rs`, `BootstrapGame`). In-game art (park, PDA, map window,
+    Rizzo, launch screens) stays faithfully rendered in the 8-bit framebuffer.
+  - *Finger gestures*: `TouchRouter` routes 1-finger touches and promotes 2-finger drags to
+    `Input::CancelPointer` + `Input::Pan` (panning even while a tool is armed); `MapPan` maps
+    screen-pixel deltas 1:1 into isometric tile steps with sub-tile accumulation. 1-finger drag
+    pans with no tool (or past slop for single-tap tools), tapping an active tool button again
+    deselects it, active tool/category buttons show a 2 px highlight frame, People Stuff
+    buildings optionally preview on drag and place on release (`touch_place_on_release`), the
+    card strip supports horizontal swipe paging and timed tap captions, long-press (~450 ms)
+    displays control tooltips, and all PDA lists (`pda/list.rs`) plus `FileDialog` support
+    direct vertical finger-drag scrolling and touch-friendly scrollbar scrubbing.
+  - *Mobile lifecycle*: tap skips start-up logos/videos; Android Back (`Key::Back` / `ESCAPE`)
+    dismisses overlays, closes About/PDA/Map, clears active tools, opens the Game Menu, and
+    steps backward on launch screens; `Event::Suspended` pauses live audio output
+    (`Sounds::pause_output`) and writes `autosave.spk` when in a park; `touch_park_view_size`
+    chooses an aspect-preserving, DPI-aware park resolution so controls remain finger-sized.
+
 ### Exiting
 
 Park > Exit follows R3: "Are you sure you want to exit SimPark?" in the first week of a new

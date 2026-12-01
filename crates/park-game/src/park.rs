@@ -13,10 +13,12 @@ pub mod kb_scroll;
 pub mod layout;
 pub mod map_window;
 pub mod menu;
+pub mod pan;
 pub mod reactions;
 mod rizzo_stall;
 pub mod status;
 pub mod tools;
+mod touch_overlay;
 
 use park_render::Camera;
 use park_sim::{Command, Event, Layers, MAP_SIZE, Screen, TICK_MS};
@@ -31,12 +33,13 @@ use self::map_window::MapWindow;
 use self::menu::{Ask, FilePurpose};
 use self::tools::{COLUMN, Tool, ToolButton};
 use crate::common::Common;
-use crate::input::{CTRL_V, Input};
+use crate::input::{CTRL_V, ESCAPE, Input};
 use crate::pda::Pda;
 use crate::pda::about::About;
 use crate::rizzo::RizzoShell;
 use crate::screen::Next;
 use crate::sound::id;
+use crate::touch_ui::TouchFilePicker;
 use crate::ui::Rect;
 use crate::ui::dialog::{Buttons, Dialog};
 use crate::ui::file_dialog::FileDialog;
@@ -69,9 +72,11 @@ pub struct ParkScreen {
     /// The eye hid the columns.
     pub panels_hidden: bool,
     pub strip: Option<Strip>,
-    memories: Memories,
+    pub(super) memories: Memories,
     scroll: Option<Scroll>,
     pub(super) kb_scroll: KbScroll,
+    pub(super) pan: pan::MapPan,
+    pub(super) strip_drag: Option<pan::StripDrag>,
     drag: Option<ToolDrag>,
     pub overlay: Overlay,
     /// The open PDA (with [`Overlay::Pda`]).
@@ -81,6 +86,8 @@ pub struct ParkScreen {
     pub menu: MenuBar,
     dialog: Option<Dialog<Ask>>,
     file_dialog: Option<(FileDialog, FilePurpose)>,
+    pub(super) touch_file_picker: Option<(TouchFilePicker, FilePurpose)>,
+    pub(super) touch_menu_open: bool,
     mail: MailFlag,
     calls: reactions::AmbientCalls,
     facility_sound: reactions::FacilitySound,
@@ -119,6 +126,8 @@ impl ParkScreen {
             memories: Memories::new(),
             scroll: None,
             kb_scroll: KbScroll::default(),
+            pan: pan::MapPan::default(),
+            strip_drag: None,
             drag: None,
             overlay: Overlay::None,
             pda: None,
@@ -126,6 +135,8 @@ impl ParkScreen {
             menu: MenuBar::default(),
             dialog: None,
             file_dialog: None,
+            touch_file_picker: None,
+            touch_menu_open: false,
             mail: MailFlag::new(c.now, c.mail_seen),
             calls: reactions::AmbientCalls::new(c.now, u32::try_from(c.now).unwrap_or(1)),
             facility_sound: reactions::FacilitySound::default(),
@@ -156,7 +167,10 @@ impl ParkScreen {
     }
 
     pub fn dialog_open(&self) -> bool {
-        self.dialog.is_some() || self.file_dialog.is_some()
+        self.dialog.is_some()
+            || self.file_dialog.is_some()
+            || self.touch_file_picker.is_some()
+            || self.touch_menu_open
     }
 
     pub fn file_dialog(&self) -> Option<&FileDialog> {
@@ -180,10 +194,18 @@ impl ParkScreen {
             }
             Input::Press(x, y) => self.press(x, y, c),
             Input::Release(x, y) => {
-                self.release(c);
+                self.release(x, y, c);
                 if let Some(p) = &mut self.pda {
                     p.release(x, y, c);
                 }
+                None
+            }
+            Input::Pan { dx, dy } => {
+                self.pan_by(dx, dy, c);
+                None
+            }
+            Input::CancelPointer => {
+                self.cancel_pointer(c);
                 None
             }
             Input::ScrollKey(key, pressed) => {
@@ -198,7 +220,11 @@ impl ParkScreen {
                 }
                 None
             }
-            // 3G: keys are ignored while Rizzo speaks.
+            // 3G: keys are ignored while Rizzo speaks (except Escape/Back closes About).
+            Input::Char(ESCAPE) => {
+                self.handle_back(c);
+                None
+            }
             Input::Char(_) if self.about.is_some() || self.rizzo.appearing() => None,
             Input::Char(ch) => {
                 if ch == CTRL_V {
@@ -228,6 +254,10 @@ impl ParkScreen {
         if let Some(p) = &mut self.pda {
             p.moved(x, y, c);
         }
+        self.strip_drag_moved(x, c);
+        if self.pan.moved(x, y, &mut self.origin, MAP) {
+            send(c, Command::Touch);
+        }
         if let Some(d) = self.drag {
             let tile = self.camera().tile_at(x, y);
             if tools::repeats(d.tool, Some(d.last_tile), tile) {
@@ -238,7 +268,7 @@ impl ParkScreen {
         }
     }
 
-    fn release(&mut self, c: &mut Common) {
+    fn release(&mut self, x: i32, y: i32, c: &mut Common) {
         if self.scroll.take().is_some() {
             c.sounds.stop_loop();
         }
@@ -249,6 +279,7 @@ impl ParkScreen {
             c.sounds.stop_loop();
         }
         self.drag = None;
+        self.release_touch(x, y, c);
     }
 
     fn press(&mut self, x: i32, y: i32, c: &mut Common) -> Option<Next> {
@@ -305,7 +336,12 @@ impl ParkScreen {
                 return None;
             }
             for i in 0..COLUMN.len() {
-                if self.layout.toggle(i).contains(x, y) {
+                let mut toggle_r = self.layout.toggle(i);
+                if c.touch_mode {
+                    toggle_r =
+                        Rect::new(toggle_r.x, toggle_r.y - 6, toggle_r.width, toggle_r.height + 12);
+                }
+                if toggle_r.contains(x, y) {
                     menu::toggle_layer(i, c);
                     return None;
                 }
@@ -319,29 +355,18 @@ impl ParkScreen {
             return None;
         }
         if self.layout.view.contains(x, y) {
-            // Any press in the park view restarts Rizzo's idle time (`rizzo.md` §5.1).
-            send(c, Command::Touch);
-            if let Some(tool) = self.tool {
-                self.drag = Some(ToolDrag { tool, last_tile: self.camera().tile_at(x, y) });
-                self.act(x, y, c);
-            }
+            self.park_view_press(x, y, c);
         }
         None
-    }
-
-    fn toggle_panels(&mut self, c: &mut Common) {
-        c.sounds.play(id::EYE);
-        self.panels_hidden = !self.panels_hidden;
-        if self.panels_hidden {
-            self.close_strip();
-            self.tool = None;
-        }
     }
 
     fn tool_button(&mut self, button: ToolButton, c: &mut Common) {
         c.dismiss_tip = true;
         c.sounds.play(if button == ToolButton::Computer { id::PDA } else { id::TOOL });
         self.close_strip();
+        if self.toggle_off_active_tool(button, c) {
+            return;
+        }
         let click = tools::click_tool(self.tool, button);
         self.tool = click.tool;
         if click.open_map {
@@ -378,42 +403,10 @@ impl ParkScreen {
         self.strip = Some(strip);
     }
 
-    fn close_strip(&mut self) {
-        if let Some(s) = self.strip.take() {
-            self.memories.insert(s.category, s.memory());
-        }
-    }
-
-    /// A press on the card strip; true if it hit it.
-    fn strip_press(&mut self, x: i32, y: i32, c: &mut Common) -> bool {
-        let Some(strip) = &mut self.strip else { return false };
-        if !self.layout.strip(strip.page_cards().len()).contains(x, y) {
-            return false;
-        }
-        let turned = if self.layout.page_up().contains(x, y) {
-            strip.turn(false)
-        } else if self.layout.page_down().contains(x, y) {
-            strip.turn(true)
-        } else {
-            let slot = (0..strip.per_page).find(|&i| self.layout.card(i).contains(x, y));
-            if slot.is_some_and(|s| strip.select_slot(s)) {
-                c.sounds.play(id::CARD_SELECT);
-                c.dismiss_tip = true;
-            }
-            false
-        };
-        if turned {
-            c.sounds.play(id::CARD_PAGE);
-            let shown = strip.shown_types();
-            send(c, Command::CardsShown(shown));
-        }
-        true
-    }
-
     /// Whether the view's frames run: not while the window is inactive or a modal dialog is
     /// open (`clock-and-money.md`, Background and modal dialogs).
     pub fn running(&self, c: &Common) -> bool {
-        c.active && !c.settings_open && self.dialog.is_none() && self.file_dialog.is_none()
+        c.active && !c.settings_open && !self.dialog_open()
     }
 
     pub fn update(&mut self, c: &mut Common) -> Option<Next> {

@@ -18,7 +18,7 @@ mod field_guide;
 mod graphs;
 mod identa;
 mod info;
-mod list;
+pub mod list;
 pub mod rng;
 pub mod song;
 mod song_page;
@@ -343,7 +343,7 @@ impl Pda {
                 None
             }
             Page::Email(p) => {
-                p.release();
+                p.release(c);
                 None
             }
             Page::Census(p) => {
@@ -351,12 +351,23 @@ impl Pda {
                 None
             }
             Page::Graphs(p) => {
-                p.release();
+                p.release(c);
                 None
             }
             _ => None,
         };
         self.go(go, c);
+    }
+
+    pub fn cancel(&mut self) {
+        match &mut self.page {
+            Page::Identa(p) => p.cancel(),
+            Page::Checklist(p) => p.cancel(),
+            Page::Email(p) => p.cancel(),
+            Page::Census(p) => p.cancel(),
+            Page::Graphs(p) => p.cancel(),
+            _ => {}
+        }
     }
 
     fn go(&mut self, go: Option<Go>, c: &mut Common) {

@@ -61,11 +61,32 @@ pub enum VoiceClip {
     Remark(u32),
 }
 
+/// Lifecycle handle for the live audio output stream (pausing/resuming on Android suspend).
+pub trait OutputDevice: fmt::Debug {
+    fn pause(&self);
+    fn resume(&self);
+}
+
+#[cfg(feature = "sound")]
+impl OutputDevice for park_audio::CpalOutput {
+    fn pause(&self) {
+        if let Err(e) = Self::pause(self) {
+            log::warn!("pausing audio output: {e}");
+        }
+    }
+
+    fn resume(&self) {
+        if let Err(e) = Self::resume(self) {
+            log::warn!("resuming audio output: {e}");
+        }
+    }
+}
+
 /// The output side: an audio handle plus whatever keeps the device open.
 pub struct Output {
     pub audio: Audio,
-    /// Dropping this stops the device (the cpal stream).
-    pub keep_alive: Option<Box<dyn std::any::Any>>,
+    /// Dropping this stops the device (the cpal stream); paused while the app is suspended.
+    pub device: Option<Box<dyn OutputDevice>>,
 }
 
 impl fmt::Debug for Output {
@@ -106,6 +127,8 @@ pub struct Sounds {
     /// The fire loop is playing (or would be, without an output device).
     fire_playing: bool,
     fire_voice: Option<VoiceId>,
+    /// True while the output stream is paused (Android activity suspended).
+    output_paused: bool,
     /// Every sound that was started, in order (sound numbers).
     log: Vec<u32>,
     /// 3G: Rizzo's voice clips (their numbers overlap the sounds'), the one on the voice
@@ -135,6 +158,7 @@ impl Sounds {
             fire_wanted: false,
             fire_playing: false,
             fire_voice: None,
+            output_paused: false,
             log: Vec::new(),
             voices: BTreeMap::new(),
             voice: None,
@@ -148,7 +172,7 @@ impl Sounds {
         {
             match park_audio::CpalOutput::open_default(park_audio::Config::new(48_000)) {
                 Ok((audio, out)) => {
-                    return Some(Output { audio, keep_alive: Some(Box::new(out)) });
+                    return Some(Output { audio, device: Some(Box::new(out)) });
                 }
                 Err(e) => log::warn!("no sound: {e}"),
             }
@@ -396,6 +420,33 @@ impl Sounds {
             }
             Err(e) => log::warn!("music {}: {e}", path.display()),
         }
+    }
+
+    /// Pauses the live audio output stream (e.g. when Android suspends the activity).
+    pub fn pause_output(&mut self) {
+        if self.output_paused {
+            return;
+        }
+        self.output_paused = true;
+        if let Some(dev) = self.output.as_ref().and_then(|o| o.device.as_deref()) {
+            dev.pause();
+        }
+    }
+
+    /// Resumes the live audio output stream after [`Self::pause_output`].
+    pub fn resume_output(&mut self) {
+        if !self.output_paused {
+            return;
+        }
+        self.output_paused = false;
+        if let Some(dev) = self.output.as_ref().and_then(|o| o.device.as_deref()) {
+            dev.resume();
+        }
+    }
+
+    /// Whether the audio output stream is currently paused.
+    pub fn output_paused(&self) -> bool {
+        self.output_paused
     }
 
     /// Once per frame: lets the audio side top up the music and return finished sounds.

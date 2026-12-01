@@ -37,6 +37,8 @@ pub struct Tooltip {
     current: Option<Tip>,
     /// Hidden after a click until the pointer moves to another control.
     dismissed: bool,
+    /// Optional shell-time expiry (used for timed touch tap / long-press captions).
+    expires_at: Option<u64>,
 }
 
 impl Tooltip {
@@ -49,14 +51,30 @@ impl Tooltip {
         };
         if !same {
             self.dismissed = false;
+            self.expires_at = None;
         }
         self.current = tip;
+    }
+
+    /// Shows `tip` until `expires_at` (shell time in ms), used for touch selection and long-press.
+    pub fn show_timed(&mut self, tip: Tip, expires_at: u64) {
+        self.current = Some(tip);
+        self.dismissed = false;
+        self.expires_at = Some(expires_at);
+    }
+
+    /// Expires a timed tooltip once `now` passes its deadline.
+    pub fn update(&mut self, now: u64) {
+        if self.expires_at.is_some_and(|until| now >= until) {
+            self.clear();
+        }
     }
 
     /// Hides the tooltip until the pointer moves to another control (a tool, card or tab
     /// was chosen).
     pub fn dismiss(&mut self) {
         self.dismissed = true;
+        self.expires_at = None;
     }
 
     pub fn clear(&mut self) {

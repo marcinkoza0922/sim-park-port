@@ -1,7 +1,7 @@
 //! The screens as a state machine: each screen handles input and time and may name the next
 //! one; the shell builds it.
 
-use park_platform::{Framebuffer, Palette};
+use park_platform::{Framebuffer, Palette, egui};
 
 use crate::common::Common;
 use crate::input::Input;
@@ -117,6 +117,39 @@ impl Screen {
             Self::MapChoice(s) => s.tip(x, y),
             Self::Park(s) => s.tip(x, y, c),
             Self::Startup(_) | Self::MainMenu(_) => None,
+        }
+    }
+
+    /// Whether this screen currently has a blocking native-DPI touch overlay open.
+    pub fn has_blocking_touch_overlay(&self, c: &Common) -> bool {
+        match self {
+            Self::MainMenu(s) => s.has_blocking_touch_overlay(c),
+            Self::Name(s) => s.has_blocking_touch_overlay(),
+            Self::Park(s) => s.has_blocking_touch_overlay(c),
+            Self::Startup(_) | Self::Location(_) | Self::MapChoice(_) => false,
+        }
+    }
+
+    /// Draws the active screen's native-DPI touch overlays.
+    pub fn overlay(&mut self, ui: &egui::Context, c: &mut Common) -> Option<Next> {
+        match self {
+            Self::MainMenu(s) => s.overlay(ui, c),
+            Self::Name(s) => {
+                s.overlay(ui, c);
+                None
+            }
+            Self::Park(s) => s.overlay(ui, c),
+            Self::Startup(_) | Self::Location(_) | Self::MapChoice(_) => None,
+        }
+    }
+
+    /// Dismisses an open native-DPI touch overlay on Android Back; returns `true` if handled.
+    pub fn dismiss_touch_overlay(&mut self, c: &Common) -> bool {
+        match self {
+            Self::MainMenu(s) => s.dismiss_touch_overlay(c),
+            Self::Name(s) => s.dismiss_touch_overlay(),
+            Self::Park(s) => s.dismiss_touch_overlay(c),
+            Self::Startup(_) | Self::Location(_) | Self::MapChoice(_) => false,
         }
     }
 }

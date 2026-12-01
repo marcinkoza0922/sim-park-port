@@ -190,17 +190,9 @@ impl Graphs {
 
     pub fn press(&mut self, x: i32, y: i32, c: &mut Common) -> Option<Go> {
         if let Some(p) = &mut self.picker {
-            match p.list.press(x, y, c.now) {
+            match p.list.press_mode(x, y, c.now, c.touch_mode, true) {
                 Hit::Item(i) => {
-                    let choice = p.items.get(i).and_then(|item| item.1);
-                    let slot = p.slot;
-                    c.sounds.play(sound::GRAPH_PICKED);
-                    self.picker = None;
-                    if let Some(s) = self.slots.get_mut(slot) {
-                        *s = choice;
-                    }
-                    adapter::set_graph_slots(c, self.slots);
-                    self.recompute(c);
+                    self.pick_index(i, c);
                     return None;
                 }
                 Hit::Bar => return None,
@@ -246,9 +238,27 @@ impl Graphs {
         }
     }
 
-    pub fn release(&mut self) {
+    fn pick_index(&mut self, i: usize, c: &mut Common) {
+        let Some(p) = self.picker.take() else { return };
+        let choice = p.items.get(i).and_then(|item| item.1);
+        let slot = p.slot;
+        c.sounds.play(sound::GRAPH_PICKED);
+        if let Some(s) = self.slots.get_mut(slot) {
+            *s = choice;
+        }
+        adapter::set_graph_slots(c, self.slots);
+        self.recompute(c);
+    }
+
+    pub fn release(&mut self, c: &mut Common) {
+        if let Some(i) = self.picker.as_mut().and_then(|p| p.list.release_item()) {
+            self.pick_index(i, c);
+        }
+    }
+
+    pub fn cancel(&mut self) {
         if let Some(p) = &mut self.picker {
-            p.list.release();
+            p.list.cancel();
         }
     }
 

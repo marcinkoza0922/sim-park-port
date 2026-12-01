@@ -1712,6 +1712,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "park-android"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "park-game",
+ "park-platform",
+]
+
+[[package]]
 name = "park-assets"
 version = "0.1.0"
 dependencies = [

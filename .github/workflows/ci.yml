@@ -48,6 +48,7 @@ jobs:
             flags: ""
           - target: aarch64-linux-android
             flags: ""
+            extra_pkgs: "-p park-android"
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain + target
@@ -72,4 +73,5 @@ jobs:
             -p park-tool \
             -p park-viewer \
             -p sim-harness \
-            -p sim-park-port
+            -p sim-park-port \
+            ${{ matrix.extra_pkgs }}

@@ -45,10 +45,12 @@ park_platform::headless::capture(&mut game, &config, ticks, &screenshot)
   `Cursor::Custom { id, image }` with RGBA8 `CursorImage` and hotspot, cached by `id` in the
   window runner), `scaling_mode()` / `set_scaling_mode(ScalingMode)`, `fullscreen()` /
   `set_fullscreen(bool)`, `set_pacing()` (game speed), `window_size()` (to choose a framebuffer
-  size for D6).
+  size for D6), `scale_factor()`, `safe_insets()` (`Insets` from `AndroidApp::content_rect()` on
+  Android, zero on desktop), and `set_soft_keyboard(bool)` (driving `show_soft_input` /
+  `hide_soft_input` on Android).
 - `Event`: pointer moved (with an `inside` flag for the border), pointer left, buttons,
-  wheel (in lines), touch (id, phase, position), keys, focus, resized, suspended, resumed,
-  close requested.
+  wheel (in lines), touch (id, phase, position), keys, `ImeCommit(String)`, focus, resized,
+  suspended, resumed, close requested.
 - `Key` is the key's meaning under the current layout (`Character('a')`, `Enter`,
   `Function(1)`, `Back`, …), with modifiers and the produced text alongside.
 - `Framebuffer` (indices, clipped `set`/`fill_rect`, `resize`) and `Palette`
@@ -209,10 +211,11 @@ panicking.
 
 ### OS-specific code
 
-Only one small module: `src/window/android.rs` (`#[cfg(target_os = "android")]`), which
-exposes `run_android(app: AndroidApp, config: Config, game: G)` using
-`EventLoop::builder().with_android_app(app)` and hands the loop to the same runner as `run`.
-Everything else is shared across targets through winit and wgpu.
+Only one small module: `src/window/android.rs`, which exposes `run_android(app: AndroidApp,
+config: Config, game: G)` on `#[cfg(target_os = "android")]` plus `PlatformBridge` (querying
+`AndroidApp::content_rect()` for safe-area `Insets` and syncing `show_soft_input` /
+`hide_soft_input` for both game requests and `egui` IME focus; a zero-sized no-op on other
+targets). Everything else is shared across targets through winit and wgpu.
 
 ## Android notes
 
@@ -223,9 +226,16 @@ Everything else is shared across targets through winit and wgpu.
   and `ScalingMode::Fit` fills the screen cleanly for fixed 640 × 480 menus and start-up
   screens.
 - Touch arrives as `Event::Touch` in framebuffer pixels; the game decides what a tap or drag
-  means. The back button arrives as `Key::Back`.
+  means. The back button arrives as `Key::Back` and is classified as a lifecycle event in
+  `overlay.rs` so it always reaches `Game::event` even when an `egui` text field has focus.
+- Soft keyboard commits arrive as `Event::ImeCommit(String)` when the `egui` overlay does not
+  own keyboard input, and `egui` text fields automatically trigger `show_soft_input` /
+  `hide_soft_input` through `OverlayFinish::wants_ime`.
 - GLES-class GPUs: the device asks only for downlevel limits, and `R8Uint` plus
   `textureLoad` are within WebGL 2/GLES 3.0.
+- The APK entry point lives in `crates/park-android` (`libpark_android.so`) and the Gradle
+  packaging project in `android/` (`MainActivity.java` sets landscape orientation, immersive
+  sticky fullscreen, display cutout `shortEdges`, and `FLAG_KEEP_SCREEN_ON`).
 
 ## park-viewer
 

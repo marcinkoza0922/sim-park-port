@@ -1,8 +1,8 @@
 # SimPark Source Port
 
 A clean-room, open-source Rust port of **SimPark** (Maxis, 1996) that lets you play the classic
-park-building and ecology game natively on modern **Linux**, **Windows**, and **macOS** — no
-Windows 95 VM, DOSBox, or Wine required.
+park-building and ecology game natively on modern **Linux**, **Windows**, **macOS**, and
+**Android** — no Windows 95 VM, DOSBox, or Wine required.
 
 > **Bring your own game files:** This project contains **no** original game code, sprites, sounds,
 > music, video, or text. You need a copy of the original 1996 SimPark files; the port reads all
@@ -132,6 +132,7 @@ Supported keys: `game_dir`, `save_dir`, `scale`, `scaling` (`integer` or `fit`),
 | `--scale <N>` | Initial window size as a multiple of 640 × 480 (default: `2`) |
 | `--scaling <integer\|fit>` | Presentation scaling mode: `integer` (sharp pixels, default) or `fit` (fill window) |
 | `--fullscreen` | Launch in fullscreen mode |
+| `--touch` | Enable touch-friendly overlays and finger gestures (for testing Android UX on desktop) |
 | `--mute` | Disable live audio output |
 | `--seed <N>` | Fixed RNG seed for the simulation (default: seeded from the clock) |
 | `--config <PATH>` | Path to a custom `config.ini` file |
@@ -158,7 +159,31 @@ cargo run --release
 
 # Or pass an explicit game directory
 cargo run --release -- --game-dir /path/to/SIMPARK
+
+# Preview touch-friendly menus and finger gestures on desktop
+cargo run --release -- --touch
 ```
+
+### Android (ARM64)
+
+The Android port (`crates/park-android` + `android/`) uses landscape immersive fullscreen,
+touch-friendly native-DPI menus (Settings, Save/Load, Game Menu, confirmations, Ranger Name
+entry, and first-run data setup), 1-/2-finger isometric map panning, finger-scrollable PDA
+lists and card strip, Back-button navigation, and automatic audio pause + `autosave.spk` on
+suspend.
+
+Requires the Android NDK (`ANDROID_NDK_HOME`), the `aarch64-linux-android` Rust target, and
+[`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk):
+
+```sh
+rustup target add aarch64-linux-android
+cargo install cargo-ndk
+./android/build-apk.sh release
+```
+
+Install the resulting APK and copy your original `SIMPARK/` folder into
+`/Android/data/io.github.simparkport/files/SIMPARK/` on the device (the app shows an
+interactive setup screen with the exact path if the files aren't found on first launch).
 
 ### Workspace Tools & Testing
 

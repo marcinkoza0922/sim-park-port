@@ -20,6 +20,20 @@ const FRAME_MS: u64 = 125;
 const TICK_GAP_MS: u64 = 30;
 /// Ticks 1–5 do nothing; this one and every later one scroll a row.
 const FIRST_SCROLLING_TICK: u32 = 6;
+/// Vertical finger movement before a list touch becomes a content scroll instead of a tap.
+const DRAG_SLOP: i32 = 8;
+/// Extra horizontal touch-hit padding to the left of the scrollbar when scrollable in touch mode.
+const TOUCH_BAR_EXTRA_W: i32 = 10;
+
+/// Active vertical finger-drag on the list rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ContentDrag {
+    start_y: i32,
+    last_y: i32,
+    acc_px: i32,
+    dragged: bool,
+    pending: Option<usize>,
+}
 
 /// A held arrow (`pda.md` §1): the direction (−1 up, +1 down), the time of the last tick (or
 /// the press), the ticks so far and the next frame. Frames are taken on a 125 ms grid of shell
@@ -68,12 +82,24 @@ pub struct List {
     held: Option<Held>,
     /// Dragging the scrollbar thumb: grab offset (`pointer_y - thumb_y`).
     dragging: Option<i32>,
+    /// Finger-dragging the list content vertically.
+    content_drag: Option<ContentDrag>,
 }
 
 impl List {
     pub fn new(rect: Rect, style: Style, len: usize, fonts: &Fonts) -> Self {
         let row_h = fonts.line_height(FontId::A) + 1;
-        Self { rect, style, len, top: 0, row_h, blank: false, held: None, dragging: None }
+        Self {
+            rect,
+            style,
+            len,
+            top: 0,
+            row_h,
+            blank: false,
+            held: None,
+            dragging: None,
+            content_drag: None,
+        }
     }
 
     /// Complete rows that fit.
@@ -150,25 +176,54 @@ impl List {
         true
     }
 
-    /// A press at (`x`, `y`) at shell time `now`.
+    /// A press at (`x`, `y`) at shell time `now` (desktop semantics: clickable items fire
+    /// immediately on press).
+    #[cfg(test)]
     pub fn press(&mut self, x: i32, y: i32, now: u64) -> Hit {
+        self.press_mode(x, y, now, false, true)
+    }
+
+    /// A press at (`x`, `y`) with touch-mode and clickability awareness.
+    ///
+    /// In `touch_mode` (or for non-clickable lists like Checklist/Census), dragging vertically
+    /// inside the rows area scrolls smoothly; for clickable lists in `touch_mode`, tapping an
+    /// item without dragging delivers the item from [`Self::release_item`].
+    pub fn press_mode(
+        &mut self,
+        x: i32,
+        y: i32,
+        now: u64,
+        touch_mode: bool,
+        clickable: bool,
+    ) -> Hit {
         if !self.rect.contains(x, y) {
             return Hit::Miss;
         }
-        if self.bar().contains(x, y) {
-            let dir = if self.up().contains(x, y) {
+        let bar = if touch_mode && self.scrollable() {
+            let extra = TOUCH_BAR_EXTRA_W.min((self.rect.width - BAR).max(0));
+            Rect::new(self.rect.right() - BAR - extra, self.rect.y, BAR + extra, self.rect.height)
+        } else {
+            self.bar()
+        };
+        if bar.contains(x, y) {
+            let dir = if y < self.rect.y + BAR {
                 -1
-            } else if self.down().contains(x, y) {
+            } else if y >= self.rect.bottom() - BAR {
                 1
             } else {
                 if self.scrollable() {
-                    let thumb = self.thumb_y();
-                    if y >= thumb && y < thumb + BAR {
-                        self.dragging = Some(y - thumb);
-                    } else if y < thumb {
-                        self.scroll(-1);
+                    if touch_mode {
+                        self.dragging = Some(BAR / 2);
+                        self.moved(y);
                     } else {
-                        self.scroll(1);
+                        let thumb = self.thumb_y();
+                        if y >= thumb && y < thumb + BAR {
+                            self.dragging = Some(y - thumb);
+                        } else if y < thumb {
+                            self.scroll(-1);
+                        } else {
+                            self.scroll(1);
+                        }
                     }
                 }
                 return Hit::Bar;
@@ -179,32 +234,73 @@ impl List {
             self.held = Some(Held { dir, last: now, ticks: 0, next_frame });
             return Hit::Bar;
         }
+        if self.scrollable() && (touch_mode || !clickable) {
+            let pending = if clickable { self.item_at(x, y) } else { None };
+            self.content_drag =
+                Some(ContentDrag { start_y: y, last_y: y, acc_px: 0, dragged: false, pending });
+            return Hit::Bar;
+        }
         self.item_at(x, y).map_or(Hit::Miss, Hit::Item)
     }
 
-    /// Pointer movement while dragging the scrollbar thumb maps `y` smoothly across `0..=max_top`.
+    /// Pointer movement while dragging the scrollbar thumb or finger-scrolling list rows.
     pub fn moved(&mut self, y: i32) {
-        let Some(grab) = self.dragging else { return };
-        if !self.scrollable() {
-            self.top = 0;
+        if let Some(grab) = self.dragging {
+            if !self.scrollable() {
+                self.top = 0;
+                return;
+            }
+            let first = self.rect.y + BAR;
+            let last = self.rect.bottom() - 2 * BAR;
+            let span = last - first;
+            if span <= 0 {
+                self.top = 0;
+                return;
+            }
+            let desired = (y - grab).clamp(first, last);
+            let max = i64::try_from(self.max_top()).unwrap_or(0);
+            let num = i64::from(desired - first) * max + i64::from(span) / 2;
+            self.top = usize::try_from((num / i64::from(span)).clamp(0, max)).unwrap_or(0);
             return;
         }
-        let first = self.rect.y + BAR;
-        let last = self.rect.bottom() - 2 * BAR;
-        let span = last - first;
-        if span <= 0 {
-            self.top = 0;
-            return;
+        if let Some(mut d) = self.content_drag {
+            if d.dragged {
+                d.acc_px += d.last_y - y;
+                d.last_y = y;
+            } else if (y - d.start_y).abs() >= DRAG_SLOP {
+                d.dragged = true;
+                d.acc_px = d.start_y - y;
+                d.last_y = y;
+            }
+            if d.dragged {
+                let step = self.row_h.max(1);
+                let rows = d.acc_px / step;
+                if rows != 0 {
+                    d.acc_px -= rows * step;
+                    self.scroll(rows);
+                }
+            }
+            self.content_drag = Some(d);
         }
-        let desired = (y - grab).clamp(first, last);
-        let max = i64::try_from(self.max_top()).unwrap_or(0);
-        let num = i64::from(desired - first) * max + i64::from(span) / 2;
-        self.top = usize::try_from((num / i64::from(span)).clamp(0, max)).unwrap_or(0);
+    }
+
+    /// Releases any held arrow, thumb drag, or content drag. Returns the tapped item index if a
+    /// touch press on a clickable list ended without scrolling.
+    pub fn release_item(&mut self) -> Option<usize> {
+        self.held = None;
+        self.dragging = None;
+        self.content_drag.take().and_then(|d| (!d.dragged).then_some(d.pending).flatten())
+    }
+
+    /// Cancels any active drag without firing a pending tap.
+    pub fn cancel(&mut self) {
+        self.held = None;
+        self.dragging = None;
+        self.content_drag = None;
     }
 
     pub fn release(&mut self) {
-        self.held = None;
-        self.dragging = None;
+        let _ = self.release_item();
     }
 
     /// Repeats a held arrow: one tick per frame up to `now`, at least 30 ms after the last
@@ -283,6 +379,7 @@ mod tests {
             blank: false,
             held: None,
             dragging: None,
+            content_drag: None,
         }
     }
 

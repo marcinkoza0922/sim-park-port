@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use park_assets::GameData;
 use park_formats::ini::Ini;
-use park_platform::{Framebuffer, Size};
+use park_platform::{Framebuffer, Insets, Size};
 use park_render::ParkRenderer;
 use park_sim::{Climate, Command, Difficulty, Event, Sim, Tables};
 
@@ -62,6 +62,9 @@ pub struct Options {
     pub config_path: Option<PathBuf>,
     /// Base user configuration persisted on menu toggle changes.
     pub config: UserConfig,
+    /// Enable touch-friendly overlays and finger gestures (default `true` on Android, or via
+    /// `--touch` on desktop; also enabled automatically on the first touch event).
+    pub touch_mode: bool,
 }
 
 impl Default for Options {
@@ -79,6 +82,7 @@ impl Default for Options {
             rizzo_off: false,
             config_path: None,
             config: UserConfig::default(),
+            touch_mode: cfg!(target_os = "android"),
         }
     }
 }
@@ -107,6 +111,14 @@ pub struct Common {
     pub minimize: bool,
     /// Whether the native-DPI Settings overlay (`Options > Settings...`) is open.
     pub settings_open: bool,
+    /// Touch-friendly UI & gesture mode (Android, `--touch`, or after receiving a touch event).
+    pub touch_mode: bool,
+    /// Display density scale factor from `park-platform` (`Window::scale_factor`).
+    pub scale_factor: f32,
+    /// Physical-pixel display safe-area insets from `park-platform`.
+    pub safe_insets: Insets,
+    /// Pending soft-keyboard show/hide request forwarded to `Context::set_soft_keyboard`.
+    pub want_soft_keyboard: Option<bool>,
     /// Pending live scaling-mode change (`Some(true)` = Fit, `Some(false)` = Integer) for the
     /// platform layer (`Context::set_scaling_mode`).
     pub want_scaling_fit: Option<bool>,
@@ -120,6 +132,8 @@ pub struct Common {
     /// Set when a tool, card or PDA tab was chosen: the tooltip hides until the pointer
     /// reaches another control.
     pub dismiss_tip: bool,
+    /// Set on touch card selection so the shell briefly displays the card's name/price caption.
+    pub show_timed_tip: bool,
     /// The window is the active application (it has the focus and isn't suspended). The
     /// park view's frames stop while it isn't (`clock-and-money.md`, Background and modal
     /// dialogs).
@@ -172,6 +186,7 @@ impl Common {
         sounds.set_effects_volume(options.config.effects_volume);
         sounds.set_music_volume(options.config.music_volume);
         let palette = *data.palette().colors();
+        let touch_mode = options.touch_mode;
         Self {
             fonts: Fonts::new(),
             sounds,
@@ -187,11 +202,16 @@ impl Common {
             quit: false,
             minimize: false,
             settings_open: false,
+            touch_mode,
+            scale_factor: 1.0,
+            safe_insets: Insets::default(),
+            want_soft_keyboard: None,
             want_scaling_fit: None,
             want_fullscreen: None,
             commands: Vec::new(),
             event_log: log_events.then(Vec::new),
             dismiss_tip: false,
+            show_timed_tip: false,
             active: true,
             pda: crate::pda::Session::new(seed.rotate_left(16)),
             mail_seen: 0,

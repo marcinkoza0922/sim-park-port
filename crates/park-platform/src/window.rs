@@ -5,7 +5,6 @@
 //! created on the first `resumed`, the surface on every `resumed`, and the surface is dropped
 //! on `suspended`. The window, device, framebuffer and game state survive suspension.
 
-#[cfg(target_os = "android")]
 mod android;
 mod cursor;
 mod keys;
@@ -39,17 +38,18 @@ use crate::scaling::Viewport;
 /// Opens a window and runs `game` until it quits or the window is closed.
 pub fn run<G: Game>(config: Config, game: G) -> Result<(), Error> {
     let event_loop = EventLoop::new().map_err(Error::EventLoop)?;
-    run_event_loop(event_loop, config, game)
+    run_event_loop(event_loop, config, game, android::PlatformBridge::default())
 }
 
 fn run_event_loop<G: Game>(
     event_loop: EventLoop<()>,
     config: Config,
     game: G,
+    bridge: android::PlatformBridge,
 ) -> Result<(), Error> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let instance = Gpu::instance(Some(Box::new(event_loop.owned_display_handle())));
-    let mut app = App::new(config, game, instance);
+    let mut app = App::new(config, game, instance, bridge);
     event_loop.run_app(&mut app).map_err(Error::EventLoop)?;
     app.error.map_or(Ok(()), Err)
 }
@@ -75,11 +75,17 @@ struct App<G> {
     redraw_pending: bool,
     modifiers: Modifiers,
     suspended: bool,
+    bridge: android::PlatformBridge,
     error: Option<Error>,
 }
 
 impl<G: Game> App<G> {
-    fn new(config: Config, game: G, instance: wgpu::Instance) -> Self {
+    fn new(
+        config: Config,
+        game: G,
+        instance: wgpu::Instance,
+        bridge: android::PlatformBridge,
+    ) -> Self {
         Self {
             ctx: Context::from_config(&config),
             fb: Framebuffer::new(config.framebuffer),
@@ -101,6 +107,7 @@ impl<G: Game> App<G> {
             redraw_pending: false,
             modifiers: Modifiers::default(),
             suspended: false,
+            bridge,
             error: None,
         }
     }
@@ -131,6 +138,15 @@ impl<G: Game> App<G> {
         if self.ctx.take_scaling_mode_changed() {
             self.redraw_pending = true;
         }
+        if let Some(show) = self.ctx.take_soft_keyboard() {
+            self.bridge.set_game_ime(show);
+        }
+    }
+
+    fn sync_display_metrics(&mut self, window: &Window, size: Size) {
+        #[expect(clippy::cast_possible_truncation, reason = "winit scale factor fits in f32")]
+        self.ctx.set_scale_factor(window.scale_factor() as f32);
+        self.ctx.set_safe_insets(self.bridge.safe_insets(size));
     }
 
     fn sync_fullscreen(&mut self) {
@@ -212,7 +228,9 @@ impl<G: Game> App<G> {
                     Some(Overlay::new(window, &gpu.device, format, gpu.max_texture_side()));
             }
         }
-        self.ctx.set_window_size(Some(surface.size()));
+        let surface_size = surface.size();
+        self.ctx.set_window_size(Some(surface_size));
+        self.sync_display_metrics(window, surface_size);
         self.surface = Some(surface);
         Ok(())
     }
@@ -311,6 +329,7 @@ impl<G: Game> App<G> {
                 if let (Some(ov), Some(w), Some(p)) = (&mut self.overlay, &self.window, prepared) {
                     let done = ov.finish(w, event_loop, p);
                     self.redraw_pending |= done.needs_repaint;
+                    self.bridge.sync_overlay_ime(done.wants_ime);
                     if done.restore_game_cursor {
                         self.cursors.invalidate();
                         self.sync_cursor(event_loop);
@@ -388,8 +407,16 @@ impl<G: Game> ApplicationHandler for App<G> {
                     surface.resize(gpu, size);
                     self.ctx.set_window_size(Some(surface.size()));
                 }
+                if let Some(window) = self.window.clone() {
+                    self.sync_display_metrics(&window, size);
+                }
                 self.redraw_pending = true;
                 self.send(event_loop, &Event::Resized(size));
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                #[expect(clippy::cast_possible_truncation, reason = "scale factor fits in f32")]
+                self.ctx.set_scale_factor(scale_factor as f32);
+                self.redraw_pending = true;
             }
             WindowEvent::RedrawRequested => self.frame(event_loop),
             WindowEvent::CursorMoved { position, .. } => {
@@ -425,6 +452,11 @@ impl<G: Game> ApplicationHandler for App<G> {
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if !block_game => {
                 let event = keys::key_event(&event, self.modifiers);
                 self.send_input(event_loop, &Event::Key(event));
+            }
+            WindowEvent::Ime(winit::event::Ime::Commit(text)) if !block_game => {
+                if !text.is_empty() {
+                    self.send_input(event_loop, &Event::ImeCommit(text));
+                }
             }
             WindowEvent::Focused(focused) => self.send_input(event_loop, &Event::Focus(focused)),
             _ => {}

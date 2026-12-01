@@ -7,7 +7,7 @@ use park_sim::Climate;
 
 use super::{BACK, NEXT, back_next_tip};
 use crate::common::Common;
-use crate::input::Input;
+use crate::input::{ESCAPE, Input};
 use crate::screen::Next;
 use crate::sound::id;
 use crate::text::FontId;
@@ -69,6 +69,10 @@ impl LocationScreen {
     }
 
     pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
+        if matches!(input, Input::Char(ESCAPE)) {
+            c.sounds.play(id::BACK);
+            return Some(Next::Name);
+        }
         let Input::Press(x, y) = input else { return None };
         if NEXT.contains(x, y) {
             c.sounds.play(id::NEXT);

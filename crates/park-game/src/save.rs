@@ -12,6 +12,8 @@ use crate::common::Common;
 pub const EXTENSION: &str = "spk";
 /// Extension of original SimPark saved parks.
 pub const PRK_EXTENSION: &str = "prk";
+/// Filename written automatically when Android suspends the activity during play.
+pub const AUTOSAVE_NAME: &str = "autosave.spk";
 /// The original's message when saving fails.
 pub const FAILED: &str =
     "Your park could not be saved to disk.  It is probably write-protected or full.";
@@ -89,6 +91,12 @@ pub fn save_to(c: &Common, path: &Path) -> io::Result<PathBuf> {
 /// Writes the park into the save directory under its default filename.
 pub fn save(c: &Common) -> io::Result<PathBuf> {
     let path = c.save_dir().join(file_name(&c.sim.view().name));
+    save_to(c, &path)
+}
+
+/// Writes an automatic suspend snapshot (`autosave.spk`) into the save directory.
+pub fn autosave(c: &Common) -> io::Result<PathBuf> {
+    let path = c.save_dir().join(AUTOSAVE_NAME);
     save_to(c, &path)
 }
 

@@ -1,0 +1,19 @@
+[package]
+name = "park-android"
+description = "Android NativeActivity entry point for SimPark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "park_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log.workspace = true
+park-game = { path = "../park-game" }
+park-platform = { workspace = true, features = ["egui"] }

@@ -48,6 +48,7 @@ pub struct FileDialog {
     filename: String,
     last_click: Option<(usize, u64)>,
     dragging_thumb: Option<i32>,
+    dragging_list: Option<(i32, i32)>,
     confirm_overwrite: Option<Dialog<PathBuf>>,
 }
 
@@ -79,6 +80,7 @@ impl FileDialog {
             filename: String::new(),
             last_click: None,
             dragging_thumb: None,
+            dragging_list: None,
             confirm_overwrite: None,
         }
     }
@@ -95,6 +97,7 @@ impl FileDialog {
             filename: save::file_name(park_name),
             last_click: None,
             dragging_thumb: None,
+            dragging_list: None,
             confirm_overwrite: None,
         }
     }
@@ -237,9 +240,12 @@ impl FileDialog {
             let answer = match input {
                 Input::Press(x, y) => dialog.press(x, y, screen, fonts),
                 Input::Char(ch) => dialog.typed(ch),
-                Input::Move(..) | Input::Release(..) | Input::ScrollKey(..) | Input::Wheel(_) => {
-                    None
-                }
+                Input::Move(..)
+                | Input::Release(..)
+                | Input::ScrollKey(..)
+                | Input::Wheel(_)
+                | Input::Pan { .. }
+                | Input::CancelPointer => None,
             };
             if let Some(ans) = answer {
                 let path = dialog.purpose.clone();
@@ -256,14 +262,16 @@ impl FileDialog {
             Input::Press(x, y) => self.press(x, y, &lay, now),
             Input::Move(_, y) => {
                 self.drag_thumb(y, &lay);
+                self.drag_list(y, &lay);
                 FileAction::Pending
             }
-            Input::Release(..) => {
+            Input::Release(..) | Input::CancelPointer => {
                 self.dragging_thumb = None;
+                self.dragging_list = None;
                 FileAction::Pending
             }
             Input::Char(ch) => self.typed(ch),
-            Input::ScrollKey(..) => FileAction::Pending,
+            Input::ScrollKey(..) | Input::Pan { .. } => FileAction::Pending,
             Input::Wheel(rows) => {
                 self.scroll_by(rows, lay.visible_rows);
                 FileAction::Pending
@@ -299,6 +307,9 @@ impl FileDialog {
             return FileAction::Pending;
         }
         if lay.rows_area.contains(x, y) {
+            if self.max_scroll(lay.visible_rows) > 0 {
+                self.dragging_list = Some((y, 0));
+            }
             let slot = usize::try_from((y - lay.rows_area.y) / ROW_H).unwrap_or(usize::MAX);
             let idx = self.scroll + slot;
             if let Some(entry) = self.entries.get(idx) {
@@ -330,6 +341,17 @@ impl FileDialog {
         let desired = (y - grab).clamp(lay.track.y, lay.track.bottom() - thumb.height);
         let num = i64::from(desired - lay.track.y) * max + i64::from(span) / 2;
         self.scroll = usize::try_from((num / i64::from(span)).clamp(0, max)).unwrap_or(0);
+    }
+
+    fn drag_list(&mut self, y: i32, lay: &Layout) {
+        let Some((last_y, mut acc)) = self.dragging_list else { return };
+        acc += last_y - y;
+        let rows = acc / ROW_H;
+        if rows != 0 {
+            acc -= rows * ROW_H;
+            self.scroll_by(rows, lay.visible_rows);
+        }
+        self.dragging_list = Some((y, acc));
     }
 
     fn typed(&mut self, ch: char) -> FileAction {

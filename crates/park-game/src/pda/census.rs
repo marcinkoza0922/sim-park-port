@@ -125,7 +125,7 @@ impl Census {
             return Some(Go::Print("Park Census"));
         }
         for l in &mut self.lists {
-            l.press(x, y, c.now);
+            l.press_mode(x, y, c.now, c.touch_mode, false);
         }
         None
     }
@@ -142,6 +142,10 @@ impl Census {
 
     pub fn release(&mut self) {
         self.lists.iter_mut().for_each(List::release);
+    }
+
+    pub fn cancel(&mut self) {
+        self.lists.iter_mut().for_each(List::cancel);
     }
 
     pub fn update(&mut self, now: u64) {

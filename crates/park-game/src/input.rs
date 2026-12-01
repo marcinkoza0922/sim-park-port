@@ -34,6 +34,13 @@ pub enum Input {
     ScrollKey(ScrollKey, bool),
     /// Mouse wheel scroll in list rows (positive scrolls down, negative scrolls up).
     Wheel(i32),
+    /// Direct map pan delta in framebuffer pixels (e.g. two-finger touch drag).
+    Pan {
+        dx: i32,
+        dy: i32,
+    },
+    /// Cancels an active pointer drag or tap (e.g. when a second finger lands for panning).
+    CancelPointer,
 }
 
 /// Converts a platform event; one event may produce multiple inputs (e.g. W/A/S/D emits both
@@ -63,6 +70,9 @@ pub fn convert(event: &Event) -> Vec<Input> {
                 out.push(Input::ScrollKey(sk, key.pressed));
             }
             out
+        }
+        Event::ImeCommit(text) => {
+            text.chars().filter(|c| !c.is_control()).map(Input::Char).collect()
         }
         Event::Wheel { y, .. } => wheel_rows(*y).into_iter().map(Input::Wheel).collect(),
         _ => Vec::new(),

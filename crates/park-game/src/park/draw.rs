@@ -65,7 +65,9 @@ impl ParkScreen {
         }
         let model = super::menu::Model::of(c);
         self.menu.draw(fb, &c.fonts, &model);
-        if let Some(d) = &self.dialog {
+        if !c.touch_mode
+            && let Some(d) = &self.dialog
+        {
             d.draw(fb, &c.fonts);
         }
         if let Some((picker, _)) = &self.file_dialog {
@@ -76,6 +78,9 @@ impl ParkScreen {
     /// The People Stuff footprint outline under the pointer.
     fn outline(&self, c: &Common) -> Option<Outline> {
         let Some(Tool::Category(Category::PeopleStuff)) = self.tool else { return None };
+        if c.touch_mode && c.options.config.touch_place_on_release && !self.pan.is_previewing() {
+            return None;
+        }
         let (x, y) = c.pointer;
         if !matches!(self.overlay, Overlay::None)
             || self.dialog_open()
@@ -93,7 +98,7 @@ impl ParkScreen {
     }
 
     /// Whether (`x`, `y`) is on a floating control rather than the park.
-    fn over_control(&self, x: i32, y: i32) -> bool {
+    pub(super) fn over_control(&self, x: i32, y: i32) -> bool {
         let l = &self.layout;
         if l.compass().contains(x, y) || l.panel().contains(x, y) {
             return true;
@@ -121,6 +126,16 @@ impl ParkScreen {
             for (i, b) in ToolButton::ALL.iter().enumerate() {
                 let r = lay.tool(i);
                 c.sprite(fb, b.sprite(), r.x, r.y);
+                let active = c.touch_mode
+                    && matches!(
+                        (self.tool, b),
+                        (Some(Tool::Net), ToolButton::Net)
+                            | (Some(Tool::Bulldozer), ToolButton::Bulldozer)
+                            | (Some(Tool::Microphone), ToolButton::Microphone)
+                    );
+                if active {
+                    draw_active_ring(fb, r);
+                }
             }
             let layers = c.sim.view().layers;
             for (i, cat) in COLUMN.iter().enumerate() {
@@ -131,6 +146,9 @@ impl ParkScreen {
                 let button = if shown { CATEGORY_SHOWN } else { CATEGORY_HIDDEN };
                 c.sprite(fb, toggle, t.x, t.y);
                 c.sprite(fb, button + n, b.x, b.y);
+                if c.touch_mode && self.tool == Some(Tool::Category(*cat)) {
+                    draw_active_ring(fb, b);
+                }
             }
         }
         if let Some(strip) = &self.strip {
@@ -224,4 +242,11 @@ impl ParkScreen {
         let (cx, cy) = self.layout.compass_centre();
         self.layout.compass().contains(x, y) && compass::zone(x - cx, y - cy) == Zone::Eye
     }
+}
+
+/// High-contrast 2 px selection frame around the active tool/category button in touch mode
+/// (where no custom mouse cursor is visible).
+fn draw_active_ring(fb: &mut Framebuffer, r: Rect) {
+    frame(fb, r, colour::MAGENTA);
+    frame(fb, Rect::new(r.x + 1, r.y + 1, r.width - 2, r.height - 2), colour::LAUNCH_HOT);
 }

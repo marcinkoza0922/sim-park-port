@@ -24,5 +24,7 @@ pub mod settings_ui;
 pub mod shell;
 pub mod sound;
 pub mod text;
+pub mod touch;
+pub mod touch_ui;
 pub mod ui;
 pub mod video;

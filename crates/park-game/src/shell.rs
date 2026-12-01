@@ -2,14 +2,22 @@
 //! clock, tooltips and sounds.
 
 use park_platform::{
-    Context, Cursor, CursorImage, Event, Framebuffer, Game, Pacing, Palette, ScalingMode, Size,
+    Context, Cursor, CursorImage, Event, Framebuffer, Game, Key, KeyEvent, Pacing, Palette,
+    ScalingMode, Size,
 };
 
 use crate::common::Common;
 use crate::input::{self, Input};
 use crate::launch::startup::Startup;
+use crate::save;
 use crate::screen::{Next, Screen};
+use crate::touch::TouchRouter;
 use crate::ui::tooltip::Tooltip;
+
+/// Long-press duration (in shell ms) before showing a control tooltip in touch mode.
+const LONG_PRESS_MS: u64 = 450;
+/// How long timed touch tooltips (card selection or long-press) stay visible.
+const TIMED_TIP_MS: u64 = 2_500;
 
 /// One shell update is 25 ms: fine enough for the 125 ms scroll steps and sim tick and for
 /// video frames.
@@ -30,11 +38,29 @@ pub fn park_view_size(window: Size, preferred_scale: u32) -> Size {
     )
 }
 
+/// Chooses an aspect-preserving, DPI-aware logical park-view size for touch devices so buttons
+/// stay finger-sized on high-DPI phones while filling widescreen displays cleanly without bars.
+pub fn touch_park_view_size(window: Size, scale_factor: f32) -> Size {
+    if window.is_empty() {
+        return Size::DEFAULT;
+    }
+    let density = scale_factor.clamp(1.5, 4.0);
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped positive")]
+    let target_h = (window.height as f32 / density).round().max(480.0) as u32;
+    let h = target_h.clamp(480, MAX_PARK_VIEW.height);
+    let aspect_w = u64::from(h) * u64::from(window.width) / u64::from(window.height.max(1));
+    let w = u32::try_from(aspect_w).unwrap_or(MAX_PARK_VIEW.width).clamp(640, MAX_PARK_VIEW.width);
+    Size::new(w, h)
+}
+
 #[derive(Debug)]
 pub struct Shell {
     pub common: Common,
     pub screen: Screen,
     pub tooltip: Tooltip,
+    touch_router: TouchRouter,
+    /// Active stationary touch press `(x, y, started_ms)` for long-press tooltips.
+    touch_hold: Option<(i32, i32, u64)>,
     /// Last reported window size in physical pixels (`None` before a surface exists).
     window_size: Option<Size>,
 }
@@ -49,7 +75,14 @@ impl Shell {
             None
         };
         let screen = screen.unwrap_or_else(|| Screen::Startup(Box::new(Startup::new(&common))));
-        let mut shell = Self { common, screen, tooltip: Tooltip::default(), window_size: None };
+        let mut shell = Self {
+            common,
+            screen,
+            tooltip: Tooltip::default(),
+            touch_router: TouchRouter::default(),
+            touch_hold: None,
+            window_size: None,
+        };
         shell.sync_size();
         shell
     }
@@ -80,7 +113,22 @@ impl Shell {
         if !self.common.options.resizable_park_view {
             return Size::DEFAULT;
         }
-        self.window_size.map_or(Size::DEFAULT, |w| park_view_size(w, self.common.options.scale))
+        let ui_scale = self.common.options.config.ui_scale;
+        self.window_size.map_or(Size::DEFAULT, |w| {
+            if ui_scale > 0 {
+                park_view_size(w, u32::from(ui_scale))
+            } else if self.common.touch_mode {
+                touch_park_view_size(w, self.common.scale_factor)
+            } else {
+                park_view_size(w, self.common.options.scale)
+            }
+        })
+    }
+
+    /// Whether a blocking native-DPI overlay (Settings, touch menu, file picker, dialog, or
+    /// name input) is open and should suppress game input and custom cursors.
+    pub fn has_blocking_overlay(&self) -> bool {
+        self.common.settings_open || self.screen.has_blocking_touch_overlay(&self.common)
     }
 
     fn sync_size(&mut self) {
@@ -94,15 +142,41 @@ impl Shell {
     pub fn input(&mut self, input: Input) {
         let c = &mut self.common;
         match input {
-            Input::Move(x, y) | Input::Press(x, y) | Input::Release(x, y) => c.pointer = (x, y),
-            Input::Char(_) | Input::ScrollKey(..) | Input::Wheel(_) => {}
+            Input::Move(x, y) => {
+                c.pointer = (x, y);
+                if let Some((hx, hy, _)) = self.touch_hold {
+                    let (dx, dy) = (x - hx, y - hy);
+                    if dx * dx + dy * dy >= 100 {
+                        self.touch_hold = None;
+                    }
+                }
+            }
+            Input::Press(x, y) => {
+                c.pointer = (x, y);
+                if c.touch_mode {
+                    self.touch_hold = Some((x, y, c.now));
+                }
+            }
+            Input::Release(x, y) => {
+                c.pointer = (x, y);
+                self.touch_hold = None;
+            }
+            Input::CancelPointer => {
+                self.touch_hold = None;
+            }
+            Input::Char(_) | Input::ScrollKey(..) | Input::Wheel(_) | Input::Pan { .. } => {}
         }
         let next = self.screen.input(input, c);
         self.go(next);
         if self.desired_size() != self.common.size {
             self.sync_size();
         }
-        if matches!(input, Input::Move(..) | Input::Press(..)) {
+        if std::mem::take(&mut self.common.show_timed_tip) {
+            let (x, y) = self.common.pointer;
+            if let Some(tip) = self.screen.tip(x, y, &self.common) {
+                self.tooltip.show_timed(tip, self.common.now + TIMED_TIP_MS);
+            }
+        } else if !self.common.touch_mode && matches!(input, Input::Move(..) | Input::Press(..)) {
             let (x, y) = self.common.pointer;
             self.tooltip.hover(self.screen.tip(x, y, &self.common));
         }
@@ -117,6 +191,16 @@ impl Shell {
             self.sync_size();
         }
         self.common.now += UPDATE_MS;
+        self.tooltip.update(self.common.now);
+        if self.common.touch_mode
+            && let Some((hx, hy, since)) = self.touch_hold
+            && self.common.now >= since + LONG_PRESS_MS
+        {
+            self.touch_hold = None;
+            if let Some(tip) = self.screen.tip(hx, hy, &self.common) {
+                self.tooltip.show_timed(tip, self.common.now + TIMED_TIP_MS);
+            }
+        }
         let next = self.screen.update(&mut self.common);
         self.go(next);
         self.common.sounds.update();
@@ -173,7 +257,7 @@ impl Shell {
     }
 
     fn sync_cursor(&self, ctx: &mut Context) {
-        let wanted = if self.common.settings_open {
+        let wanted = if self.has_blocking_overlay() || self.common.touch_mode {
             None
         } else {
             match &self.screen {
@@ -214,6 +298,9 @@ impl Shell {
         if let Some(fs) = self.common.want_fullscreen.take() {
             ctx.set_fullscreen(fs);
         }
+        if let Some(show) = self.common.want_soft_keyboard.take() {
+            ctx.set_soft_keyboard(show);
+        }
         if std::mem::take(&mut self.common.minimize) {
             ctx.minimize();
         }
@@ -233,19 +320,59 @@ impl Game for Shell {
     }
 
     fn event(&mut self, event: &Event, ctx: &mut Context) {
+        self.common.scale_factor = ctx.scale_factor();
+        self.common.safe_insets = ctx.safe_insets();
         match event {
             Event::CloseRequested => self.close_requested(),
-            Event::Focus(focused) => self.set_active(*focused),
-            Event::Suspended => self.set_active(false),
-            Event::Resumed => self.set_active(true),
+            Event::Focus(focused) => {
+                if !focused {
+                    self.touch_router.reset();
+                    self.touch_hold = None;
+                }
+                self.set_active(*focused);
+            }
+            Event::Suspended => {
+                self.touch_router.reset();
+                self.touch_hold = None;
+                self.set_active(false);
+                self.common.sounds.pause_output();
+                if matches!(self.screen, Screen::Park(_))
+                    && let Err(e) = save::autosave(&self.common)
+                {
+                    log::warn!("suspend autosave failed: {e}");
+                }
+            }
+            Event::Resumed => {
+                self.common.sounds.resume_output();
+                self.set_active(true);
+            }
             Event::Resized(size) => self.set_window_size(Some(*size)),
             _ => {}
         }
         if ctx.window_size() != self.window_size {
             self.set_window_size(ctx.window_size());
         }
-        if !self.common.settings_open {
-            for i in input::convert(event) {
+        // Android Back button dismisses open native-DPI overlays before reaching game screens.
+        if matches!(event, Event::Key(KeyEvent { key: Key::Back, pressed: true, .. })) {
+            if self.common.settings_open {
+                self.common.settings_open = false;
+                self.flush_platform(ctx);
+                return;
+            }
+            if self.screen.dismiss_touch_overlay(&self.common) {
+                self.flush_platform(ctx);
+                return;
+            }
+        }
+        if !self.has_blocking_overlay() {
+            let inputs = match event {
+                Event::Touch { id, phase, pos } => {
+                    self.common.touch_mode = true;
+                    self.touch_router.handle(*id, *phase, *pos)
+                }
+                _ => input::convert(event),
+            };
+            for i in inputs {
                 self.input(i);
             }
         }
@@ -257,7 +384,13 @@ impl Game for Shell {
     }
 
     fn overlay(&mut self, ui: &park_platform::egui::Context, ctx: &mut Context) {
+        self.common.scale_factor = ctx.scale_factor();
+        self.common.safe_insets = ctx.safe_insets();
         crate::settings_ui::draw(ui, &mut self.common);
+        if !self.common.settings_open {
+            let next = self.screen.overlay(ui, &mut self.common);
+            self.go(next);
+        }
         if self.desired_size() != self.common.size {
             self.sync_size();
         }
@@ -279,5 +412,16 @@ mod tests {
         assert_eq!(park_view_size(Size::new(3840, 2160), 2), Size::new(1920, 1080));
         assert_eq!(park_view_size(Size::new(3840, 2160), 1), Size::new(1920, 1200));
         assert_eq!(park_view_size(Size::new(400, 300), 2), Size::new(640, 480));
+    }
+
+    #[test]
+    fn touch_park_view_size_preserves_widescreen_aspect_and_finger_scale() {
+        // 2400×1080 phone at 2.75× DPI: clamps height to 480 and fills 20:9 width cleanly.
+        assert_eq!(touch_park_view_size(Size::new(2400, 1080), 2.75), Size::new(1066, 480));
+        // 2560×1600 tablet at 2.0× DPI: 1280×800 widescreen.
+        assert_eq!(touch_park_view_size(Size::new(2560, 1600), 2.0), Size::new(1280, 800));
+        // Empty or narrow screen clamps to at least 640×480.
+        assert_eq!(touch_park_view_size(Size::new(0, 0), 2.0), Size::DEFAULT);
+        assert_eq!(touch_park_view_size(Size::new(1080, 2400), 2.75), Size::new(640, 873));
     }
 }

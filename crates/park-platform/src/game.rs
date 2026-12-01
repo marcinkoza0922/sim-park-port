@@ -51,6 +51,15 @@ pub trait Game {
     }
 }
 
+/// Display safe-area insets in physical pixels (camera cutouts, status/nav bars on mobile).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Insets {
+    pub left: u32,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+}
+
 /// The game's handle on the platform during a callback.
 #[expect(clippy::struct_excessive_bools, reason = "independent window control flags")]
 #[derive(Debug, Clone)]
@@ -64,6 +73,9 @@ pub struct Context {
     fullscreen: bool,
     fullscreen_changed: bool,
     window_size: Option<Size>,
+    scale_factor: f32,
+    safe_insets: Insets,
+    soft_keyboard: Option<bool>,
 }
 
 impl Context {
@@ -78,6 +90,9 @@ impl Context {
             fullscreen: false,
             fullscreen_changed: false,
             window_size: None,
+            scale_factor: 1.0,
+            safe_insets: Insets::default(),
+            soft_keyboard: None,
         }
     }
 
@@ -177,6 +192,36 @@ impl Context {
 
     pub(crate) fn set_window_size(&mut self, size: Option<Size>) {
         self.window_size = size;
+    }
+
+    /// Physical pixels per density-independent logical pixel (`Window::scale_factor`).
+    pub fn scale_factor(&self) -> f32 {
+        self.scale_factor
+    }
+
+    pub fn set_scale_factor(&mut self, factor: f32) {
+        if factor.is_finite() && factor > 0.0 {
+            self.scale_factor = factor;
+        }
+    }
+
+    /// Display safe-area insets in physical pixels (zero on desktop).
+    pub fn safe_insets(&self) -> Insets {
+        self.safe_insets
+    }
+
+    pub fn set_safe_insets(&mut self, insets: Insets) {
+        self.safe_insets = insets;
+    }
+
+    /// Requests the platform to show (`true`) or hide (`false`) the on-screen soft keyboard.
+    pub fn set_soft_keyboard(&mut self, visible: bool) {
+        self.soft_keyboard = Some(visible);
+    }
+
+    /// Consumes and returns any pending soft-keyboard visibility request.
+    pub fn take_soft_keyboard(&mut self) -> Option<bool> {
+        self.soft_keyboard.take()
     }
 }
 
@@ -296,5 +341,29 @@ mod tests {
         assert!(cfg.exit_on_close);
         assert_eq!(cfg.scaling, ScalingMode::Integer);
         assert!(!cfg.fullscreen);
+    }
+
+    #[test]
+    fn context_tracks_scale_factor_insets_and_soft_keyboard() {
+        let mut ctx = Context::new(Pacing::default());
+        assert!((ctx.scale_factor() - 1.0).abs() < f32::EPSILON);
+        assert_eq!(ctx.safe_insets(), Insets::default());
+        assert_eq!(ctx.take_soft_keyboard(), None);
+
+        ctx.set_scale_factor(2.75);
+        assert!((ctx.scale_factor() - 2.75).abs() < f32::EPSILON);
+        ctx.set_scale_factor(-1.0);
+        ctx.set_scale_factor(f32::NAN);
+        assert!((ctx.scale_factor() - 2.75).abs() < f32::EPSILON, "invalid scale ignored");
+
+        let insets = Insets { left: 48, top: 24, right: 48, bottom: 16 };
+        ctx.set_safe_insets(insets);
+        assert_eq!(ctx.safe_insets(), insets);
+
+        ctx.set_soft_keyboard(true);
+        assert_eq!(ctx.take_soft_keyboard(), Some(true));
+        assert_eq!(ctx.take_soft_keyboard(), None);
+        ctx.set_soft_keyboard(false);
+        assert_eq!(ctx.take_soft_keyboard(), Some(false));
     }
 }

@@ -60,6 +60,9 @@ struct Cli {
     scaling: Option<ScalingArg>,
     #[arg(long)]
     fullscreen: bool,
+    /// Enable touch-friendly overlays and finger gestures (for testing Android UX on desktop)
+    #[arg(long)]
+    touch: bool,
     /// Headless: run this input script (see `park_game::headless`) instead of opening a window
     #[arg(long)]
     script: Option<PathBuf>,
@@ -87,12 +90,17 @@ pub fn run() -> anyhow::Result<()> {
         cli.config.clone().or_else(config::default_path)
     };
     let user_config = config_path.as_deref().map_or_else(UserConfig::default, UserConfig::load);
+    let touch_mode = cli.touch || cfg!(target_os = "android");
+    let scaling_fit = cli
+        .scaling
+        .map(|s| matches!(s, ScalingArg::Fit))
+        .or_else(|| (touch_mode && !user_config.scaling_fit).then_some(true));
     let effective = user_config.resolve(&CliOverrides {
         game_dir: cli.game_dir.clone(),
         save_dir: cli.save_dir.clone(),
         scale: cli.scale,
         fullscreen: cli.fullscreen,
-        scaling_fit: cli.scaling.map(|s| matches!(s, ScalingArg::Fit)),
+        scaling_fit,
     });
     let data = Arc::new(GameData::locate(effective.game_dir.as_deref()).context("game data")?);
     let output = if cli.mute || headless { None } else { Sounds::open_output() };
@@ -109,6 +117,7 @@ pub fn run() -> anyhow::Result<()> {
         rizzo_off: effective.rizzo_off,
         config_path,
         config: user_config,
+        touch_mode,
     };
     let shell = Shell::new(Common::new(data, output, options));
     let Some(script) = cli.script else {

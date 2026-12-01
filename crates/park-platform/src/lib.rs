@@ -40,7 +40,7 @@ mod window;
 pub use egui;
 pub use error::Error;
 pub use framebuffer::{DEFAULT_HEIGHT, DEFAULT_WIDTH, Framebuffer, Palette, Size};
-pub use game::{Config, Context, Cursor, CursorImage, Game};
+pub use game::{Config, Context, Cursor, CursorImage, Game, Insets};
 pub use input::{Event, Key, KeyEvent, Modifiers, MouseButton, TouchPhase};
 pub use pacing::Pacing;
 pub use scaling::{Point, ScalingMode, Viewport};

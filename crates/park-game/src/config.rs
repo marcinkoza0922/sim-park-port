@@ -31,6 +31,11 @@ pub struct UserConfig {
     pub effects_volume: u8,
     /// Background-music bus volume in `0..=100` percent.
     pub music_volume: u8,
+    /// On touch screens, dragging People Stuff buildings previews the footprint and releasing
+    /// places them instead of placing immediately on touch-down.
+    pub touch_place_on_release: bool,
+    /// Preferred logical park-view UI scale (`0` = automatic DPI-aware choice, `1..=4` = fixed).
+    pub ui_scale: u8,
 }
 
 impl Default for UserConfig {
@@ -48,6 +53,8 @@ impl Default for UserConfig {
             wasd_scroll: true,
             effects_volume: 100,
             music_volume: 100,
+            touch_place_on_release: true,
+            ui_scale: 0,
         }
     }
 }
@@ -152,6 +159,16 @@ impl UserConfig {
                         cfg.music_volume = n.min(100);
                     }
                 }
+                "touch_place_on_release" => {
+                    if let Some(b) = parse_bool(val) {
+                        cfg.touch_place_on_release = b;
+                    }
+                }
+                "ui_scale" => {
+                    if let Ok(n) = val.parse::<u8>() {
+                        cfg.ui_scale = n.min(4);
+                    }
+                }
                 _ => {}
             }
         }
@@ -181,6 +198,8 @@ impl UserConfig {
         lines.push(format!("wasd_scroll = {}", self.wasd_scroll));
         lines.push(format!("effects_volume = {}", self.effects_volume.min(100)));
         lines.push(format!("music_volume = {}", self.music_volume.min(100)));
+        lines.push(format!("touch_place_on_release = {}", self.touch_place_on_release));
+        lines.push(format!("ui_scale = {}", self.ui_scale.min(4)));
         lines.push(String::new());
         lines.join("\n")
     }
@@ -295,6 +314,8 @@ mod tests {
             wasd_scroll: false,
             effects_volume: 70,
             music_volume: 40,
+            touch_place_on_release: false,
+            ui_scale: 3,
         };
         let text = original.format();
         assert!(text.contains("scaling = fit"));
@@ -366,6 +387,8 @@ scaling = stretched
             wasd_scroll: false,
             effects_volume: 60,
             music_volume: 30,
+            touch_place_on_release: true,
+            ui_scale: 0,
         };
         let cli = CliOverrides {
             game_dir: Some(PathBuf::from("/from/cli/game")),

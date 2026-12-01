@@ -10,11 +10,10 @@ use crate::common::Common;
 use crate::export;
 use crate::input::Input;
 use crate::pda::PdaAction;
-use crate::save;
 use crate::screen::Next;
 use crate::sound::id;
-use crate::ui::dialog::{Answer, Buttons, Dialog};
-use crate::ui::file_dialog::{FileAction, FileDialog};
+use crate::ui::dialog::{Buttons, Dialog};
+use crate::ui::file_dialog::FileAction;
 use crate::ui::menubar::{MenuCmd, MenuModel};
 
 /// What an open file picker is for.
@@ -211,11 +210,10 @@ impl ParkScreen {
                 self.dialog = Some(Dialog::new(text, Buttons::YesNo, Ask::GiveUp));
             }
             MenuCmd::Open => {
-                self.file_dialog = Some((FileDialog::open(c.save_dir()), FilePurpose::Open));
+                self.open_file_picker(FilePurpose::Open, c);
             }
             MenuCmd::Save => {
-                let picker = FileDialog::save(c.save_dir(), &c.sim.view().name);
-                self.file_dialog = Some((picker, FilePurpose::Save));
+                self.open_file_picker(FilePurpose::Save, c);
             }
             MenuCmd::PrintCertificate => {
                 let text = match certificate::export(c) {
@@ -286,27 +284,7 @@ impl ParkScreen {
                 None
             }
             FileAction::Cancel => None,
-            FileAction::Confirm(path) => match purpose {
-                FilePurpose::Open => {
-                    c.options.load = Some(path);
-                    Some(Next::LoadPark)
-                }
-                FilePurpose::Save => {
-                    let text = match save::save_to(c, &path) {
-                        Ok(saved) => format!("Your park was saved as {}.", saved.display()),
-                        Err(_) => save::FAILED.to_owned(),
-                    };
-                    self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
-                    None
-                }
-                FilePurpose::SaveAndExit => {
-                    if save::save_to(c, &path).is_ok() {
-                        return Some(Next::Quit);
-                    }
-                    self.dialog = Some(Dialog::new(save::FAILED, Buttons::Ok, Ask::Info));
-                    None
-                }
-            },
+            FileAction::Confirm(path) => self.complete_file_action(purpose, path, c),
         }
     }
 
@@ -319,20 +297,15 @@ impl ParkScreen {
                 self.menu.moved(x, y, &c.fonts, &Model::of(c));
                 None
             }
-            Input::Release(..) | Input::ScrollKey(..) | Input::Wheel(_) => None,
+            Input::Release(..)
+            | Input::ScrollKey(..)
+            | Input::Wheel(_)
+            | Input::Pan { .. }
+            | Input::CancelPointer => None,
         }?;
         let purpose = d.purpose;
         self.dialog = None;
-        match (purpose, answer) {
-            (Ask::Exit, Answer::Yes) | (Ask::SaveBeforeExit, Answer::No) => Some(Next::Quit),
-            (Ask::SaveBeforeExit, Answer::Yes) => {
-                let picker = FileDialog::save(c.save_dir(), &c.sim.view().name);
-                self.file_dialog = Some((picker, FilePurpose::SaveAndExit));
-                None
-            }
-            (Ask::GiveUp, Answer::Yes) => Some(Next::Name),
-            _ => None,
-        }
+        self.complete_dialog_answer(purpose, answer, c)
     }
 
     /// The tool's action at framebuffer pixel (`x`, `y`) (`interface.md`, Cursor modes).

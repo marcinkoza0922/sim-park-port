@@ -4,6 +4,7 @@
 
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{Key as WKey, NamedKey};
 use winit::window::Window;
 
 use crate::framebuffer::Size;
@@ -43,6 +44,8 @@ pub(crate) struct OverlayFinish {
     pub restore_game_cursor: bool,
     /// True when `egui` requested an immediate repaint (e.g. multi-pass layout or animation).
     pub needs_repaint: bool,
+    /// True when an `egui` text field currently has IME / soft-keyboard focus.
+    pub wants_ime: bool,
 }
 
 /// Native-DPI `egui` state and GPU renderer paired with a window and surface format.
@@ -209,6 +212,7 @@ impl Overlay {
             self.renderer.free_texture(&id);
         }
         prepared.textures_delta.clear();
+        let wants_ime = prepared.has_shapes && prepared.platform_output.ime.is_some();
         let mut restore_game_cursor = false;
         if prepared.has_shapes || self.was_active {
             self.state.handle_platform_output_with_event_loop(
@@ -222,7 +226,7 @@ impl Overlay {
             }
         }
         self.was_active = prepared.has_shapes;
-        OverlayFinish { restore_game_cursor, needs_repaint: prepared.needs_repaint }
+        OverlayFinish { restore_game_cursor, needs_repaint: prepared.needs_repaint, wants_ime }
     }
 }
 
@@ -246,6 +250,14 @@ fn classify_event(event: &WindowEvent) -> EventKind {
         | WindowEvent::MouseInput { .. }
         | WindowEvent::MouseWheel { .. }
         | WindowEvent::Touch(_) => EventKind::Pointer,
+        WindowEvent::KeyboardInput { event, .. }
+            if matches!(
+                event.logical_key,
+                WKey::Named(NamedKey::GoBack | NamedKey::BrowserBack)
+            ) =>
+        {
+            EventKind::Lifecycle
+        }
         WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => EventKind::Keyboard,
         _ => EventKind::Other,
     }

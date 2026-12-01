@@ -227,7 +227,7 @@ impl Identa {
                 return None;
             }
         }
-        if let Hit::Item(i) = self.list.press(x, y, c.now)
+        if let Hit::Item(i) = self.list.press_mode(x, y, c.now, c.touch_mode, true)
             && let Some(&(_, t)) = self.items.get(i)
         {
             self.verdict_pointer = (x, y);
@@ -276,7 +276,14 @@ impl Identa {
     }
 
     pub fn release(&mut self, x: i32, y: i32, c: &mut Common) -> Option<Go> {
-        self.list.release();
+        if let Some(i) = self.list.release_item()
+            && self.verdict.is_none()
+            && let Some(&(_, t)) = self.items.get(i)
+        {
+            self.verdict_pointer = (x, y);
+            self.guess(t, c);
+            return None;
+        }
         let i = self.pressed.take()?;
         if self.answers().is_some() && ANSWERS.get(i)?.contains(x, y) {
             c.sounds.play(sound::ANSWER);
@@ -284,6 +291,11 @@ impl Identa {
             self.refresh(c);
         }
         None
+    }
+
+    pub fn cancel(&mut self) {
+        self.list.cancel();
+        self.pressed = None;
     }
 
     pub fn moved(&mut self, y: i32) {

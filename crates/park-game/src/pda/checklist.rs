@@ -76,7 +76,7 @@ impl Checklist {
             return Some(Go::Print("Species Checklist"));
         }
         for l in &mut self.lists {
-            l.press(x, y, c.now);
+            l.press_mode(x, y, c.now, c.touch_mode, false);
         }
         None
     }
@@ -93,6 +93,10 @@ impl Checklist {
 
     pub fn release(&mut self) {
         self.lists.iter_mut().for_each(List::release);
+    }
+
+    pub fn cancel(&mut self) {
+        self.lists.iter_mut().for_each(List::cancel);
     }
 
     pub fn update(&mut self, now: u64) {

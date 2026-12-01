@@ -46,7 +46,7 @@ impl Startup {
     }
 
     pub fn input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
-        if !matches!(input, Input::Char(_)) {
+        if !matches!(input, Input::Char(_) | Input::Press(..)) {
             return None;
         }
         match self.step {

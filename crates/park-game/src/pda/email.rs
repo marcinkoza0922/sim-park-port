@@ -70,19 +70,8 @@ impl Email {
 
     pub fn press(&mut self, x: i32, y: i32, c: &mut Common) -> Option<Go> {
         let Some(open) = &mut self.open else {
-            if let Hit::Item(i) = self.list.press(x, y, c.now)
-                && let Some(m) = self.messages.get(i)
-            {
-                c.sounds.play(sound::MAIL_OPEN);
-                let entry = TEXT_BASE + u32::from(m.entry);
-                let voice = sound::VOICE_BASE + u32::from(m.entry);
-                if !m.read && c.data.sound(voice).is_some() {
-                    c.sounds.play(voice);
-                }
-                let text =
-                    c.data.resource(ResourceType::EMAIL, entry).and_then(|b| Text7::parse(b).ok());
-                let buttons = m.asks() && !m.answered;
-                self.open = Some(Open { message: m.clone(), text, buttons });
+            if let Hit::Item(i) = self.list.press_mode(x, y, c.now, c.touch_mode, true) {
+                self.open_index(i, c);
             }
             return None;
         };
@@ -118,8 +107,31 @@ impl Email {
         }
     }
 
-    pub fn release(&mut self) {
-        self.list.release();
+    fn open_index(&mut self, i: usize, c: &mut Common) {
+        if let Some(m) = self.messages.get(i) {
+            c.sounds.play(sound::MAIL_OPEN);
+            let entry = TEXT_BASE + u32::from(m.entry);
+            let voice = sound::VOICE_BASE + u32::from(m.entry);
+            if !m.read && c.data.sound(voice).is_some() {
+                c.sounds.play(voice);
+            }
+            let text =
+                c.data.resource(ResourceType::EMAIL, entry).and_then(|b| Text7::parse(b).ok());
+            let buttons = m.asks() && !m.answered;
+            self.open = Some(Open { message: m.clone(), text, buttons });
+        }
+    }
+
+    pub fn release(&mut self, c: &mut Common) {
+        if let Some(i) = self.list.release_item()
+            && self.open.is_none()
+        {
+            self.open_index(i, c);
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        self.list.cancel();
     }
 
     pub fn update(&mut self, now: u64) {

@@ -285,7 +285,7 @@ fn options_settings_menu_item_volume_buses_and_live_d6_toggle() {
 
     // Wire a real offline park-audio channel to verify bus volume scaling.
     let (audio, mut mixer) = channel(&AudioConfig::new(22_050));
-    let output = Some(Output { audio, keep_alive: None });
+    let output = Some(Output { audio, device: None });
     let options = Options {
         seed: Some(1),
         config_path: Some(cfg_path),
