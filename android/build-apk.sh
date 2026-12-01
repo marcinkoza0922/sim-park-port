@@ -22,7 +22,7 @@ fi
 echo "==> Building libpark_android.so ($MODE, arm64-v8a)"
 (
     cd "$ROOT"
-    cargo ndk -t arm64-v8a -P 26 -o android/app/src/main/jniLibs \
+    cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs \
         build "${CARGO_FLAGS[@]}" -p park-android
 )
 
