@@ -2,7 +2,7 @@
 //! clock, tooltips and sounds.
 
 use park_platform::{
-    Context, Cursor, CursorImage, Event, Framebuffer, Game, Pacing, Palette, Size,
+    Context, Cursor, CursorImage, Event, Framebuffer, Game, Pacing, Palette, ScalingMode, Size,
 };
 
 use crate::common::Common;
@@ -205,8 +205,15 @@ impl Shell {
         ctx.set_cursor(cursor);
     }
 
-    fn flush_platform(&mut self, ctx: &mut Context) {
+    /// Flushes cursor, scaling mode, fullscreen, minimize and quit requests to `park-platform`.
+    pub fn flush_platform(&mut self, ctx: &mut Context) {
         self.sync_cursor(ctx);
+        if let Some(fit) = self.common.want_scaling_fit.take() {
+            ctx.set_scaling_mode(if fit { ScalingMode::Fit } else { ScalingMode::Integer });
+        }
+        if let Some(fs) = self.common.want_fullscreen.take() {
+            ctx.set_fullscreen(fs);
+        }
         if std::mem::take(&mut self.common.minimize) {
             ctx.minimize();
         }
@@ -237,14 +244,24 @@ impl Game for Shell {
         if ctx.window_size() != self.window_size {
             self.set_window_size(ctx.window_size());
         }
-        for i in input::convert(event) {
-            self.input(i);
+        if !self.common.settings_open {
+            for i in input::convert(event) {
+                self.input(i);
+            }
         }
         self.flush_platform(ctx);
     }
 
     fn draw(&mut self, fb: &mut Framebuffer, palette: &mut Palette) {
         self.render(fb, palette);
+    }
+
+    fn overlay(&mut self, ui: &park_platform::egui::Context, ctx: &mut Context) {
+        crate::settings_ui::draw(ui, &mut self.common);
+        if self.desired_size() != self.common.size {
+            self.sync_size();
+        }
+        self.flush_platform(ctx);
     }
 }
 

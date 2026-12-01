@@ -8,7 +8,7 @@ of `clock-and-money.md` (R1), §11–§12 of `park-rendering.md` (R2) and "Tools
 screen tour). This note records how the shell is built, the decisions taken where the specs
 are silent, and how each screen compares with the original.
 
-Status: wave 4 complete (tasks 4A–4D), plus wave 5C shell UX upgrades, on `park-sim`, `park-render` and `park-platform`. The
+Status: wave 4 complete (tasks 4A–4D) and wave 5 complete (tasks 5A–5D) on `park-sim`, `park-render` and `park-platform`. The
 shell only consumes their public API. Wave 2I brought it in line with R12's answers; wave 3
 added the PDA (3F), Disasters menu (3E) and Rizzo (3G); wave 4C added Elk Ranger Certificate PNG
 export, the portable Save/Open file picker, persistent `config.ini` settings, D6 larger park
@@ -18,7 +18,9 @@ custom tool cursors (`GameData::cursor` → `Context::set_cursor`), `Park > Mini
 exposed `park_game::cli::run()` for both `park-game` and the root `sim-park-port` binary; wave 5C
 added menu bar hover & active highlighting, Arrow/WASD keyboard viewport scrolling, `Park > Print...`
 and PDA print-button PNG exports, `Options > Settings...` overlay hooks, bus volume controls, and
-extended `config.ini` settings (`scaling`, `wasd_scroll`, `effects_volume`, `music_volume`).
+extended `config.ini` settings (`scaling`, `wasd_scroll`, `effects_volume`, `music_volume`);
+wave 5D added `park-platform`'s native-DPI `egui` overlay, the `SimPark Settings` window
+(`settings_ui.rs`), `--scaling integer|fit`, and live scaling/fullscreen/D6 wiring in `Shell`.
 
 ## Requirements
 
@@ -46,7 +48,8 @@ headless.rs ── Headless: the same Shell, a script of inputs, frames to PNG
 
 | Module | What |
 |---|---|
-| `shell` | `Shell`: the `Game` impl. Converts platform events to `Input`, advances the clock by 25 ms per update, routes to the screen, switches screens on `Next`, keeps the tooltip. |
+| `shell` | `Shell`: the `Game` impl (`update`, `event`, `draw`, `overlay`). Converts platform events to `Input`, advances the clock by 25 ms per update, routes to the screen, switches screens on `Next`, keeps the tooltip, and flushes cursor/scaling/fullscreen/minimize/quit to `park-platform`. |
+| `settings_ui` | Native-DPI `SimPark Settings` `egui` window (`Options > Settings...`): Display (scaling, fullscreen, D6), Controls (WASD), Audio (toggles & volume sliders), and Rizzo, persisting changes live to `config.ini`. |
 | `screen` | `Screen` (one variant per screen) and `Next` (where to go). Screens are plain structs with `input`, `update`, `draw` and `tip`; the enum dispatches, so tests can look inside (`Screen::Park(p)`). |
 | `common` | `Common`: what every screen shares. `Common::apply` sends a command to the sim and logs it. |
 | `launch/*` | Start-up sequence and the four launch screens. |
@@ -264,10 +267,20 @@ taking 2 s), which the port has done before the logo.
   `resizable_park_view` (default `true`), `scaling` (`integer` | `fit`, default `integer`),
   `wasd_scroll` (default `true`), `effects_volume` (`0..=100`, default `100`), and `music_volume`
   (`0..=100`, default `100`). Controlled by `--config <PATH>` and `--no-config` (headless
-  `--script` defaults to `--no-config`). CLI flags override file settings; toggling Sound Off,
-  Background Sounds Off or Rizzo Off in the menu persists the updated file when enabled. `Common`
-  exposes `settings_open`, `want_scaling_fit`, and `want_fullscreen` for the native-DPI `egui`
-  Settings overlay and live platform scaling/fullscreen switching.
+  `--script` defaults to `--no-config`). CLI flags (`--scaling integer|fit`, `--fullscreen`,
+  `--scale`, etc.) override file settings; toggling Sound Off, Background Sounds Off or Rizzo Off
+  in the menu or changing any control in `SimPark Settings` persists the updated file immediately.
+- **Native-DPI `SimPark Settings` overlay** (`settings_ui.rs`, `shell.rs`, wave 5D): opened via
+  `Options > Settings...` (`Common::settings_open`), rendered by `Shell::overlay` above the 8-bit
+  framebuffer via `park-platform`'s `egui` pass (returning immediately with 0 shapes when closed).
+  Exposes Display (`Integer (sharp pixels)` vs `Fit (fill window)` scaling, `Fullscreen`,
+  `Resizable park view (larger than 640×480)`), Controls (`WASD viewport scrolling` with
+  "Arrow keys always scroll" note), Audio (`Sound effects` + `Effects volume` 0–100%,
+  `Background sounds & music` + `Music volume` 0–100%), and Rizzo (`Rizzo hints & appearances`),
+  plus `Close` / `×` / `Escape` dismissal. While open, park frames pause, the pointer resets to
+  `Cursor::Default`, and `Shell::event` withholds park input so clicks outside the centred window
+  never leak into the park. `Shell::overlay` immediately runs `sync_size()` and
+  `flush_platform(ctx)` so live `ScalingMode`, fullscreen, and D6 changes apply on the same frame.
 
 ### Exiting
 
@@ -393,7 +406,12 @@ events over; Kudzu's sound now from `MicKudzu`), `park/draw.rs` (one draw call),
   captions, date and money formatting, season icons, the map window's geometry, its diamond,
   the origin formula against the ideal inverse and a round trip, cheat words, the mail flag,
   the PDA frame and tabs, message boxes, the menu bar, the climate gauges' rows against
-  the original's, label alignment (R12's insets), the date and money boxes.
+  the original's, label alignment (R12's insets), the date and money boxes, `config.ini`
+  round-trips and `--scaling integer|fit` CLI parsing.
+- `tests/settings_ui.rs` (needs the player's files, skipped otherwise): headless `egui::Context`
+  rendering of `settings_ui::draw` (0 shapes when closed, tessellated geometry when open, Escape
+  dismissal), `Shell::flush_platform` and `Shell::overlay` forwarding scaling mode, fullscreen
+  and D6 resize requests to `park-platform`, and input isolation while Settings is open.
 - `tests/flow.rs` (needs the player's files, skipped otherwise): a headless run from the logo
   through the menus into the park view checking screens, sounds and commands; a key during
   the logo skipping the intro; category tools, the strip, paging, card selection, planting by

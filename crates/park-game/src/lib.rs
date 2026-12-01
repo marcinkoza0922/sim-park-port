@@ -20,6 +20,7 @@ pub mod pda;
 pub mod rizzo;
 pub mod save;
 pub mod screen;
+pub mod settings_ui;
 pub mod shell;
 pub mod sound;
 pub mod text;

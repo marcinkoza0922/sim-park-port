@@ -12,17 +12,21 @@ original SimPark game files; the port reads all assets from them and runs native
   webs, seasons and regional climates, park visitors, random events, hazards (fire, garbage,
   kudzu, aliens), and Rizzo's park evaluations.
 - **Faithful 8-bit palette rendering** (`park-render`, `park-platform`): draws to an 8-bit indexed
-  framebuffer presented via `wgpu` + `winit` with integer scaling, letterboxing, and a **resizable
-  park view** (D6) that expands the visible park area on larger windows.
+  framebuffer presented via `wgpu` + `winit` with crisp integer or fill-window fit scaling,
+  letterboxing, a **resizable park view** (D6) that expands the visible park area on larger
+  windows, and an optional native-DPI `egui` overlay pass.
 - **Complete PDA**: Identa-Species, checklist, Field Guide encyclopedia, email, budget, Park
-  Information, Name That Song, and About/credits.
+  Information, Name That Song, and About/credits, plus PNG export for the park view and PDA
+  printable pages (`Park > Print...` and PDA print buttons).
 - **Rizzo**: Smacker video playback (`park-smacker`), mouth and gesture scripts, spoken voice
   reports, and microphone queries.
 - **Audio and streaming music** (`park-audio`): deterministic fixed-point integer mixer for sound
-  effects and Rizzo's voice, plus streamed looping `BACKGND.DWD` music via `cpal`.
+  effects and Rizzo's voice, streamed looping `BACKGND.DWD` music via `cpal`, and independent
+  effects/music bus volume controls.
 - **Saved parks & certificates**: portable Save/Open picker supporting both versioned `.spk` saves
   and importing original `.PRK` saved parks, plus **Elk Ranger Certificate** PNG export.
-- **Desktop polish**: persistent `config.ini` settings and original custom tool cursors decoded
+- **Desktop polish**: native-DPI **Options › Settings…** window (`egui`), Arrow/WASD keyboard
+  viewport scrolling, persistent `config.ini` settings, and original custom tool cursors decoded
   from `SIMPARK.EXE`.
 
 ## Quick Start
@@ -70,6 +74,7 @@ cargo run --release -- MyPark.spk
 | `--game-dir <DIR>` | Path to the original SimPark files (default: `$SIMPARK_DIR`, then `./SIMPARK`) |
 | `--save-dir <DIR>` | Directory used by Save / Open dialogs (default: current working directory) |
 | `--scale <N>` | Initial window size as a multiple of 640 × 480 (default: `2`) |
+| `--scaling <integer\|fit>` | Presentation scaling mode: `integer` (sharp pixels, default) or `fit` (fill window) |
 | `--fullscreen` | Launch in fullscreen mode |
 | `--mute` | Disable live audio output |
 | `--seed <N>` | Fixed RNG seed for the simulation (default: seeded from the clock) |
@@ -82,15 +87,17 @@ cargo run --release -- MyPark.spk
 
 ### Configuration (`config.ini`)
 
-Settings toggled in-game (Sound Off, Background Sounds Off, Rizzo Off) and startup preferences are
-persisted in `config.ini`. CLI flags override values in the file.
+Settings changed in **Options › Settings…**, toggled in the Options menu (Sound Off, Background
+Sounds Off, Rizzo Off), and startup preferences are persisted in `config.ini`. CLI flags override
+values in the file.
 
 - **Linux**: `$XDG_CONFIG_HOME/simpark/config.ini` (or `~/.config/simpark/config.ini`)
 - **macOS**: `~/Library/Application Support/SimPark/config.ini`
 - **Windows**: `%APPDATA%\SimPark\config.ini`
 
-Supported keys: `game_dir`, `save_dir`, `scale`, `fullscreen`, `sound_off`, `music_off`,
-`rizzo_off`, `resizable_park_view`.
+Supported keys: `game_dir`, `save_dir`, `scale`, `scaling` (`integer` or `fit`), `fullscreen`,
+`sound_off`, `music_off`, `rizzo_off`, `resizable_park_view`, `wasd_scroll`, `effects_volume`
+(`0`–`100`), `music_volume` (`0`–`100`).
 
 ## Workspace Tools
 

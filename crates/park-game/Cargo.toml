@@ -19,7 +19,7 @@ sound = ["park-audio/cpal"]
 park-assets.workspace = true
 park-audio = { path = "../park-audio" }
 park-formats.workspace = true
-park-platform.workspace = true
+park-platform = { workspace = true, features = ["egui"] }
 park-render.workspace = true
 park-sim.workspace = true
 park-smacker.workspace = true
