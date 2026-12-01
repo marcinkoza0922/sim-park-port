@@ -10,7 +10,9 @@
 )]
 
 use park_platform::headless::{self, Backend, Headless, OutputSize, Rendered, Screenshot};
-use park_platform::{Config, Context, Framebuffer, Game, Palette, Size, Viewport, convert};
+use park_platform::{
+    Config, Context, Framebuffer, Game, Palette, ScalingMode, Size, Viewport, convert,
+};
 
 fn gpu() -> Option<Headless> {
     match Headless::new() {
@@ -78,6 +80,30 @@ fn gpu_matches_cpu_reference() {
 }
 
 #[test]
+fn gpu_matches_cpu_reference_in_fit_mode() {
+    let Some(mut gpu) = gpu() else { return };
+    let border = [12, 34, 56];
+    let cases = [
+        (Size::new(640, 480), Size::new(1366, 768)), // 16:9 laptop (1024×768)
+        (Size::new(640, 480), Size::new(1920, 1080)), // 16:9 desktop (1440×1080)
+        (Size::new(640, 480), Size::new(1080, 2400)), // portrait phone (1080×810)
+        (Size::new(640, 480), Size::new(800, 600)),  // 4:3 non-integer 1.25×
+        (Size::new(640, 480), Size::new(300, 200)),  // downscaled odd fit
+        (Size::new(64, 48), Size::new(203, 151)),    // odd dimensions
+        (Size::new(37, 5), Size::new(300, 41)),      // odd framebuffer width
+        (Size::new(7, 5), Size::new(31, 23)),        // small prime dimensions
+    ];
+    for (i, (fb_size, target)) in cases.into_iter().enumerate() {
+        let fb = pattern(fb_size, (i as u32) + 100);
+        let pal = palette((i as u8).wrapping_add(17));
+        let viewport = Viewport::fit_with(fb_size, target, ScalingMode::Fit);
+        let what = format!("fit {fb_size:?} in {target:?} (dest {:?})", viewport.dest_size);
+        let rgba = gpu.render(&fb, &pal, &viewport, border).unwrap();
+        assert_same(&rgba, &convert::render(&fb, &pal, &viewport, border), target, &what);
+    }
+}
+
+#[test]
 fn palette_and_size_changes_between_frames() {
     let Some(mut gpu) = gpu() else { return };
     let target = Size::new(320, 240);
@@ -131,6 +157,31 @@ fn capture_writes_a_png() {
     }
     assert!(shots[0].starts_with(b"\x89PNG"));
     // Same pixels and the same encoder, so the files are identical.
+    assert_eq!(shots[0], shots[1]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn capture_respects_fit_scaling_mode() {
+    let dir =
+        std::env::temp_dir().join(format!("park-platform-capture-fit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = Config {
+        framebuffer: Size::new(32, 24),
+        scaling: ScalingMode::Fit,
+        border: [10, 20, 30],
+        ..Config::default()
+    };
+    let target = Size::new(100, 50);
+    let mut shots = Vec::new();
+    for (name, backend) in [("cpu.png", Backend::Cpu), ("auto.png", Backend::Auto)] {
+        let shot = Screenshot { path: dir.join(name), size: OutputSize::Window(target), backend };
+        let mut game = Stripes { ticks: 0 };
+        let (_, size) = headless::capture(&mut game, &config, 2, &shot).unwrap();
+        assert_eq!(size, target);
+        shots.push(std::fs::read(&shot.path).unwrap());
+    }
+    assert!(shots[0].starts_with(b"\x89PNG"));
     assert_eq!(shots[0], shots[1]);
     std::fs::remove_dir_all(dir).unwrap();
 }

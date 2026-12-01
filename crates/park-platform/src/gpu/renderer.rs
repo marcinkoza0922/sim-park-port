@@ -219,7 +219,16 @@ fn write_texture(queue: &wgpu::Queue, texture: &wgpu::Texture, size: Size, bpp: 
 /// The shader's `View` uniform, little-endian as WGSL expects on every target we support.
 fn uniform_bytes(v: &Viewport, border: [u8; 3]) -> [u8; 48] {
     let int = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
-    let ints = [v.x, v.y, int(v.source.width), int(v.source.height), int(v.scale), 0, 0, 0];
+    let ints = [
+        v.x,
+        v.y,
+        int(v.source.width),
+        int(v.source.height),
+        int(v.dest_size.width),
+        int(v.dest_size.height),
+        0,
+        0,
+    ];
     let floats = [border[0], border[1], border[2], 255].map(|c| f32::from(c) / 255.0);
     let mut out = [0; 48];
     let (words, _) = out.as_chunks_mut::<4>();

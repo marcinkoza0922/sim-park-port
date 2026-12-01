@@ -94,6 +94,16 @@ impl FramePacer {
     pub fn alpha(&self) -> f64 {
         self.pacing.tick_length().map_or(0.0, |t| self.accumulated.as_secs_f64() / t.as_secs_f64())
     }
+
+    /// Time remaining until the next logical tick is due under [`Pacing::Fixed`], or `None`
+    /// for [`Pacing::PerFrame`] or a non-positive (paused) tick rate.
+    ///
+    /// Returns [`Duration::ZERO`] if enough time has already accumulated for a tick (for
+    /// example right after switching to a faster tick rate).
+    pub fn next_tick_in(&self) -> Option<Duration> {
+        let tick = self.pacing.tick_length()?;
+        Some(tick.saturating_sub(self.accumulated))
+    }
 }
 
 #[cfg(test)]
@@ -144,5 +154,34 @@ mod tests {
         assert_eq!(pacer.advance(Duration::from_secs(1)), 0);
         pacer.reset();
         assert!(pacer.alpha().abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn next_tick_in_tracks_remaining_time_and_non_fixed_modes() {
+        let mut pacer = FramePacer::new(Pacing::fixed(10.0), 4);
+        assert_eq!(pacer.next_tick_in(), Some(Duration::from_millis(100)));
+
+        assert_eq!(pacer.advance(Duration::from_millis(35)), 0);
+        assert_eq!(pacer.next_tick_in(), Some(Duration::from_millis(65)));
+
+        assert_eq!(pacer.advance(Duration::from_millis(65)), 1);
+        assert_eq!(pacer.next_tick_in(), Some(Duration::from_millis(100)));
+
+        // Speeding up past accumulated remainder makes a tick immediately due (Duration::ZERO).
+        assert_eq!(pacer.advance(Duration::from_millis(45)), 0);
+        pacer.set_pacing(Pacing::fixed(50.0)); // 20 ms tick
+        assert_eq!(pacer.next_tick_in(), Some(Duration::ZERO));
+
+        // Resetting clears the backlog.
+        pacer.reset();
+        assert_eq!(pacer.next_tick_in(), Some(Duration::from_millis(20)));
+
+        // Paused (0 Hz) and PerFrame have no fixed deadline.
+        pacer.set_pacing(Pacing::fixed(0.0));
+        assert_eq!(pacer.next_tick_in(), None);
+        pacer.set_pacing(Pacing::fixed(-5.0));
+        assert_eq!(pacer.next_tick_in(), None);
+        pacer.set_pacing(Pacing::PerFrame);
+        assert_eq!(pacer.next_tick_in(), None);
     }
 }
