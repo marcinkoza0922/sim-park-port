@@ -32,6 +32,7 @@ mod object;
 mod paths;
 mod place;
 mod plants;
+mod prk_import;
 mod remove;
 mod rizzo;
 mod rng;
@@ -221,6 +222,28 @@ impl Sim {
         self.state = state;
         self.subsystems = subsystems;
         Ok(())
+    }
+
+    /// Imports an original SimPark `.PRK` park (`park_formats::prk::Park`) into this session
+    /// with [`Self::open`] semantics. On error the sim is unchanged.
+    pub fn import_prk(&mut self, park: &park_formats::prk::Park) -> Result<(), LoadError> {
+        prk_import::import(self, park)
+    }
+
+    /// Parses and imports an original SimPark `.PRK` file into this session with [`Self::open`]
+    /// semantics. On error the sim is unchanged.
+    pub fn open_prk(&mut self, bytes: &[u8]) -> Result<(), LoadError> {
+        prk_import::open_bytes(self, bytes)
+    }
+
+    /// Opens either an original `.PRK` save (detected by its `FFIM` magic) or a port `.spk`
+    /// save into this session. On error the sim is unchanged.
+    pub fn open_any(&mut self, bytes: &[u8]) -> Result<(), LoadError> {
+        if bytes.starts_with(&park_formats::prk::ChunkId::MIFF.to_disk()) {
+            self.open_prk(bytes)
+        } else {
+            self.open(bytes)
+        }
     }
 
     /// Fresh subsystems from the registry carrying the current ones' session state: a new
