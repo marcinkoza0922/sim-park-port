@@ -59,6 +59,7 @@ pub struct CliOverrides {
     pub save_dir: Option<PathBuf>,
     pub scale: Option<u32>,
     pub fullscreen: bool,
+    pub scaling_fit: Option<bool>,
 }
 
 /// Effective startup settings after merging [`UserConfig`] with [`CliOverrides`].
@@ -217,7 +218,7 @@ impl UserConfig {
             music_off: self.music_off,
             rizzo_off: self.rizzo_off,
             resizable_park_view: self.resizable_park_view,
-            scaling_fit: self.scaling_fit,
+            scaling_fit: cli.scaling_fit.unwrap_or(self.scaling_fit),
             wasd_scroll: self.wasd_scroll,
             effects_volume: self.effects_volume.min(100),
             music_volume: self.music_volume.min(100),
@@ -371,6 +372,7 @@ scaling = stretched
             save_dir: None,
             scale: Some(1),
             fullscreen: true,
+            scaling_fit: Some(false),
         };
         let eff = file.resolve(&cli);
         assert_eq!(eff.game_dir, Some(PathBuf::from("/from/cli/game")));
@@ -379,9 +381,12 @@ scaling = stretched
         assert!(eff.fullscreen);
         assert!(eff.sound_off && !eff.music_off && eff.rizzo_off);
         assert!(eff.resizable_park_view);
-        assert!(eff.scaling_fit);
+        assert!(!eff.scaling_fit, "CLI --scaling integer overrides config.ini fit");
         assert!(!eff.wasd_scroll);
         assert_eq!((eff.effects_volume, eff.music_volume), (60, 30));
+
+        let no_scaling_cli = CliOverrides { scaling_fit: None, ..cli };
+        assert!(file.resolve(&no_scaling_cli).scaling_fit, "unset CLI scaling keeps config.ini");
     }
 
     #[test]

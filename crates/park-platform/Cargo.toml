@@ -9,7 +9,15 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+# Optional native-DPI egui overlay rendered above the 8-bit framebuffer.
+egui = ["dep:egui", "dep:egui-wgpu", "dep:egui-winit"]
+
 [dependencies]
+egui = { workspace = true, optional = true }
+egui-wgpu = { workspace = true, optional = true }
+egui-winit = { workspace = true, optional = true }
 log.workspace = true
 png.workspace = true
 pollster.workspace = true

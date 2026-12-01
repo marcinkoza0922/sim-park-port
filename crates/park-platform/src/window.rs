@@ -7,11 +7,11 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod cursor;
 mod keys;
 mod surface;
 mod wait;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -19,17 +19,20 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::{CursorIcon, CustomCursor, Fullscreen, Window, WindowId};
+use winit::window::{Fullscreen, Window, WindowId};
 
 #[cfg(target_os = "android")]
 pub use self::android::run_android;
+use self::cursor::CursorCache;
 use self::surface::{Acquired, WindowSurface};
 use self::wait::{WaitAction, next_wait_action};
 use crate::Error;
 use crate::framebuffer::{Framebuffer, Palette, Size};
-use crate::game::{Config, Context, Cursor, Game};
+use crate::game::{Config, Context, Game};
 use crate::gpu::{Gpu, Renderer};
 use crate::input::{Event, Modifiers};
+#[cfg(feature = "egui")]
+use crate::overlay::Overlay;
 use crate::pacing::{FramePacer, Pacing};
 use crate::scaling::Viewport;
 
@@ -51,13 +54,6 @@ fn run_event_loop<G: Game>(
     app.error.map_or(Ok(()), Err)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AppliedCursor {
-    Unset,
-    Default,
-    Custom(u16),
-}
-
 struct App<G> {
     config: Config,
     game: G,
@@ -65,6 +61,8 @@ struct App<G> {
     instance: wgpu::Instance,
     gpu: Option<Gpu>,
     renderer: Option<(Renderer, wgpu::TextureFormat)>,
+    #[cfg(feature = "egui")]
+    overlay: Option<Overlay>,
     window: Option<Arc<Window>>,
     surface: Option<WindowSurface>,
     fb: Framebuffer,
@@ -72,9 +70,7 @@ struct App<G> {
     pacer: FramePacer,
     last_frame: Option<Instant>,
     cursor: Option<(f64, f64)>,
-    /// Cached platform cursors by custom cursor ID (`None` if creation failed).
-    custom_cursors: BTreeMap<u16, Option<CustomCursor>>,
-    applied_cursor: AppliedCursor,
+    cursors: CursorCache,
     applied_fullscreen: bool,
     redraw_pending: bool,
     modifiers: Modifiers,
@@ -94,13 +90,14 @@ impl<G: Game> App<G> {
             instance,
             gpu: None,
             renderer: None,
+            #[cfg(feature = "egui")]
+            overlay: None,
             window: None,
             surface: None,
             palette: Palette::default(),
             last_frame: None,
             cursor: None,
-            custom_cursors: BTreeMap::new(),
-            applied_cursor: AppliedCursor::Unset,
+            cursors: CursorCache::new(),
             redraw_pending: false,
             modifiers: Modifiers::default(),
             suspended: false,
@@ -171,41 +168,9 @@ impl<G: Game> App<G> {
     }
 
     fn sync_cursor(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(window) = &self.window else { return };
-        let desired = match self.ctx.cursor() {
-            Cursor::Default => AppliedCursor::Default,
-            Cursor::Custom { id, .. } => AppliedCursor::Custom(*id),
-        };
-        if self.applied_cursor == desired {
-            return;
+        if let Some(window) = &self.window {
+            self.cursors.sync(window, event_loop, self.ctx.cursor());
         }
-        match self.ctx.cursor() {
-            Cursor::Default => {
-                window.set_cursor(CursorIcon::Default);
-            }
-            Cursor::Custom { id, image } => {
-                let id = *id;
-                let cached =
-                    self.custom_cursors.entry(id).or_insert_with(|| match CustomCursor::from_rgba(
-                        image.rgba.clone(),
-                        image.width,
-                        image.height,
-                        image.hotspot_x,
-                        image.hotspot_y,
-                    ) {
-                        Ok(source) => Some(event_loop.create_custom_cursor(source)),
-                        Err(e) => {
-                            log::warn!("custom cursor {id} rejected: {e}; using default arrow");
-                            None
-                        }
-                    });
-                match cached {
-                    Some(custom) => window.set_cursor(custom.clone()),
-                    None => window.set_cursor(CursorIcon::Default),
-                }
-            }
-        }
-        self.applied_cursor = desired;
     }
 
     fn create_window(&mut self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, Error> {
@@ -239,6 +204,14 @@ impl<G: Game> App<G> {
         if self.renderer.as_ref().is_none_or(|(_, f)| *f != format) {
             self.renderer = Some((Renderer::new(&gpu.device, format), format));
         }
+        #[cfg(feature = "egui")]
+        match &mut self.overlay {
+            Some(overlay) => overlay.sync_format(&gpu.device, format, gpu.max_texture_side()),
+            None => {
+                self.overlay =
+                    Some(Overlay::new(window, &gpu.device, format, gpu.max_texture_side()));
+            }
+        }
         self.ctx.set_window_size(Some(surface.size()));
         self.surface = Some(surface);
         Ok(())
@@ -271,20 +244,41 @@ impl<G: Game> App<G> {
             event_loop.exit();
             return;
         }
-        let (Some(gpu), Some(surface), Some((renderer, _))) =
-            (&self.gpu, &mut self.surface, &mut self.renderer)
-        else {
-            return;
+        let (acquired, target_size, view_format) = {
+            let (Some(gpu), Some(surface)) = (&self.gpu, &mut self.surface) else { return };
+            let max = gpu.max_texture_side();
+            if self.fb.width() > max || self.fb.height() > max {
+                let error = Error::TooLarge { size: self.fb.size(), max };
+                self.fail(event_loop, error);
+                return;
+            }
+            (surface.acquire(gpu), surface.size(), surface.view_format())
         };
-        let max = gpu.max_texture_side();
-        if self.fb.width() > max || self.fb.height() > max {
-            let error = Error::TooLarge { size: self.fb.size(), max };
-            self.fail(event_loop, error);
-            return;
-        }
-        let viewport = Viewport::fit_with(self.fb.size(), surface.size(), self.ctx.scaling_mode());
-        match surface.acquire(gpu) {
+        match acquired {
             Acquired::Frame(frame) => {
+                #[cfg(feature = "egui")]
+                let mut prepared =
+                    if let (Some(overlay), Some(window)) = (&mut self.overlay, &self.window) {
+                        let prep = overlay.run(window, |ui| self.game.overlay(ui, &mut self.ctx));
+                        self.sync_window_actions(event_loop);
+                        if self.ctx.quit_requested() {
+                            prep.discard();
+                            event_loop.exit();
+                            return;
+                        }
+                        Some(prep)
+                    } else {
+                        None
+                    };
+                let (Some(gpu), Some((renderer, _))) = (&self.gpu, &mut self.renderer) else {
+                    #[cfg(feature = "egui")]
+                    if let Some(prep) = prepared {
+                        prep.discard();
+                    }
+                    return;
+                };
+                let viewport =
+                    Viewport::fit_with(self.fb.size(), target_size, self.ctx.scaling_mode());
                 renderer.upload(
                     &gpu.device,
                     &gpu.queue,
@@ -294,17 +288,34 @@ impl<G: Game> App<G> {
                     self.config.border,
                 );
                 let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
-                    format: Some(surface.view_format()),
+                    format: Some(view_format),
                     ..Default::default()
                 });
                 let mut encoder =
                     gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
                 renderer.draw(&mut encoder, &view);
+                #[cfg(feature = "egui")]
+                let extra = match (&mut self.overlay, &mut prepared) {
+                    (Some(ov), Some(p)) => ov.render(gpu, target_size, &mut encoder, &view, p),
+                    _ => Vec::new(),
+                };
+                #[cfg(feature = "egui")]
+                gpu.queue.submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
+                #[cfg(not(feature = "egui"))]
                 gpu.queue.submit([encoder.finish()]);
                 if let Some(window) = &self.window {
                     window.pre_present_notify();
                 }
                 gpu.queue.present(frame);
+                #[cfg(feature = "egui")]
+                if let (Some(ov), Some(w), Some(p)) = (&mut self.overlay, &self.window, prepared) {
+                    let done = ov.finish(w, event_loop, p);
+                    self.redraw_pending |= done.needs_repaint;
+                    if done.restore_game_cursor {
+                        self.cursors.invalidate();
+                        self.sync_cursor(event_loop);
+                    }
+                }
             }
             Acquired::Skip => {}
             Acquired::Lost => {
@@ -353,6 +364,17 @@ impl<G: Game> ApplicationHandler for App<G> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        #[cfg(feature = "egui")]
+        let block_game = if let (Some(overlay), Some(window)) = (&mut self.overlay, &self.window) {
+            let res = overlay.on_window_event(window, &event);
+            self.redraw_pending |= res.repaint;
+            res.block_game
+        } else {
+            false
+        };
+        #[cfg(not(feature = "egui"))]
+        let block_game = false;
+
         match event {
             WindowEvent::CloseRequested => {
                 self.send(event_loop, &Event::CloseRequested);
@@ -372,7 +394,7 @@ impl<G: Game> ApplicationHandler for App<G> {
             WindowEvent::RedrawRequested => self.frame(event_loop),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = Some((position.x, position.y));
-                if let Some(event) = self.pointer_event((position.x, position.y)) {
+                if !block_game && let Some(event) = self.pointer_event((position.x, position.y)) {
                     self.send_input(event_loop, &event);
                 }
             }
@@ -380,7 +402,7 @@ impl<G: Game> ApplicationHandler for App<G> {
                 self.cursor = None;
                 self.send_input(event_loop, &Event::PointerLeft);
             }
-            WindowEvent::MouseInput { state, button, .. } => {
+            WindowEvent::MouseInput { state, button, .. } if !block_game => {
                 let pos = self.cursor.and_then(|c| self.pointer_event(c));
                 if let Some(Event::PointerMoved { pos, .. }) = pos {
                     let button = keys::mouse_button(button);
@@ -388,11 +410,11 @@ impl<G: Game> ApplicationHandler for App<G> {
                     self.send_input(event_loop, &Event::PointerButton { pos, button, pressed });
                 }
             }
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::MouseWheel { delta, .. } if !block_game => {
                 let (x, y) = keys::wheel(delta);
                 self.send_input(event_loop, &Event::Wheel { x, y });
             }
-            WindowEvent::Touch(touch) => {
+            WindowEvent::Touch(touch) if !block_game => {
                 if let Some(viewport) = self.viewport() {
                     let pos = viewport.to_logical(touch.location.x, touch.location.y);
                     let phase = keys::touch_phase(touch.phase);
@@ -400,7 +422,7 @@ impl<G: Game> ApplicationHandler for App<G> {
                 }
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = keys::modifiers(m.state()),
-            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if !block_game => {
                 let event = keys::key_event(&event, self.modifiers);
                 self.send_input(event_loop, &Event::Key(event));
             }

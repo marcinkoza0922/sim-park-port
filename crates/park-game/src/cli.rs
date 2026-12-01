@@ -11,9 +11,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context as _, bail};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use park_assets::GameData;
-use park_platform::{Config, Size};
+use park_platform::{Config, ScalingMode, Size};
 
 use crate::common::{Common, Options};
 use crate::config::{self, CliOverrides, UserConfig};
@@ -21,6 +21,12 @@ use crate::headless::Headless;
 use crate::logger;
 use crate::shell::{PACING, Shell};
 use crate::sound::Sounds;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ScalingArg {
+    Integer,
+    Fit,
+}
 
 #[derive(Debug, Parser)]
 #[command(about, version)]
@@ -49,6 +55,9 @@ struct Cli {
     /// Initial window size as a multiple of 640 × 480 [default: 2]
     #[arg(long)]
     scale: Option<u32>,
+    /// Presentation scaling mode: `integer` (sharp pixels) or `fit` (fill window)
+    #[arg(long, value_enum)]
+    scaling: Option<ScalingArg>,
     #[arg(long)]
     fullscreen: bool,
     /// Headless: run this input script (see `park_game::headless`) instead of opening a window
@@ -83,6 +92,7 @@ pub fn run() -> anyhow::Result<()> {
         save_dir: cli.save_dir.clone(),
         scale: cli.scale,
         fullscreen: cli.fullscreen,
+        scaling_fit: cli.scaling.map(|s| matches!(s, ScalingArg::Fit)),
     });
     let data = Arc::new(GameData::locate(effective.game_dir.as_deref()).context("game data")?);
     let output = if cli.mute || headless { None } else { Sounds::open_output() };
@@ -106,6 +116,7 @@ pub fn run() -> anyhow::Result<()> {
             title: "SimPark".to_owned(),
             framebuffer: Size::DEFAULT,
             window_scale: effective.scale,
+            scaling: if effective.scaling_fit { ScalingMode::Fit } else { ScalingMode::Integer },
             fullscreen: effective.fullscreen,
             exit_on_close: false,
             pacing: PACING,
@@ -130,4 +141,23 @@ pub fn run() -> anyhow::Result<()> {
         writeln!(out, "sounds: {:?}", run.shell.common.sounds.log())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_parses_scaling_flag() {
+        let default = Cli::try_parse_from(["park-game"]).unwrap();
+        assert_eq!(default.scaling, None);
+
+        let integer = Cli::try_parse_from(["park-game", "--scaling", "integer"]).unwrap();
+        assert_eq!(integer.scaling, Some(ScalingArg::Integer));
+
+        let fit = Cli::try_parse_from(["park-game", "--scaling", "fit"]).unwrap();
+        assert_eq!(fit.scaling, Some(ScalingArg::Fit));
+
+        drop(Cli::try_parse_from(["park-game", "--scaling", "stretch"]).unwrap_err());
+    }
 }
