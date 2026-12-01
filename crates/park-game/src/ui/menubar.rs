@@ -40,6 +40,7 @@ pub enum MenuCmd {
     SoundOff,
     MusicOff,
     RizzoOff,
+    Settings,
     About,
 }
 
@@ -91,6 +92,8 @@ const MENUS: [(&str, &[Item]); 4] = [
             item("Background Sounds Off", MenuCmd::MusicOff),
             SEP,
             item("Rizzo Off", MenuCmd::RizzoOff),
+            SEP,
+            item("Settings...", MenuCmd::Settings),
         ],
     ),
     ("About", &[item("About SimPark...", MenuCmd::About)]),
@@ -119,6 +122,8 @@ pub enum MenuPress {
 pub struct MenuBar {
     shown: bool,
     open: Option<usize>,
+    hovered_title: Option<usize>,
+    hovered_item: Option<usize>,
 }
 
 impl MenuBar {
@@ -127,19 +132,60 @@ impl MenuBar {
         self.shown || self.open.is_some()
     }
 
+    /// Which top-level drop-down menu is currently open, if any.
+    pub fn open(&self) -> Option<usize> {
+        self.open
+    }
+
+    /// Which top-level menu title is currently hovered, if any.
+    pub fn hovered_title(&self) -> Option<usize> {
+        self.hovered_title
+    }
+
+    /// Index (in the open menu's visible items) of the currently hovered enabled item, if any.
+    pub fn hovered_item(&self) -> Option<usize> {
+        self.hovered_item
+    }
+
     pub fn close(&mut self) {
         self.shown = false;
         self.open = None;
+        self.hovered_title = None;
+        self.hovered_item = None;
     }
 
     /// The pointer moved: the bar appears when it enters the top strip and goes once it
-    /// leaves the bar (unless a menu is open).
-    pub fn pointer(&mut self, _x: i32, y: i32) {
+    /// leaves the bar (unless a menu is open), updating top-level title and drop-down item
+    /// hover highlights.
+    pub fn moved(&mut self, x: i32, y: i32, fonts: &Fonts, model: &dyn MenuModel) {
         if y < STRIP_HEIGHT {
             self.shown = true;
         } else if y >= BAR_HEIGHT && self.open.is_none() {
             self.shown = false;
         }
+        if !self.shown() {
+            self.hovered_title = None;
+            self.hovered_item = None;
+            return;
+        }
+        let titles = Self::titles(fonts);
+        self.hovered_title = if (0..BAR_HEIGHT).contains(&y) {
+            titles.iter().position(|r| r.contains(x, y))
+        } else {
+            None
+        };
+        self.hovered_item = self.open.and_then(|i| {
+            let title = titles.get(i).copied().unwrap_or(Rect::new(0, 0, 0, 0));
+            let drop = Self::drop_rect(i, title, fonts, model);
+            if !drop.contains(x, y) {
+                return None;
+            }
+            Self::item_rects(i, drop, model)
+                .into_iter()
+                .enumerate()
+                .find(|(_, (r, _))| r.contains(x, y))
+                .and_then(|(idx, (_, cmd))| cmd.filter(|&c| model.enabled(c)).map(|_| idx))
+        });
     }
 
     fn titles(fonts: &Fonts) -> Vec<Rect> {
@@ -206,6 +252,7 @@ impl MenuBar {
         if self.shown() && y < BAR_HEIGHT {
             let hit = titles.iter().position(|r| r.contains(x, y));
             self.open = if hit == self.open { None } else { hit };
+            self.hovered_item = None;
             return MenuPress::Consumed;
         }
         if self.open.is_some() {
@@ -224,10 +271,11 @@ impl MenuBar {
         fill(fb, Rect::new(0, 0, width, BAR_HEIGHT), colour::WHITE);
         let titles = Self::titles(fonts);
         for (i, ((title, _), r)) in MENUS.iter().zip(&titles).enumerate() {
-            if self.open == Some(i) {
+            let active = self.open == Some(i) || self.hovered_title == Some(i);
+            if active {
                 fill(fb, *r, MENU_HIGHLIGHT);
             }
-            let c = if self.open == Some(i) { colour::WHITE } else { colour::BLACK };
+            let c = if active { colour::WHITE } else { colour::BLACK };
             fonts.draw(fb, FontId::Menu, r.x + TITLE_PAD, 2, title, c);
         }
         let Some(i) = self.open else { return };
@@ -236,12 +284,25 @@ impl MenuBar {
         fill(fb, drop, colour::WHITE);
         frame(fb, drop, MENU_LINE);
         let items = Self::visible_items(i, model);
-        for ((r, cmd), it) in Self::item_rects(i, drop, model).into_iter().zip(items) {
+        for (idx, ((r, cmd), it)) in
+            Self::item_rects(i, drop, model).into_iter().zip(items).enumerate()
+        {
             let Some(cmd) = cmd else {
                 hline(fb, r.x + 2, r.right() - 3, r.y + 3, MENU_LINE);
                 continue;
             };
-            let c = if model.enabled(cmd) { colour::BLACK } else { colour::SHADOW };
+            let enabled = model.enabled(cmd);
+            let hovered = enabled && self.hovered_item == Some(idx);
+            if hovered {
+                fill(fb, r, MENU_HIGHLIGHT);
+            }
+            let c = if hovered {
+                colour::WHITE
+            } else if enabled {
+                colour::BLACK
+            } else {
+                colour::SHADOW
+            };
             if model.checked(cmd) {
                 fonts.draw(fb, FontId::Menu, r.x + 5, r.y + 1, "x", c);
             }
@@ -252,6 +313,8 @@ impl MenuBar {
 
 #[cfg(test)]
 mod tests {
+    use park_platform::Size;
+
     use super::*;
 
     struct All;
@@ -259,8 +322,8 @@ mod tests {
         fn enabled(&self, cmd: MenuCmd) -> bool {
             cmd != MenuCmd::Fire
         }
-        fn checked(&self, _: MenuCmd) -> bool {
-            false
+        fn checked(&self, cmd: MenuCmd) -> bool {
+            cmd == MenuCmd::Pause
         }
     }
 
@@ -268,18 +331,18 @@ mod tests {
     fn appears_in_the_strip_and_runs_items() {
         let fonts = Fonts::new();
         let mut bar = MenuBar::default();
-        bar.pointer(300, 200);
+        bar.moved(300, 200, &fonts, &All);
         assert!(!bar.shown());
         assert_eq!(bar.press(20, 5, &fonts, &All), MenuPress::NotMine);
-        bar.pointer(20, 9);
+        bar.moved(20, 9, &fonts, &All);
         assert!(bar.shown());
-        bar.pointer(20, 15);
+        bar.moved(20, 15, &fonts, &All);
         assert!(bar.shown(), "stays while over the bar");
         // Open "Options" and pick "Pause Simulation".
         let titles = MenuBar::titles(&fonts);
         let opts = titles[2];
         assert_eq!(bar.press(opts.x + 5, 5, &fonts, &All), MenuPress::Consumed);
-        bar.pointer(opts.x + 5, 30);
+        bar.moved(opts.x + 5, 30, &fonts, &All);
         assert!(bar.shown(), "stays while a menu is open");
         assert_eq!(
             bar.press(opts.x + 30, BAR_HEIGHT + 8, &fonts, &All),
@@ -287,13 +350,83 @@ mod tests {
         );
         assert!(!bar.shown());
         // A disabled item is consumed without a command.
-        bar.pointer(5, 2);
+        bar.moved(5, 2, &fonts, &All);
         let dis = titles[1];
         bar.press(dis.x + 5, 5, &fonts, &All);
         assert_eq!(bar.press(dis.x + 30, BAR_HEIGHT + 8, &fonts, &All), MenuPress::Consumed);
         // A press elsewhere closes the open menu.
         assert_eq!(bar.press(300, 300, &fonts, &All), MenuPress::Consumed);
-        bar.pointer(300, 300);
+        bar.moved(300, 300, &fonts, &All);
         assert!(!bar.shown());
+    }
+
+    #[test]
+    fn hover_tracks_titles_enabled_items_and_clears_on_disabled_separator_or_leave() {
+        let fonts = Fonts::new();
+        let mut bar = MenuBar::default();
+        let titles = MenuBar::titles(&fonts);
+
+        // Moving into the top strip highlights the hovered top-level title.
+        bar.moved(titles[0].x + 5, 4, &fonts, &All);
+        assert_eq!(bar.hovered_title(), Some(0));
+        assert_eq!(bar.hovered_item(), None);
+
+        // Sliding along the bar updates the hovered title; past the last title clears it.
+        bar.moved(titles[2].x + 5, 14, &fonts, &All);
+        assert_eq!(bar.hovered_title(), Some(2));
+        bar.moved(titles[3].right() + 20, 4, &fonts, &All);
+        assert_eq!(bar.hovered_title(), None);
+
+        // Leaving the bar clears hovered title.
+        bar.moved(titles[2].x + 5, 30, &fonts, &All);
+        assert!(!bar.shown());
+        assert_eq!(bar.hovered_title(), None);
+
+        // Open Options: index 0 = Pause (enabled & checked), index 1 = SEP, index 2 = SoundOff.
+        bar.moved(titles[2].x + 5, 4, &fonts, &All);
+        bar.press(titles[2].x + 5, 4, &fonts, &All);
+        let drop = MenuBar::drop_rect(2, titles[2], &fonts, &All);
+        let rects = MenuBar::item_rects(2, drop, &All);
+
+        // Hover enabled & checked Pause item -> highlighted with blue bg & white text/check.
+        bar.moved(rects[0].0.x + 10, rects[0].0.y + 5, &fonts, &All);
+        assert_eq!(bar.hovered_title(), None);
+        assert_eq!(bar.hovered_item(), Some(0));
+        let mut fb = Framebuffer::new(Size::DEFAULT);
+        bar.draw(&mut fb, &fonts, &All);
+        assert_eq!(fb.get(rects[0].0.x + 1, rects[0].0.y + 1), Some(MENU_HIGHLIGHT));
+        let white_in_check = (rects[0].0.x + 4..rects[0].0.x + 14).any(|x| {
+            (rects[0].0.y..rects[0].0.bottom()).any(|y| fb.get(x, y) == Some(colour::WHITE))
+        });
+        assert!(white_in_check, "checked hovered item draws a white check mark");
+
+        // Hover separator -> hovered_item clears.
+        bar.moved(rects[1].0.x + 10, rects[1].0.y + 3, &fonts, &All);
+        assert_eq!(bar.hovered_item(), None);
+
+        // Hover enabled Settings... (last item) -> highlighted.
+        let last = rects.len() - 1;
+        assert_eq!(rects[last].1, Some(MenuCmd::Settings));
+        bar.moved(rects[last].0.x + 10, rects[last].0.y + 5, &fonts, &All);
+        assert_eq!(bar.hovered_item(), Some(last));
+
+        // Open Disasters: index 0 = Fire (disabled in All), index 1 = Kudzu (enabled).
+        bar.press(titles[1].x + 5, 4, &fonts, &All);
+        assert_eq!(bar.hovered_item(), None);
+        let dis_drop = MenuBar::drop_rect(1, titles[1], &fonts, &All);
+        let dis_rects = MenuBar::item_rects(1, dis_drop, &All);
+        bar.moved(dis_rects[0].0.x + 10, dis_rects[0].0.y + 5, &fonts, &All);
+        assert_eq!(bar.hovered_item(), None, "disabled item is never hover-highlighted");
+        bar.moved(dis_rects[1].0.x + 10, dis_rects[1].0.y + 5, &fonts, &All);
+        assert_eq!(bar.hovered_item(), Some(1), "enabled item is hover-highlighted");
+
+        // Moving outside the drop-down clears hovered_item.
+        bar.moved(500, 300, &fonts, &All);
+        assert_eq!(bar.hovered_item(), None);
+
+        // Closing the menu clears everything.
+        bar.close();
+        assert_eq!(bar.hovered_title(), None);
+        assert_eq!(bar.hovered_item(), None);
     }
 }

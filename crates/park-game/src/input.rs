@@ -1,6 +1,6 @@
-//! The input the screens see, reduced to what the original reacts to: the pointer, the left
-//! button and typed characters (`interface.md`: "Only typed characters reach the game from the
-//! keyboard"). Touch is mapped to the pointer and the left button.
+//! The input the screens see: the pointer, the left button, typed characters (`interface.md`:
+//! "Only typed characters reach the game from the keyboard"), and held viewport-scroll keys
+//! (Arrow keys and WASD, a port UX addition). Touch is mapped to the pointer and the left button.
 
 use park_platform::{Event, Key, KeyEvent, MouseButton, TouchPhase};
 
@@ -10,6 +10,19 @@ pub const BACKSPACE: char = '\u{8}';
 pub const CTRL_V: char = '\u{16}';
 pub const ESCAPE: char = '\u{1b}';
 
+/// Keys that can pan the park viewport while held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScrollKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    W,
+    A,
+    S,
+    D,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
     Move(i32, i32),
@@ -17,9 +30,12 @@ pub enum Input {
     Release(i32, i32),
     /// A typed character, as Windows would deliver it (Backspace is `'\u{8}'`, Enter `'\r'`).
     Char(char),
+    /// A viewport-scroll key was pressed (`true`) or released (`false`).
+    ScrollKey(ScrollKey, bool),
 }
 
-/// Converts a platform event; one event may type several characters.
+/// Converts a platform event; one event may produce multiple inputs (e.g. W/A/S/D emits both
+/// [`Input::Char`] for text/cheats and [`Input::ScrollKey`] for panning).
 pub fn convert(event: &Event) -> Vec<Input> {
     let pos = |p: park_platform::Point| (p.x, p.y);
     match event {
@@ -39,9 +55,35 @@ pub fn convert(event: &Event) -> Vec<Input> {
                 TouchPhase::Ended | TouchPhase::Cancelled => vec![Input::Release(x, y)],
             }
         }
-        Event::Key(key) => typed(key).into_iter().map(Input::Char).collect(),
+        Event::Key(key) => {
+            let mut out: Vec<Input> = typed(key).into_iter().map(Input::Char).collect();
+            if let Some(sk) = scroll_key(key) {
+                out.push(Input::ScrollKey(sk, key.pressed));
+            }
+            out
+        }
         _ => Vec::new(),
     }
+}
+
+fn scroll_key(key: &KeyEvent) -> Option<ScrollKey> {
+    let sk = match key.key {
+        Key::Up => ScrollKey::Up,
+        Key::Down => ScrollKey::Down,
+        Key::Left => ScrollKey::Left,
+        Key::Right => ScrollKey::Right,
+        Key::Character('w' | 'W') => ScrollKey::W,
+        Key::Character('a' | 'A') => ScrollKey::A,
+        Key::Character('s' | 'S') => ScrollKey::S,
+        Key::Character('d' | 'D') => ScrollKey::D,
+        _ => return None,
+    };
+    if key.pressed
+        && (key.repeat || key.modifiers.control || key.modifiers.alt || key.modifiers.logo)
+    {
+        return None;
+    }
+    Some(sk)
 }
 
 fn typed(key: &KeyEvent) -> Vec<char> {
@@ -64,23 +106,42 @@ mod tests {
 
     use super::*;
 
-    fn key(key: Key, text: Option<&str>, control: bool) -> Event {
+    fn key_full(key: Key, text: Option<&str>, pressed: bool, repeat: bool, control: bool) -> Event {
         Event::Key(KeyEvent {
             key,
-            pressed: true,
-            repeat: false,
+            pressed,
+            repeat,
             modifiers: Modifiers { control, ..Modifiers::default() },
             text: text.map(str::to_owned),
         })
     }
 
+    fn key(k: Key, text: Option<&str>, control: bool) -> Event {
+        key_full(k, text, true, false, control)
+    }
+
     #[test]
-    fn keys_become_typed_characters() {
-        assert_eq!(convert(&key(Key::Character('a'), Some("A"), false)), [Input::Char('A')]);
+    fn keys_become_typed_characters_and_scroll_keys() {
+        assert_eq!(
+            convert(&key(Key::Character('a'), Some("A"), false)),
+            [Input::Char('A'), Input::ScrollKey(ScrollKey::A, true)]
+        );
         assert_eq!(convert(&key(Key::Backspace, Some("\u{8}"), false)), [Input::Char(BACKSPACE)]);
         assert_eq!(convert(&key(Key::Character('v'), Some("v"), true)), [Input::Char(CTRL_V)]);
-        assert_eq!(convert(&key(Key::Up, None, false)), []);
+        assert_eq!(convert(&key(Key::Up, None, false)), [Input::ScrollKey(ScrollKey::Up, true)]);
         assert_eq!(convert(&key(Key::Space, Some(" "), false)), [Input::Char(' ')]);
+        // Repeat presses ignore ScrollKey but keep typed chars; Ctrl suppresses ScrollKey press.
+        assert_eq!(convert(&key_full(Key::Up, None, true, true, false)), []);
+        assert_eq!(
+            convert(&key_full(Key::Character('w'), Some("w"), true, true, false)),
+            [Input::Char('w')]
+        );
+        assert_eq!(convert(&key_full(Key::Character('w'), Some("w"), true, false, true)), []);
+        // Release always clears ScrollKey even if a modifier is held.
+        assert_eq!(
+            convert(&key_full(Key::Character('w'), None, false, false, true)),
+            [Input::ScrollKey(ScrollKey::W, false)]
+        );
     }
 
     #[test]

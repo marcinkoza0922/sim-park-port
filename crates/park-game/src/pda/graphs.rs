@@ -212,6 +212,10 @@ impl Graphs {
             c.sounds.play(sound::BACK_TO_INFO);
             return Some(Go::Page(PageId::Info));
         }
+        if PRINT.contains(x, y) {
+            self.picker = None;
+            return Some(Go::Print("Population Graphs"));
+        }
         if let Some(slot) = SLOTS.iter().position(|r| r.contains(x, y)) {
             c.sounds.play(sound::TAB);
             let years = self.years;

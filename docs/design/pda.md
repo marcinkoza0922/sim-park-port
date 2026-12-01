@@ -163,5 +163,8 @@ message, Name That Song's game-over page.
 
 ## Open questions
 
-- Printing (the three PDA print buttons show their tooltips and do nothing; Elk Ranger
-  Certificate export lives in Park › Print Certificate, see [`game-shell.md`](game-shell.md)).
+- None currently open: all three PDA print buttons (*Species Checklist*, *Park Census*, *Population
+  Graphs*) now emit `Go::Print` / `PdaAction::Print`, which renders the page via `Pda::draw_panel`,
+  crops the 576 × 475 PDA body at `(32, 2)`, exports `<sanitised name> - <Page>.png` into
+  `save_dir` (`export::pda_page`), and shows a confirmation dialog (wave 5C). Elk Ranger
+  Certificate export lives in Park › Print Certificate, see [`game-shell.md`](game-shell.md).

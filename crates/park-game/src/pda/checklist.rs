@@ -70,8 +70,11 @@ impl Checklist {
         Self { title: format!("{}'s Species Checklist", c.sim.view().name), rows, lists }
     }
 
-    /// Only the scroll bars react (rows don't; printing isn't covered).
+    /// Scroll bars and the Print Species Checklist button react (rows don't).
     pub fn press(&mut self, x: i32, y: i32, c: &Common) -> Option<Go> {
+        if PRINT.contains(x, y) {
+            return Some(Go::Print("Species Checklist"));
+        }
         for l in &mut self.lists {
             l.press(x, y, c.now);
         }

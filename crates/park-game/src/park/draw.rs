@@ -27,6 +27,22 @@ const CATEGORY_SHOWN: u32 = 50;
 const CATEGORY_HIDDEN: u32 = 80;
 
 impl ParkScreen {
+    /// Draws a clean snapshot of the park view without menu bar, dialogs, outline or Rizzo
+    /// (used by `Park > Print...` PNG export).
+    pub fn draw_clean(&self, fb: &mut Framebuffer, c: &mut Common) {
+        let camera = self.camera();
+        c.renderer.draw(fb, c.sim.view(), &camera);
+        match &self.overlay {
+            Overlay::None => self.draw_controls(fb, c),
+            Overlay::Map(m) => m.draw(fb, c, &camera, MAP),
+            Overlay::Pda => {
+                if let Some(p) = &self.pda {
+                    p.draw(fb, c);
+                }
+            }
+        }
+    }
+
     pub fn draw(&self, fb: &mut Framebuffer, c: &mut Common) {
         let camera = self.camera();
         c.renderer.draw(fb, c.sim.view(), &camera);

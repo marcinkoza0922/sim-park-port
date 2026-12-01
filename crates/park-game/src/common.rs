@@ -105,6 +105,13 @@ pub struct Common {
     pub quit: bool,
     /// Pending window-minimize request from Park > Minimize, consumed by [`crate::shell::Shell`].
     pub minimize: bool,
+    /// Whether the native-DPI Settings overlay (`Options > Settings...`) is open.
+    pub settings_open: bool,
+    /// Pending live scaling-mode change (`Some(true)` = Fit, `Some(false)` = Integer) for the
+    /// platform layer (`Context::set_scaling_mode`).
+    pub want_scaling_fit: Option<bool>,
+    /// Pending live fullscreen toggle for the platform layer (`Context::set_fullscreen`).
+    pub want_fullscreen: Option<bool>,
     /// Every command sent to the sim, in order (traces, tests, replays).
     pub commands: Vec<Command>,
     /// Every sim event with the shell time it happened at, when [`Options::log_events`] is
@@ -162,6 +169,8 @@ impl Common {
         if options.music_off {
             sounds.set_music(false);
         }
+        sounds.set_effects_volume(options.config.effects_volume);
+        sounds.set_music_volume(options.config.music_volume);
         let palette = *data.palette().colors();
         Self {
             fonts: Fonts::new(),
@@ -177,6 +186,9 @@ impl Common {
             palette,
             quit: false,
             minimize: false,
+            settings_open: false,
+            want_scaling_fit: None,
+            want_fullscreen: None,
             commands: Vec::new(),
             event_log: log_events.then(Vec::new),
             dismiss_tip: false,

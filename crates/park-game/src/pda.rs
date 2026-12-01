@@ -146,6 +146,16 @@ pub enum Go {
     Page(PageId),
     /// The Field Guide page of a species (from the Identa-Species result).
     Species(ObjectType),
+    /// Export the current PDA page as a PNG (`<name> - <page>.png`).
+    Print(&'static str),
+}
+
+/// Outcome of a press delivered to the open PDA.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PdaAction {
+    Stay,
+    Close,
+    Print(&'static str),
 }
 
 #[derive(Debug)]
@@ -254,14 +264,14 @@ impl Pda {
         self.page = build(id, c);
     }
 
-    /// A press; true when it closes the PDA (a press outside the body).
-    pub fn press(&mut self, x: i32, y: i32, c: &mut Common) -> bool {
+    /// A press inside or outside the PDA body.
+    pub fn press(&mut self, x: i32, y: i32, c: &mut Common) -> PdaAction {
         let (ox, oy) = widgets::panel_offset(c.screen());
         let (x, y) = (x - ox, y - oy);
         if !Self::body(widgets::PANEL).contains(x, y) {
             self.close(c);
             c.sounds.play(sound::OPEN_CLOSE);
-            return true;
+            return PdaAction::Close;
         }
         if let Some(tab) = Self::tab_at(widgets::PANEL, x, y) {
             let page = PageId::TABS.get(tab).copied().unwrap_or_default();
@@ -272,7 +282,7 @@ impl Pda {
                 c.dismiss_tip = true;
                 self.show(page, c);
             }
-            return false;
+            return PdaAction::Stay;
         }
         let go = match &mut self.page {
             Page::Welcome | Page::Budget(_) => None,
@@ -286,8 +296,11 @@ impl Pda {
             Page::Graphs(p) => p.press(x, y, c),
             Page::Song(p) => p.press(x, y, c),
         };
+        if let Some(Go::Print(name)) = go {
+            return PdaAction::Print(name);
+        }
         self.go(go, c);
-        false
+        PdaAction::Stay
     }
 
     pub fn moved(&mut self, _x: i32, y: i32, c: &Common) {
@@ -339,7 +352,7 @@ impl Pda {
                 let page = field_guide::FieldGuide::with_species(c, t);
                 self.page = Page::FieldGuide(Box::new(page));
             }
-            None => {}
+            Some(Go::Print(_)) | None => {}
         }
     }
 
@@ -380,7 +393,8 @@ impl Pda {
         widgets::draw_centred_panel(fb, c, |fb, c| self.draw_panel(fb, c));
     }
 
-    fn draw_panel(&self, fb: &mut Framebuffer, c: &Common) {
+    /// Draws the PDA body and current page in 640 × 480 panel coordinates.
+    pub fn draw_panel(&self, fb: &mut Framebuffer, c: &Common) {
         let b = Self::body(widgets::PANEL);
         c.sprite(fb, Self::BODY, b.x, b.y);
         if let Some(&(sprite, x)) = self.id.tab().and_then(|t| Self::HIGHLIGHTS.get(t)) {
