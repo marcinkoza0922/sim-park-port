@@ -8,10 +8,11 @@ of `clock-and-money.md` (R1), §11–§12 of `park-rendering.md` (R2) and "Tools
 screen tour). This note records how the shell is built, the decisions taken where the specs
 are silent, and how each screen compares with the original.
 
-Status: wave 2 (task 2C), on 2A's `park-sim` and 2B's `park-render`. The shell only
-consumes their public API. 2I brought it in line with R12's answers (music, frames stopping
-in the background and behind message boxes, the compass's first step, tooltips, labels, the
-date and money boxes).
+Status: wave 4 (task 4C), on `park-sim` and `park-render`. The shell only consumes their
+public API. Wave 2I brought it in line with R12's answers; wave 3 added the PDA (3F), Disasters
+menu (3E) and Rizzo (3G); wave 4C added Elk Ranger Certificate PNG export, the portable Save/Open
+file picker, persistent `config.ini` settings, D6 larger park views and PDA scrollbar thumb
+dragging.
 
 ## Requirements
 
@@ -45,11 +46,13 @@ headless.rs ── Headless: the same Shell, a script of inputs, frames to PNG
 | `launch/*` | Start-up sequence and the four launch screens. |
 | `park` and `park/*` | The park view: `layout` (rectangles from the view's size), `tools` (tool and cursor rules), `compass`, `cards` (strip paging), `status` (date and money), `map_window`, `extras` (cheat buffer, mail flag), `menu` (menu commands, message boxes, tool actions), `reactions` (events to sounds, ambient calls, local adapters), `draw`. |
 | `pda` and `pda/*` | The PDA: frame, tabs, every page and the About box, with their own design note, [`pda.md`](pda.md). |
-| `ui/*` | Labels, sprites, rectangles; `tooltip`, `dialog` (message boxes), `menubar`. |
-| `text` | Fonts A–F (and one for the port's menus) rasterised once at start-up. |
+| `ui/*` | Labels, sprites, rectangles; `tooltip`, `dialog` (message boxes), `file_dialog` (portable Save/Open file picker), `menubar`. |
+| `text` | Fonts A–F, the port's menu/dialog face, PDA faces, and `Cert` (~8 pt Liberation Sans for the Ranger certificate), rasterised once at start-up; includes RGBA drawing for certificate export. |
 | `sound` | Interface sounds by number, the scroll loop, the music, Sound Off / Background Sounds Off, the main-menu shutdown. |
 | `video` | Full-screen Smacker playback for the start-up sequence. |
-| `save` | Saving and opening parks in the port's format. |
+| `save` | Listing, saving (`.spk`) and opening (`.spk`, with `.prk` detection hook for 4D) parks. |
+| `certificate` | Elk-level Ranger Certificate PNG export (`events.md` §6): `SIMPARK.SMK` BMP decode, civil-date formatting, 10-character verification code, text overlay at `(45, H - 25)`. |
+| `config` | Persistent `config.ini` (`key = value`) settings with per-platform config-directory resolution and CLI override merging. |
 | `headless` | Scripted runs and PNG frames. |
 
 ### Screens as a state machine
@@ -107,13 +110,20 @@ through `draw_outline`, then the controls, the open window, the menu bar, a mess
 the tooltip. At 640 × 480 this is cheap; the renderer may later want dirty rectangles.
 Interface sprites go through `park_render::blit` (top-left = position + hotspot).
 
-### The park view's size
+### The park view's size (D6)
 
-`ParkLayout` computes every rectangle from the park view's rectangle, following R3's
-placement rules (compass 8 px from the top and right, tool column 10 px from the right and
-centred, category column centred, card strip on the bottom edge, cards per page = slots − 1,
-map window ⅔ of the smaller side). At 640 × 480 they equal R3's numbers (tested).
-`Options::view_size` sets it; this wave always uses the framebuffer.
+- Start-up and launch screens always run at 640 × 480 (integer scaled by `park-platform`).
+- In `Screen::Park`, when `resizable_park_view` is enabled (the default) and the window grows
+  beyond 640 × 480, `Shell` picks an integer scale `s = preferred_scale.clamp(1, min(w/640, h/480).max(1))`
+  and resizes the framebuffer to `(w / s, h / s)` clamped to `640..=1920` × `480..=1200` (or
+  uses `Options::view_size` if explicitly set). Leaving `Screen::Park` (e.g. Park › New) resizes
+  the framebuffer back to 640 × 480.
+- `ParkLayout` recomputes every edge-anchored control whenever `Common::size` changes (compass
+  8 px from top-right, tool column 10 px from right and centred, category column centred, card
+  strip along the bottom with `cards_per_page()` updating any open strip, map window ⅔ of the
+  smaller side). The 640 × 480 overlays (`Pda` and `About`) are centred inside `Common::size`
+  with matching draw and pointer offsets (`pda::widgets::panel_offset` / `draw_centred_panel`);
+  `Dialog`, `FileDialog`, `MenuBar`, `Tooltip` and `RizzoShell` adapt to `Common::size` directly.
 
 ## Decisions
 
@@ -190,13 +200,32 @@ show black for one frame time. The title (sprite 2) stays 200 ms: the original s
 building its data (the reference is at the main menu 2.5 s after its window appears, the logo
 taking 2 s), which the port has done before the logo.
 
-### Saved parks
+### Saved parks, certificate export and settings (4C)
 
-The original uses Windows file dialogs. This wave has none: Park > Save writes
-`<park name>.spk` (the sim's own format) into the save directory (`--save-dir`, else the
-current directory), Park > Open and Play a Saved Park open the newest `.spk` there, and a park
-named on the command line opens straight away, skipping the start-up sequence as the original
-does. A failed load returns to the main menu with a message.
+- **Portable Save / Open picker** (`ui/file_dialog.rs`): drawn modal dialog matching the shell's
+  bevelled message-box style (works identically across Linux, Windows, macOS, Android and
+  headless with zero native-dialog dependencies).
+  - *Open* ("Load a Saved Park"): opened by Main Menu › Play a Saved Park and Park › Open...;
+    lists `.spk` and `.prk` files in `save_dir` sorted newest first, supports click, double-click,
+    scrollbar arrows/track/thumb, Enter and Escape. `save::open` detects `.prk` (`b"FFIM"`) and
+    returns a clean error until task 4D wires `Sim::open_any`. Direct CLI park loading skips the
+    start-up sequence as before.
+  - *Save* ("Save Park"): opened by Park › Save... (and Save-before-Exit › Yes); pre-fills the
+    editable filename field with the sanitised park name (auto-appending `.spk`), lists existing
+    `.spk` files, and shows an overwrite confirmation dialog before replacing an existing file.
+- **Ranger Certificate PNG export** (`certificate.rs`): Park › Print Certificate is listed and
+  enabled only while `ranger_class == RangerClass::Elk` (`events.md` §6). Decodes `SIMPARK.SMK`
+  (`park_formats::bmp::Bmp`) to RGBA, generates the 10-character code (alphanumerics drawn from
+  `0..127` upper-cased, 6th char from last char of name, 7th from 2nd char of `MM/DD/YY`), draws
+  `*name* *MM/DD/YY*    *CODE*` in black on white (~8 pt Liberation Sans) at `(45, H - 25)`, and
+  exports `<sanitised name> - Certificate.png` into `save_dir` via `park_platform::headless::write_png`.
+- **Persistent settings** (`config.rs`): flat `key = value` `config.ini` stored in the platform
+  config directory (Unix XDG / `~/.config/simpark`, Windows `%APPDATA%\SimPark`, macOS
+  `~/Library/Application Support/SimPark`, `None` on Android). Stores `game_dir`, `save_dir`,
+  `scale`, `fullscreen`, `sound_off`, `music_off`, `rizzo_off`, and `resizable_park_view`
+  (default `true`). Controlled by `--config <PATH>` and `--no-config` (headless `--script`
+  defaults to `--no-config`). CLI flags override file settings; toggling Sound Off, Background
+  Sounds Off or Rizzo Off in the menu persists the updated file when enabled.
 
 ### Exiting
 
@@ -426,10 +455,8 @@ Observations that settle or contradict a spec or the screen tour:
 - Fonts: the bundled Liberation Sans is the closest free match to Arial, but its bold is lighter
   than what the reference shows for weights 600 and 900. A heavier face (or synthetic
   emboldening) could be tried if it matters.
-- The port has no file dialogs: saves go to the save directory under the park's name. A
-  picker belongs with options and settings (wave 4).
-- D6: which park-view size to choose for a larger window. Everything is laid out from the
-  view's rectangle, but the shell still uses the framebuffer's 640 × 480.
+- Remaining 4D platform/sim integration hooks: `.PRK` loading (`save::open` → `Sim::open_any`),
+  custom tool cursors, window minimise (`Park > Minimize`), and `CloseRequested` veto.
 
 ## Questions for research
 
