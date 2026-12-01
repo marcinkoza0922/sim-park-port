@@ -12,7 +12,7 @@ use park_formats::game_dir::GameDir;
 use park_formats::object_table::ObjectTable;
 use park_sim::{
     Climate, Command, Difficulty, MAILBOX_LEN, MAP_SIZE, MONEY_CAP, ObjectType, PROGRESS_MAX,
-    START_STEP, STEPS_PER_YEAR, Sim, TILE_COUNT, TICKS_PER_WEEK, Tables, Tile,
+    START_STEP, STEPS_PER_YEAR, Sim, TICKS_PER_WEEK, TILE_COUNT, Tables, Tile,
 };
 use sim_harness::{Options, run_source};
 
@@ -52,10 +52,7 @@ fn assert_invariants(sim: &Sim) {
             tally.total
         );
         for (i, &u) in tally.running.iter().enumerate() {
-            assert!(
-                u.is_finite() && u >= 0.0,
-                "bad tally running[{i}] for {object_type:?}: {u}"
-            );
+            assert!(u.is_finite() && u >= 0.0, "bad tally running[{i}] for {object_type:?}: {u}");
         }
     }
 

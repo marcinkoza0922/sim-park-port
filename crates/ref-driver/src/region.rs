@@ -99,10 +99,8 @@ mod tests {
 
     #[test]
     fn counts_changed_pixels_since_the_previous_sample() {
-        let mut watch = Watch::new(vec![
-            "a=0,0,2,2".parse().unwrap(),
-            "b=2,0,2,2".parse().unwrap(),
-        ]);
+        let mut watch =
+            Watch::new(vec!["a=0,0,2,2".parse().unwrap(), "b=2,0,2,2".parse().unwrap()]);
         let mut img = Rgb::filled(4, 2, [0, 0, 0]);
         assert_eq!(watch.update(&img), [0, 0]);
         img.set(1, 1, [1, 0, 0]);

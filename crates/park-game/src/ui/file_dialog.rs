@@ -150,13 +150,26 @@ impl FileDialog {
             }
         };
         let list = Rect::new(x + PAD, list_y, w - 2 * PAD, list_h.max(ROW_H));
-        let rows_area = Rect::new(list.x + 1, list.y + 1, list.width - SCROLL_W - 2, list.height - 2);
+        let rows_area =
+            Rect::new(list.x + 1, list.y + 1, list.width - SCROLL_W - 2, list.height - 2);
         let bar_x = list.right() - SCROLL_W - 1;
         let up = Rect::new(bar_x, list.y + 1, SCROLL_W, SCROLL_W);
         let down = Rect::new(bar_x, list.bottom() - 1 - SCROLL_W, SCROLL_W, SCROLL_W);
         let track = Rect::new(bar_x, up.bottom(), SCROLL_W, (down.y - up.bottom()).max(0));
         let visible_rows = usize::try_from(rows_area.height / ROW_H).unwrap_or(1).max(1);
-        Layout { box_rect, title, list, rows_area, up, down, track, field, primary, cancel, visible_rows }
+        Layout {
+            box_rect,
+            title,
+            list,
+            rows_area,
+            up,
+            down,
+            track,
+            field,
+            primary,
+            cancel,
+            visible_rows,
+        }
     }
 
     fn max_scroll(&self, visible: usize) -> usize {
@@ -207,9 +220,8 @@ impl FileDialog {
                 let name = save::ensure_extension(&self.filename);
                 let path = self.dir.join(&name);
                 if path.exists() {
-                    let msg = format!(
-                        "{name} is already an existing file.|Do you want to overwrite it?"
-                    );
+                    let msg =
+                        format!("{name} is already an existing file.|Do you want to overwrite it?");
                     self.confirm_overwrite = Some(Dialog::new(msg, Buttons::YesNo, path));
                     FileAction::Pending
                 } else {
@@ -283,9 +295,9 @@ impl FileDialog {
             let slot = usize::try_from((y - lay.rows_area.y) / ROW_H).unwrap_or(usize::MAX);
             let idx = self.scroll + slot;
             if let Some(entry) = self.entries.get(idx) {
-                let double = self
-                    .last_click
-                    .is_some_and(|(prev, t)| prev == idx && now.saturating_sub(t) <= DOUBLE_CLICK_MS);
+                let double = self.last_click.is_some_and(|(prev, t)| {
+                    prev == idx && now.saturating_sub(t) <= DOUBLE_CLICK_MS
+                });
                 self.selected = Some(idx);
                 if self.mode == FileMode::Save {
                     self.filename = entry.name.clone();
@@ -382,7 +394,12 @@ impl FileDialog {
         }
         // Filename input (Save mode).
         if let Some(field) = lay.field {
-            let label = Rect::new(lay.box_rect.x + PAD, field.y, field.x - lay.box_rect.x - PAD - 4, field.height);
+            let label = Rect::new(
+                lay.box_rect.x + PAD,
+                field.y,
+                field.x - lay.box_rect.x - PAD - 4,
+                field.height,
+            );
             Label::centred(label, "File name:", FontId::Menu, colour::BLACK)
                 .plain()
                 .align(HAlign::Left, VAlign::Centre)
@@ -403,7 +420,11 @@ impl FileDialog {
         ] {
             bevel(fb, rect);
             if primary {
-                frame(fb, Rect::new(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2), colour::BLACK);
+                frame(
+                    fb,
+                    Rect::new(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2),
+                    colour::BLACK,
+                );
             }
             let col = if enabled { colour::BLACK } else { colour::SHADOW };
             Label::centred(rect, caption, FontId::Menu, col).plain().draw(fb, fonts);
@@ -443,7 +464,10 @@ mod tests {
         assert_eq!(dlg.selected(), Some(0));
         let lay = dlg.layout(screen);
         // Click down arrow to scroll.
-        assert_eq!(dlg.input(Input::Press(lay.down.x + 5, lay.down.y + 5), screen, &fonts, 100), FileAction::Pending);
+        assert_eq!(
+            dlg.input(Input::Press(lay.down.x + 5, lay.down.y + 5), screen, &fonts, 100),
+            FileAction::Pending
+        );
         assert_eq!(dlg.scroll, 1);
         // Click row 0 (which is entry 1), then double-click it to open.
         let r0 = (lay.rows_area.x + 10, lay.rows_area.y + 5);

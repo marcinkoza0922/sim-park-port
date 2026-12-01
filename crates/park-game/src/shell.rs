@@ -1,7 +1,9 @@
 //! The game shell: the screen state machine on `park-platform`'s [`Game`] trait, the shell
 //! clock, tooltips and sounds.
 
-use park_platform::{Context, Cursor, CursorImage, Event, Framebuffer, Game, Pacing, Palette, Size};
+use park_platform::{
+    Context, Cursor, CursorImage, Event, Framebuffer, Game, Pacing, Palette, Size,
+};
 
 use crate::common::Common;
 use crate::input::{self, Input};

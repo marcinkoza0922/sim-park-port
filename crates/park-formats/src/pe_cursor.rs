@@ -43,8 +43,7 @@ pub struct CursorImage {
 
 /// Reads a PE executable from `path` and extracts all integer-ID cursor groups.
 pub fn open(path: &Path) -> Result<BTreeMap<u16, CursorImage>> {
-    let bytes =
-        fs::read(path).map_err(|source| Error::Io { path: path.to_path_buf(), source })?;
+    let bytes = fs::read(path).map_err(|source| Error::Io { path: path.to_path_buf(), source })?;
     parse_cursors(&bytes)
 }
 
@@ -115,8 +114,9 @@ fn parse_pe_header(pe: &[u8]) -> Result<PeHeader> {
     }
     let mut lfanew_reader = Reader::new(pe.get(0x3C..0x40).unwrap_or(&[]), WHAT);
     let pe_off = to_usize(lfanew_reader.u32()?);
-    let pe_slice =
-        pe.get(pe_off..).ok_or_else(|| Error::invalid(WHAT, format!("invalid e_lfanew {pe_off}")))?;
+    let pe_slice = pe
+        .get(pe_off..)
+        .ok_or_else(|| Error::invalid(WHAT, format!("invalid e_lfanew {pe_off}")))?;
 
     let mut r = Reader::new(pe_slice, WHAT);
     if r.bytes(4)? != b"PE\0\0" {
@@ -277,7 +277,10 @@ fn collect_type_resources<'a>(
         }
         let data_entry_off = first_lang.offset();
         let data_entry_slice = rsrc.get(data_entry_off..).ok_or_else(|| {
-            Error::invalid(WHAT, format!("resource data entry offset {data_entry_off} out of bounds"))
+            Error::invalid(
+                WHAT,
+                format!("resource data entry offset {data_entry_off} out of bounds"),
+            )
         })?;
         let mut r = Reader::new(data_entry_slice, WHAT);
         let data_rva = r.u32()?;

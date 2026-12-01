@@ -222,10 +222,8 @@ impl ParkView {
     /// Changes a fixed object's type in place (a tree growing to its next stage): same
     /// handle, footprint and state. Returns false if there's no such object.
     pub fn set_object_type(&mut self, id: ObjectId, object_type: ObjectType) -> bool {
-        let Some((old, dead, tiles)) = self
-            .objects
-            .get(&id)
-            .map(|o| (o.object_type, o.dead, o.tiles().collect::<Vec<_>>()))
+        let Some((old, dead, tiles)) =
+            self.objects.get(&id).map(|o| (o.object_type, o.dead, o.tiles().collect::<Vec<_>>()))
         else {
             return false;
         };
@@ -239,7 +237,9 @@ impl ParkView {
             self.inc_live(object_type);
         }
         for t in tiles {
-            if let Some(slot) = self.occupant.get_mut(t.index()).filter(|s| s.is_some_and(|(oid, _)| oid == id)) {
+            if let Some(slot) =
+                self.occupant.get_mut(t.index()).filter(|s| s.is_some_and(|(oid, _)| oid == id))
+            {
                 *slot = Some((id, object_type));
             }
         }

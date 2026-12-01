@@ -39,8 +39,8 @@ pub use game::{Config, Context, Cursor, CursorImage, Game};
 pub use input::{Event, Key, KeyEvent, Modifiers, MouseButton, TouchPhase};
 pub use pacing::Pacing;
 pub use scaling::{Point, Viewport};
+pub use window::run;
 #[cfg(target_os = "android")]
 pub use window::run_android;
-pub use window::run;
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;

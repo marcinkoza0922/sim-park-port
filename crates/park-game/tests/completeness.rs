@@ -127,7 +127,8 @@ fn file_picker_handles_save_overwrite_prk_import_and_cli_load() {
     fs::write(&prk_path, prk.build()).unwrap();
 
     let options = Options { seed: Some(1), save_dir: Some(dir.clone()), ..Options::default() };
-    let mut h = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    let mut h =
+        Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
     into_park(&mut h);
 
     // Opening a .PRK directly through save::open succeeds and renders cleanly.
@@ -176,7 +177,8 @@ fn file_picker_handles_save_overwrite_prk_import_and_cli_load() {
 
     // MainMenu "Play a Saved Park" opens the picker and loads the saved park.
     let options = Options { seed: Some(2), save_dir: Some(dir), ..Options::default() };
-    let mut h2 = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    let mut h2 =
+        Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
     h2.sleep(4_000);
     assert_eq!(h2.shell.screen.name(), "main-menu");
     h2.click(450, 200, 40);
@@ -209,16 +211,14 @@ fn menu_option_toggles_persist_to_config_and_reload() {
         config: UserConfig::default(),
         ..Options::default()
     };
-    let mut h = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    let mut h =
+        Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
     into_park(&mut h);
 
     // Open Options menu and toggle Sound Off, Background Sounds Off, and Rizzo Off.
     let fonts = Fonts::new();
-    let opts_x = fonts.width(FontId::Menu, "Park")
-        + 16
-        + fonts.width(FontId::Menu, "Disasters")
-        + 16
-        + 10;
+    let opts_x =
+        fonts.width(FontId::Menu, "Park") + 16 + fonts.width(FontId::Menu, "Disasters") + 16 + 10;
     // Pause (21..39), SEP (39..47), SoundOff (47..65), MusicOff (65..83), SEP (83..91), RizzoOff (91..109)
     for y in [56, 74, 100] {
         h.click(opts_x, 5, 40);
@@ -255,7 +255,8 @@ fn larger_park_view_resizes_and_centres_overlays_at_640x480_and_960x540() {
             resizable_park_view: true,
             ..Options::default()
         };
-        let mut h = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), win_size);
+        let mut h =
+            Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), win_size);
         // Launch screens always stay 640 × 480.
         assert_eq!(h.frame().0.size(), Size::DEFAULT);
         into_park(&mut h);
@@ -372,7 +373,8 @@ fn key_char(shell: &mut Shell, ctx: &mut Context, ch: char) {
 fn custom_tool_cursors_sync_and_reset_over_menu_and_overlays() {
     let data = require_data!();
     let options = Options { seed: Some(1), ..Options::default() };
-    let mut h = Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
+    let mut h =
+        Headless::new(Shell::new(Common::new(Arc::clone(&data), None, options)), Size::DEFAULT);
     into_park(&mut h);
     let mut ctx = Context::new(PACING);
     h.shell.update(&mut ctx);

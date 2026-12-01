@@ -17,7 +17,9 @@ pub fn decode_cursor_dib(data: &[u8]) -> Result<CursorImage> {
 
     let bi_size = r.u32()?;
     if bi_size < INFO_HEADER_MIN_LEN {
-        return Err(r.error(format!("DIB header of {bi_size} bytes (minimum {INFO_HEADER_MIN_LEN})")));
+        return Err(
+            r.error(format!("DIB header of {bi_size} bytes (minimum {INFO_HEADER_MIN_LEN})"))
+        );
     }
     let bi_width = r.u32()?.cast_signed();
     let bi_height = r.u32()?.cast_signed();
@@ -44,10 +46,8 @@ pub fn decode_cursor_dib(data: &[u8]) -> Result<CursorImage> {
         .ok()
         .filter(|&w| w <= MAX_CURSOR_SIDE)
         .ok_or_else(|| r.error(format!("cursor width {bi_width} exceeds {MAX_CURSOR_SIDE}")))?;
-    let height = u16::try_from(bi_height / 2)
-        .ok()
-        .filter(|&h| h <= MAX_CURSOR_SIDE)
-        .ok_or_else(|| {
+    let height =
+        u16::try_from(bi_height / 2).ok().filter(|&h| h <= MAX_CURSOR_SIDE).ok_or_else(|| {
             r.error(format!("cursor height {} exceeds {MAX_CURSOR_SIDE}", bi_height / 2))
         })?;
 
