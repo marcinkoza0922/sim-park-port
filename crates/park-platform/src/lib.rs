@@ -30,10 +30,14 @@ mod game;
 mod gpu;
 pub mod headless;
 mod input;
+#[cfg(feature = "egui")]
+mod overlay;
 pub mod pacing;
 pub mod scaling;
 mod window;
 
+#[cfg(feature = "egui")]
+pub use egui;
 pub use error::Error;
 pub use framebuffer::{DEFAULT_HEIGHT, DEFAULT_WIDTH, Framebuffer, Palette, Size};
 pub use game::{Config, Context, Cursor, CursorImage, Game};

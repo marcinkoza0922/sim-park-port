@@ -29,6 +29,8 @@ trait Game {
     fn update(&mut self, ctx: &mut Context);                 // one logical tick
     fn event(&mut self, event: &Event, ctx: &mut Context);   // input and lifecycle
     fn draw(&mut self, fb: &mut Framebuffer, palette: &mut Palette);
+    #[cfg(feature = "egui")]
+    fn overlay(&mut self, ui: &egui::Context, ctx: &mut Context); // optional native-DPI UI
 }
 park_platform::run(config, game)                             // windowed
 park_platform::run_android(app, config, game)                // Android (target_os = "android")
@@ -146,6 +148,32 @@ simple case of:
 - `Context::set_scaling_mode(ScalingMode)` updates the active `Viewport` (rendering and pointer
   mapping) live and triggers a redraw.
 
+### Native-DPI `egui` overlay (`feature = "egui"`)
+
+An optional Cargo feature (off by default so `park-viewer` stays lightweight; enabled by
+`park-game`) re-exports `park_platform::egui` and draws a native-DPI `egui` UI above the 8-bit
+framebuffer without exposing `winit` or `wgpu` to the game:
+
+- `src/overlay.rs` wraps `egui::Context`, `egui_winit::State`, and `egui_wgpu::Renderer`. It
+  initialises once the window, device, and surface view format exist, recreates its
+  `egui_wgpu::Renderer` (re-emitting font/image textures) if the surface format ever changes,
+  and preserves `egui::Context` state across `suspended`/`resumed`.
+- The `egui` pipeline renders into the same non-sRGB `view_format` as the 8-bit framebuffer
+  pass (`Bgra8Unorm` / `Rgba8Unorm`), matching `egui-wgpu`'s preferred gamma-space target.
+- **Event routing**: `egui_winit::State::on_window_event` runs before the game sees events.
+  Lifecycle events (`CloseRequested`, `Resized`, `Focused`, `ModifiersChanged`, `CursorLeft`)
+  always reach the platform and game; pointer/touch/wheel events are withheld from the game
+  when `response.consumed || egui_wants_pointer_input()`; keyboard/IME events are withheld when
+  `response.consumed || egui_wants_keyboard_input()`. Any `response.repaint` sets
+  `redraw_pending` so no-vsync `WaitUntil` mode stays responsive.
+- **Zero-overhead fast path**: each frame runs `egui_ctx.run_pass` (calling `Game::overlay`),
+  immediately flushes `Context` actions (`scaling_mode`, `fullscreen`, `minimize`, `quit`) so
+  display changes take effect on the same frame, renders the 8-bit framebuffer pass
+  (`LoadOp::Clear`), and only records a second `LoadOp::Load` pass when shapes were emitted.
+  When 0 shapes are emitted (normal play), `handle_platform_output` is skipped so `egui` never
+  interferes with the game's custom tool cursor; when the overlay closes, the game's cursor is
+  re-applied immediately.
+
 ### Headless path
 
 `headless::Headless` opens a device without a surface, renders through the same `Renderer`
@@ -166,7 +194,10 @@ panicking.
   stable; 0.31 is in beta) with X11 and Wayland, Wayland client-side decorations without the
   title font, and `android-native-activity` on Android only (a target-specific dependency in
   `park-platform`). `pollster` blocks on wgpu's futures, `log` carries wgpu's diagnostics,
-  `png` writes screenshots.
+  `png` writes screenshots. Optional `egui` feature: `egui` 0.37 (`default_fonts` only),
+  `egui-wgpu` 0.37 (`default-features = false`), and `egui-winit` 0.37
+  (`default-features = false`, omitting desktop clipboard/webbrowser/winit-default features for
+  clean cross-compilation including Android).
 - `cargo check` passes across all 12 portable port crates (`park-formats`, `park-assets`,
   `park-sim`, `park-render`, `park-smacker`, `park-audio`, `park-platform`, `park-game`,
   `park-tool`, `park-viewer`, `sim-harness`, `sim-park-port`) for `x86_64-unknown-linux-gnu`,
@@ -247,8 +278,9 @@ shows warnings, and only errors from wgpu).
   its exact agreement with the pixel rule in both modes; the CPU palette conversion and scaled
   render; frame pacing (matching, slower and faster tick rates, stalls, rate changes,
   `next_tick_in`) and no-vsync `WaitUntil` scheduling (`next_wait_action`); `Context` cursor,
-  minimize, scaling mode and fullscreen state/change tracking; framebuffer clipping; surface
-  format choice; key translation.
+  minimize, scaling mode and fullscreen state/change tracking; `overlay` lifecycle vs.
+  pointer/keyboard event blocking (`feature = "egui"`); framebuffer clipping; surface format
+  choice; key translation.
 - `crates/park-platform/tests/headless.rs`: the GPU against the CPU reference **pixel for
   pixel** for several framebuffer and target sizes in both `ScalingMode::Integer` (1:1,
   letterboxed, odd border, cropped, odd width) and `ScalingMode::Fit` (1366 × 768, 1920 × 1080,

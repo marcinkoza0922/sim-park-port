@@ -43,6 +43,12 @@ pub trait Game {
     /// only needs to redraw what changed; the palette is uploaded every frame, so changing
     /// entries is how colour cycling and fades work. `framebuffer` may be resized here.
     fn draw(&mut self, framebuffer: &mut Framebuffer, palette: &mut Palette);
+
+    /// Optional native-DPI `egui` overlay drawn above the 8-bit framebuffer.
+    #[cfg(feature = "egui")]
+    fn overlay(&mut self, ui: &egui::Context, ctx: &mut Context) {
+        let _ = (ui, ctx);
+    }
 }
 
 /// The game's handle on the platform during a callback.
