@@ -127,6 +127,10 @@ impl Census {
         None
     }
 
+    pub fn moved(&mut self, y: i32) {
+        self.lists.iter_mut().for_each(|l| l.moved(y));
+    }
+
     pub fn release(&mut self) {
         self.lists.iter_mut().for_each(List::release);
     }

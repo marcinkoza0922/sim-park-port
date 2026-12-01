@@ -74,7 +74,8 @@ impl std::fmt::Display for ScriptError {
 }
 
 impl Headless {
-    pub fn new(shell: Shell, size: Size) -> Self {
+    pub fn new(mut shell: Shell, size: Size) -> Self {
+        shell.set_window_size(Some(size));
         Self {
             shell,
             fb: Framebuffer::new(size),

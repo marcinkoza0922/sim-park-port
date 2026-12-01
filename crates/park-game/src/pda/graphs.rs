@@ -230,6 +230,12 @@ impl Graphs {
         None
     }
 
+    pub fn moved(&mut self, y: i32) {
+        if let Some(p) = &mut self.picker {
+            p.list.moved(y);
+        }
+    }
+
     pub fn release(&mut self) {
         if let Some(p) = &mut self.picker {
             p.list.release();

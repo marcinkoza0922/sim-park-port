@@ -45,12 +45,15 @@ impl ParkScreen {
         // 3G: Rizzo's peeks and appearances over the screen, under the menus.
         self.rizzo.draw(fb, c);
         if let Some(a) = &self.about {
-            a.draw(fb, c);
+            a.draw_centred(fb, c);
         }
         let model = super::menu::Model::of(c);
         self.menu.draw(fb, &c.fonts, &model);
         if let Some(d) = &self.dialog {
             d.draw(fb, &c.fonts);
+        }
+        if let Some((picker, _)) = &self.file_dialog {
+            picker.draw(fb, &c.fonts);
         }
     }
 
@@ -59,7 +62,7 @@ impl ParkScreen {
         let Some(Tool::Category(Category::PeopleStuff)) = self.tool else { return None };
         let (x, y) = c.pointer;
         if !matches!(self.overlay, Overlay::None)
-            || self.dialog.is_some()
+            || self.dialog_open()
             || self.menu.shown()
             || !self.layout.view.contains(x, y)
             || self.over_control(x, y)
@@ -147,7 +150,7 @@ impl ParkScreen {
 
     /// The caption of the control under (`x`, `y`).
     pub fn tip(&self, x: i32, y: i32, c: &Common) -> Option<Tip> {
-        if self.dialog.is_some()
+        if self.dialog_open()
             || self.about.is_some()
             || self.menu.shown()
             || self.scroll.is_some()

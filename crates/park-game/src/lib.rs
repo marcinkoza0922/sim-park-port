@@ -6,7 +6,9 @@
 //! and writes frames to PNG, for tests and for comparing with the original. Design notes:
 //! `docs/design/game-shell.md`.
 
+pub mod certificate;
 pub mod common;
+pub mod config;
 pub mod headless;
 pub mod input;
 pub mod launch;

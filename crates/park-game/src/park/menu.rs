@@ -1,17 +1,27 @@
 //! The park view's menu commands, message boxes and tool actions.
 
 use park_formats::object_table::Category;
-use park_sim::{Command, DisasterKind, Layers};
+use park_sim::{Command, DisasterKind, Layers, RangerClass};
 
 use super::tools::Tool;
 use super::{Overlay, ParkScreen, reactions, send};
+use crate::certificate;
 use crate::common::Common;
 use crate::input::Input;
 use crate::save;
 use crate::screen::Next;
 use crate::sound::id;
 use crate::ui::dialog::{Answer, Buttons, Dialog};
+use crate::ui::file_dialog::{FileAction, FileDialog};
 use crate::ui::menubar::{MenuCmd, MenuModel};
+
+/// What an open file picker is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilePurpose {
+    Open,
+    Save,
+    SaveAndExit,
+}
 
 /// What an open message box is asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +37,7 @@ pub enum Ask {
 }
 
 /// The menu's view of the park state.
+#[derive(Debug)]
 #[expect(clippy::struct_excessive_bools, reason = "independent check marks, as in the menu")]
 pub struct Model {
     paused: bool,
@@ -35,6 +46,8 @@ pub struct Model {
     /// Which disasters are in progress, in `DisasterKind::ALL` order (3E: their check marks).
     disasters: [bool; 4],
     no_disasters: bool,
+    /// Elk Class: lists and enables Park > Print Certificate (`events.md` §6).
+    elk: bool,
 }
 
 /// The Disasters menu's item for a disaster (3E).
@@ -49,25 +62,33 @@ fn disaster(cmd: MenuCmd) -> Option<DisasterKind> {
 }
 
 impl MenuModel for Model {
+    fn visible(&self, cmd: MenuCmd) -> bool {
+        match cmd {
+            MenuCmd::PrintCertificate => self.elk,
+            _ => true,
+        }
+    }
+
     fn enabled(&self, cmd: MenuCmd) -> bool {
-        matches!(
-            cmd,
+        match cmd {
+            MenuCmd::PrintCertificate => self.elk,
             MenuCmd::New
-                | MenuCmd::Open
-                | MenuCmd::Save
-                | MenuCmd::Exit
-                | MenuCmd::Pause
-                | MenuCmd::SoundOff
-                | MenuCmd::MusicOff
-                | MenuCmd::RizzoOff
-                | MenuCmd::About
-                // 3E: the Disasters menu.
-                | MenuCmd::Fire
-                | MenuCmd::Kudzu
-                | MenuCmd::GarbageDump
-                | MenuCmd::AlienInvasion
-                | MenuCmd::NoDisasters
-        )
+            | MenuCmd::Open
+            | MenuCmd::Save
+            | MenuCmd::Exit
+            | MenuCmd::Pause
+            | MenuCmd::SoundOff
+            | MenuCmd::MusicOff
+            | MenuCmd::RizzoOff
+            | MenuCmd::About
+            // 3E: the Disasters menu.
+            | MenuCmd::Fire
+            | MenuCmd::Kudzu
+            | MenuCmd::GarbageDump
+            | MenuCmd::AlienInvasion
+            | MenuCmd::NoDisasters => true,
+            MenuCmd::Minimize | MenuCmd::PageSetup | MenuCmd::Print => false,
+        }
     }
 
     fn checked(&self, cmd: MenuCmd) -> bool {
@@ -92,11 +113,28 @@ impl Model {
             music_off: !c.sounds.music_on(),
             disasters: DisasterKind::ALL.map(|k| c.sim.disaster_in_progress(k)),
             no_disasters: c.sim.no_disasters(),
+            elk: c.sim.view().ranger_class == RangerClass::Elk,
         }
     }
 }
 
 impl ParkScreen {
+    /// Updates [`ParkLayout`], the open card strip's page size and the open map window's
+    /// geometry whenever the framebuffer size changes (D6 larger park view).
+    pub fn sync_size(&mut self, c: &Common) {
+        let view = c.screen();
+        if self.layout.view == view {
+            return;
+        }
+        self.layout = super::layout::ParkLayout::new(view);
+        if let Some(strip) = &mut self.strip {
+            strip.set_per_page(self.layout.cards_per_page());
+        }
+        if let Overlay::Map(m) = &mut self.overlay {
+            m.geom = super::map_window::MapGeom::new(view);
+        }
+    }
+
     /// Starts the exit flow (Park > Exit, or the window being closed).
     pub fn ask_exit(&mut self, c: &Common) {
         let cal = c.sim.view().calendar;
@@ -114,11 +152,17 @@ impl ParkScreen {
                 let text = "Are you sure you want to give up the current game?";
                 self.dialog = Some(Dialog::new(text, Buttons::YesNo, Ask::GiveUp));
             }
-            MenuCmd::Open => return Some(Next::LoadPark),
+            MenuCmd::Open => {
+                self.file_dialog = Some((FileDialog::open(c.save_dir()), FilePurpose::Open));
+            }
             MenuCmd::Save => {
-                let text = match save::save(c) {
-                    Ok(path) => format!("Your park was saved as {}.", path.display()),
-                    Err(_) => save::FAILED.to_owned(),
+                let picker = FileDialog::save(c.save_dir(), &c.sim.view().name);
+                self.file_dialog = Some((picker, FilePurpose::Save));
+            }
+            MenuCmd::PrintCertificate => {
+                let text = match certificate::export(c) {
+                    Ok(path) => format!("Certificate saved to {}.", path.display()),
+                    Err(err) => format!("Could not save certificate: {err}"),
                 };
                 self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
             }
@@ -127,12 +171,24 @@ impl ParkScreen {
                 let paused = !c.sim.view().paused;
                 send(c, Command::SetPaused(paused));
             }
-            MenuCmd::SoundOff => c.sounds.set_effects(!c.sounds.effects_on()),
-            MenuCmd::MusicOff => c.sounds.set_music(!c.sounds.music_on()),
+            MenuCmd::SoundOff => {
+                let on = !c.sounds.effects_on();
+                c.sounds.set_effects(on);
+                c.options.config.sound_off = !on;
+                c.save_config();
+            }
+            MenuCmd::MusicOff => {
+                let on = !c.sounds.music_on();
+                c.sounds.set_music(on);
+                c.options.config.music_off = !on;
+                c.save_config();
+            }
             // 3G: toggles Rizzo; the item gets no check mark (`long-runs.md` §8).
             MenuCmd::RizzoOff => {
                 let on = !c.sim.session().rizzo_on;
                 send(c, Command::SetRizzo(on));
+                c.options.config.rizzo_off = !on;
+                c.save_config();
             }
             // 3E: a disaster at once (paused or not), and the No Disasters toggle.
             MenuCmd::Fire | MenuCmd::Kudzu | MenuCmd::GarbageDump | MenuCmd::AlienInvasion => {
@@ -153,6 +209,39 @@ impl ParkScreen {
         None
     }
 
+    pub(super) fn file_dialog_input(&mut self, input: Input, c: &mut Common) -> Option<Next> {
+        let (mut picker, purpose) = self.file_dialog.take()?;
+        let action = picker.input(input, c.screen(), &c.fonts, c.now);
+        match action {
+            FileAction::Pending => {
+                self.file_dialog = Some((picker, purpose));
+                None
+            }
+            FileAction::Cancel => None,
+            FileAction::Confirm(path) => match purpose {
+                FilePurpose::Open => {
+                    c.options.load = Some(path);
+                    Some(Next::LoadPark)
+                }
+                FilePurpose::Save => {
+                    let text = match save::save_to(c, &path) {
+                        Ok(saved) => format!("Your park was saved as {}.", saved.display()),
+                        Err(_) => save::FAILED.to_owned(),
+                    };
+                    self.dialog = Some(Dialog::new(text, Buttons::Ok, Ask::Info));
+                    None
+                }
+                FilePurpose::SaveAndExit => {
+                    if save::save_to(c, &path).is_ok() {
+                        return Some(Next::Quit);
+                    }
+                    self.dialog = Some(Dialog::new(save::FAILED, Buttons::Ok, Ask::Info));
+                    None
+                }
+            },
+        }
+    }
+
     pub(super) fn dialog_input(&mut self, input: Input, c: &Common) -> Option<Next> {
         let d = self.dialog.as_ref()?;
         let answer = match input {
@@ -169,10 +258,8 @@ impl ParkScreen {
         match (purpose, answer) {
             (Ask::Exit, Answer::Yes) | (Ask::SaveBeforeExit, Answer::No) => Some(Next::Quit),
             (Ask::SaveBeforeExit, Answer::Yes) => {
-                if save::save(c).is_ok() {
-                    return Some(Next::Quit);
-                }
-                self.dialog = Some(Dialog::new(save::FAILED, Buttons::Ok, Ask::Info));
+                let picker = FileDialog::save(c.save_dir(), &c.sim.view().name);
+                self.file_dialog = Some((picker, FilePurpose::SaveAndExit));
                 None
             }
             (Ask::GiveUp, Answer::Yes) => Some(Next::Name),
@@ -242,14 +329,18 @@ mod tests {
             music_off: true,
             disasters: [false, true, false, true],
             no_disasters: true,
+            elk: false,
         };
         assert!(m.checked(MenuCmd::Pause) && !m.checked(MenuCmd::SoundOff));
         assert!(m.checked(MenuCmd::MusicOff));
         assert!(
             m.enabled(MenuCmd::Exit) && m.enabled(MenuCmd::Fire) && m.enabled(MenuCmd::RizzoOff)
         );
-        assert!(!m.checked(MenuCmd::Fire) && m.checked(MenuCmd::Kudzu));
-        assert!(!m.checked(MenuCmd::GarbageDump) && m.checked(MenuCmd::AlienInvasion));
-        assert!(m.checked(MenuCmd::NoDisasters) && !m.checked(MenuCmd::RizzoOff));
+        assert!(!m.visible(MenuCmd::PrintCertificate) && !m.enabled(MenuCmd::PrintCertificate));
+        let elk = Model { elk: true, ..m };
+        assert!(elk.visible(MenuCmd::PrintCertificate) && elk.enabled(MenuCmd::PrintCertificate));
+        assert!(!elk.checked(MenuCmd::Fire) && elk.checked(MenuCmd::Kudzu));
+        assert!(!elk.checked(MenuCmd::GarbageDump) && elk.checked(MenuCmd::AlienInvasion));
+        assert!(elk.checked(MenuCmd::NoDisasters) && !elk.checked(MenuCmd::RizzoOff));
     }
 }

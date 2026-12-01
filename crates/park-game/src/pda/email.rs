@@ -108,6 +108,10 @@ impl Email {
         }
     }
 
+    pub fn moved(&mut self, y: i32) {
+        self.list.moved(y);
+    }
+
     pub fn release(&mut self) {
         self.list.release();
     }

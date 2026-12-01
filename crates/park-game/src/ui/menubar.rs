@@ -64,6 +64,7 @@ const MENUS: [(&str, &[Item]); 4] = [
             item("Open...", MenuCmd::Open),
             item("Save...", MenuCmd::Save),
             SEP,
+            item("Print Certificate", MenuCmd::PrintCertificate),
             item("Page Setup...", MenuCmd::PageSetup),
             item("Print...", MenuCmd::Print),
             SEP,
@@ -95,10 +96,13 @@ const MENUS: [(&str, &[Item]); 4] = [
     ("About", &[item("About SimPark...", MenuCmd::About)]),
 ];
 
-/// Which items are available and checked; the owner of the bar decides.
+/// Which items are available, checked and visible; the owner of the bar decides.
 pub trait MenuModel {
     fn enabled(&self, cmd: MenuCmd) -> bool;
     fn checked(&self, cmd: MenuCmd) -> bool;
+    fn visible(&self, _cmd: MenuCmd) -> bool {
+        true
+    }
 }
 
 /// The outcome of a press while the bar might be involved.
@@ -151,16 +155,25 @@ impl MenuBar {
             .collect()
     }
 
-    fn drop_rect(i: usize, title: Rect, fonts: &Fonts) -> Rect {
-        let items = MENUS.get(i).map_or(&[][..], |m| m.1);
+    fn visible_items(i: usize, model: &dyn MenuModel) -> Vec<&'static Item> {
+        MENUS
+            .get(i)
+            .map_or(&[][..], |m| m.1)
+            .iter()
+            .filter(|it| it.cmd.is_none_or(|c| model.visible(c)))
+            .collect()
+    }
+
+    fn drop_rect(i: usize, title: Rect, fonts: &Fonts, model: &dyn MenuModel) -> Rect {
+        let items = Self::visible_items(i, model);
         let w = items.iter().map(|it| fonts.width(FontId::Menu, it.label)).max().unwrap_or(0);
         let h: i32 = items.iter().map(|it| if it.cmd.is_some() { ITEM_H } else { 8 }).sum();
         Rect::new(title.x, BAR_HEIGHT, w + 2 * ITEM_PAD + 10, h + 4)
     }
 
     /// The item rectangles of open menu `i`.
-    fn item_rects(i: usize, drop: Rect) -> Vec<(Rect, Option<MenuCmd>)> {
-        let items = MENUS.get(i).map_or(&[][..], |m| m.1);
+    fn item_rects(i: usize, drop: Rect, model: &dyn MenuModel) -> Vec<(Rect, Option<MenuCmd>)> {
+        let items = Self::visible_items(i, model);
         let mut y = drop.y + 2;
         items
             .iter()
@@ -177,9 +190,10 @@ impl MenuBar {
         let titles = Self::titles(fonts);
         if let Some(i) = self.open {
             let title = titles.get(i).copied().unwrap_or(Rect::new(0, 0, 0, 0));
-            let drop = Self::drop_rect(i, title, fonts);
+            let drop = Self::drop_rect(i, title, fonts, model);
             if drop.contains(x, y) {
-                let hit = Self::item_rects(i, drop).into_iter().find(|(r, _)| r.contains(x, y));
+                let hit =
+                    Self::item_rects(i, drop, model).into_iter().find(|(r, _)| r.contains(x, y));
                 return match hit.and_then(|(_, c)| c) {
                     Some(cmd) if model.enabled(cmd) => {
                         self.close();
@@ -218,11 +232,11 @@ impl MenuBar {
         }
         let Some(i) = self.open else { return };
         let Some(&title) = titles.get(i) else { return };
-        let drop = Self::drop_rect(i, title, fonts);
+        let drop = Self::drop_rect(i, title, fonts, model);
         fill(fb, drop, colour::WHITE);
         frame(fb, drop, MENU_LINE);
-        let items = MENUS.get(i).map_or(&[][..], |m| m.1);
-        for ((r, cmd), it) in Self::item_rects(i, drop).into_iter().zip(items) {
+        let items = Self::visible_items(i, model);
+        for ((r, cmd), it) in Self::item_rects(i, drop, model).into_iter().zip(items) {
             let Some(cmd) = cmd else {
                 hline(fb, r.x + 2, r.right() - 3, r.y + 3, MENU_LINE);
                 continue;

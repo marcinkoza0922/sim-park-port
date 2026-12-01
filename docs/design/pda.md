@@ -37,9 +37,10 @@ and tooltips to them. Each page is a struct with `press`, `draw` and, where need
 
 ## Decisions
 
-- **Coordinates are absolute** on the 640 × 480 panel, as in the spec. The PDA body is centred
-  in the screen, which is the panel this wave; a larger park view (D6) will need the PDA's
-  input and drawing offset, not new numbers.
+- **Coordinates are absolute** on the 640 × 480 panel, as in the spec. In larger park views
+  (D6, wave 4C), `Pda` and `About` are centred inside `Common::size` by
+  `widgets::panel_offset` / `widgets::draw_centred_panel`, which translates pointer input,
+  hover coordinates, drawing and returned tooltip anchors without changing page coordinates.
 - **Fonts.** The PDA's numbered fonts map to the shell's Liberation Sans faces (`widgets::font`):
   0 and 3 (semibold 12) → A; 2 → B; 4 → a new regular 16; 5 and 14 (black and bold 16) → E;
   6 → C; 7 → D; 15 → F; 16 and 17 → new bold 14 and 22 (`text.rs` gained `Pda4`, `Pda16`,
@@ -64,9 +65,9 @@ and tooltips to them. Each page is a struct with `press`, `draw` and, where need
   tick or the press, and the sixth and later ticks scroll a row (a first repeat 0.65–0.78 s
   after the press, then 8 rows a second). The port takes its frames on a 125 ms grid of
   shell time: the original's frames have a phase of their own that a press can't see. A
-  press on the track above or below the thumb scrolls one row, without repeating. Dragging
-  the thumb isn't done yet (R13 says it can be dragged; how its position maps to rows isn't
-  specified).
+  press on the track above or below the thumb scrolls one row, without repeating. Pressing
+  inside the thumb starts a drag (recording the vertical grab offset) and pointer moves map
+  smoothly across `0..=max_top` until release (wave 4C).
 - **Name That Song**: Play Again builds a fresh set-up, one player, Easy, as when the page
   is first built (R13, `pda.md` §10 and question 8; before 3H the port kept the choices).
 - **Park Census order** (R13, `pda.md` Park Census and question 4): plants and animals are
@@ -162,6 +163,5 @@ message, Name That Song's game-over page.
 
 ## Open questions
 
-- Printing (the three print buttons show their tooltips and do nothing).
-- Dragging a list's thumb (R13, `pda.md` §1: the thumb can be dragged): not done; how the
-  pointer's position maps to the rows scrolled isn't in the spec.
+- Printing (the three PDA print buttons show their tooltips and do nothing; Elk Ranger
+  Certificate export lives in Park › Print Certificate, see [`game-shell.md`](game-shell.md)).

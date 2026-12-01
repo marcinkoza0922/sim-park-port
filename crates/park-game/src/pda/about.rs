@@ -62,9 +62,20 @@ impl About {
         }
     }
 
-    /// A press: true when it closes the box (OK).
+    /// A press in 640 × 480 panel coordinates: true when it closes the box (OK).
     pub fn press(&self, x: i32, y: i32) -> bool {
         OK.contains(x, y)
+    }
+
+    /// A press in screen coordinates (centred in `screen` for larger park views).
+    pub fn press_in(&self, x: i32, y: i32, screen: Rect) -> bool {
+        let (ox, oy) = super::widgets::panel_offset(screen);
+        self.press(x - ox, y - oy)
+    }
+
+    /// Draws the About box centred inside `fb`.
+    pub fn draw_centred(&self, fb: &mut Framebuffer, c: &mut Common) {
+        super::widgets::draw_centred_panel(fb, c, |fb, c| self.draw(fb, c));
     }
 
     /// The visible lines: their top y and text; only lines whose whole height fits above the
