@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux x64 (fmt, lint, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio dev headers
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          components: clippy, rustfmt
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy lints
+        run: cargo qlint
+      - name: Synthetic unit and integration tests
+        run: cargo qtest
+
+  cross-check:
+    name: Cross-check (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-unknown-linux-gnu
+            flags: --no-default-features
+          - target: x86_64-pc-windows-msvc
+            flags: ""
+          - target: aarch64-pc-windows-msvc
+            flags: ""
+          - target: aarch64-apple-darwin
+            flags: ""
+          - target: aarch64-linux-android
+            flags: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain + target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cross-${{ matrix.target }}
+      - name: Check all portable port crates
+        run: |
+          cargo check --target ${{ matrix.target }} ${{ matrix.flags }} \
+            -p park-formats \
+            -p park-assets \
+            -p park-sim \
+            -p park-render \
+            -p park-smacker \
+            -p park-audio \
+            -p park-platform \
+            -p park-game \
+            -p park-tool \
+            -p park-viewer \
+            -p sim-harness \
+            -p sim-park-port

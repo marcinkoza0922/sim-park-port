@@ -28,8 +28,8 @@ Sizes are relative effort: **S** about a day or two, **M** about a week, **L** s
 | D2 | **Smacker video** | — | ✅ **Decided: port FFmpeg's LGPL-2.1+ Smacker decoder to Rust** (2026-11-29), in its own crate licensed LGPL-2.1-or-later. The local `ffmpeg` is the bit-exact oracle. |
 | D3 | **Window and presentation** | — | ✅ **Decided: winit + wgpu** (2026-11-29): one 8-bit framebuffer uploaded as a texture, palette applied in a shader. |
 | D4 | **Audio output** | — | ✅ **Decided: cpal** (2026-11-29), with our own mixer (8-bit 22 kHz mono sources). |
-| D5 | **Saved parks (`.PRK`)** | compatible with the original · own format | Own format first; `.PRK` import later (M8), once the format is documented from observed saves. |
-| D6 | **Window size** | 640×480 only · resizable park view like the original's `RunInWindow` mode | Match the original: 640×480 menus, larger park view when the window allows it. |
+| D5 | **Saved parks (`.PRK`)** | — | ✅ **Decided & Done** (2026-12-01): own versioned `.spk` format plus full original `.PRK` import (`Sim::open_any`), documented in `docs/formats/prk.md`. |
+| D6 | **Window size** | — | ✅ **Decided & Done** (2026-12-01): 640×480 menus/launch screens, resizable park view up to 1920×1200 when the window allows (`park_view_size`). |
 | D7 | **Default branch** | — | ✅ **Decided: `main`** (2026-11-29). |
 | D8 | **Toolchain** | — | ✅ **Decided: pinned 1.100.1** in `rust-toolchain.toml`; bump deliberately. |
 | D9 | **Interface fonts** | — | ✅ **Decided: bundle Liberation Sans** Regular and Bold (SIL Open Font License, licence file alongside) in `crates/park-game/fonts/` (2026-11-30), as metric-compatible stand-ins for the original's Arial. |
@@ -67,44 +67,52 @@ Remaining:
   2E): the tools use `park-assets`'s screen palette with the system colours, and the three
   768-byte sprites in groups 38251, 38351 and 38401 are drawn as sprites.
 
-### M2 — Video, window, audio (M) — crates done in wave 1; the exit needs the game shell (2C)
+### M2 — Video, window, audio (M) ✅ (2026-11-30, waves 1–2)
 - `park-smacker` crate (LGPL-2.1-or-later, with `PROVENANCE.md`): Smacker decoder ported
   from FFmpeg, checked frame-by-frame against `ffmpeg`.
 - Platform layer on winit + wgpu and cpal: window, 8-bit framebuffer to screen with integer
   scaling, palette changes, mouse input, audio device and mixer.
 - Exit: the logo sequence plays with sound, then the main-menu background is shown.
 
-### M3 — Research (runs in parallel with M1–M2, continues through M5)
+### M3 — Research ✅ (2026-11-30, waves 1–3)
 Research-role subagents, one subsystem each, producing reviewed behaviour specs in
-`docs/research/behaviour/`. The subsystems, their order and what each feeds are in
-[`parallel-work.md`](parallel-work.md): R1–R4 (clock and money, park rendering, interface,
-objects) gate M4; R5–R11 (plants, animals, visitors, events, hazards, Rizzo, PDA screens) gate M5–M7.
-
-Meanwhile, observation tasks record the running original in `docs/research/observations/`.
+`docs/research/behaviour/`: R1–R13 (clock and money, park rendering, interface, objects,
+plants, animals, visitors, events, hazards, Rizzo, PDA screens, and follow-up clarifications),
+plus observation runs in `docs/research/observations/`.
 
 ### M4 — Park view slice (L) ✅ (2026-11-30, wave 2)
 Terrain and climate selection, isometric park renderer and map view, placing objects with
 costs, a headless sim skeleton (fixed tick, seeded RNG) with the clock from spec 1.
 Exit: start a new park, plant trees, watch the months pass.
 
-### M5 — Simulation (XL)
-Plants, animals, visitors, money, email and events, from specs 2–6. A headless harness runs a
-scripted park for N years and dumps the state for diffing against observations.
+### M5 — Simulation (XL) ✅ (2026-11-30, wave 3)
+Plants (3A), animals (3B), visitors (3C), email and promotions (3D), disasters and cheats (3E),
+Rizzo scheduler (3G), and combined 5-year (`wave3.sim`) plus 25-year (`long_run.sim`, 4D)
+headless harness tests verifying determinism, invariants, and save/load invariance.
 
-### M6 — Interface and PDA (L)
-All screens and controls from spec 7, including the encyclopedia and email from the text
-resources.
+### M6 — Interface and PDA (L) ✅ (2026-11-30, waves 3–4)
+All screens and controls from specs R3 & R11, including every PDA page (Identa-Species,
+checklist, field guide, email, budget, park information and population graphs, Name That Song,
+About box), portable Save/Open file picker, persistent `config.ini`, D6 resizable park view,
+and PDA scrollbar thumb dragging (4C).
 
-### M7 — Rizzo, sound and polish (M)
-Rizzo's animation and voice (spec 8), sound effects, music, ranger certificate (exported as an
-image in place of printing).
+### M7 — Rizzo, sound and polish (M) ✅ (2026-12-01, waves 3–4)
+Rizzo's animation, peeks, appearances, mouth/gesture scripts and voice channel (3G), full
+sound effects and music loops, Elk Ranger Certificate PNG export (4C), and custom tool cursors
+from `SIMPARK.EXE`, Park › Minimize, and window close-request veto (4B + 4D).
 
-### M8 — Saved parks (M)
-Own save format, then optional `.PRK` import, documented in `docs/formats/` from saves made
-with the original.
+### M8 — Saved parks (M) ✅ (2026-12-01, wave 4)
+Versioned `.spk` save format plus full original `.PRK` parser (`park-formats::prk`), importer
+(`park-sim`: `Sim::open_any` / `open_prk` / `import_prk`), `sim-harness open` command, and
+`park-game` file picker + CLI loading (4A + 4C + 4D), plus multi-decade (25+ year) determinism
+and save/load invariance tests (`sim-harness/tests/long_run.rs`).
 
-### M9 — Other platforms (M)
-Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
+### M9 — Other platforms (M) ✅ (2026-12-01, wave 4)
+All portable port crates (`park-formats`, `park-assets`, `park-sim`, `park-render`,
+`park-smacker`, `park-audio`, `park-platform`, `park-game`, `park-tool`, `park-viewer`,
+`sim-harness`, `sim-park-port`) pass `cargo check` for Linux x64/arm64, Windows x64/arm64,
+macOS arm64 and Android arm64 (with `park_platform::run_android`), wired into
+`.github/workflows/ci.yml`.
 
 ## First steps
 
@@ -117,5 +125,8 @@ Windows, macOS and Android builds, plus CI cross-checks once there's a remote.
 5. ~~Wave 2 (M4)~~: done 2026-11-30 ([`parallel-work.md`](parallel-work.md#wave-2-the-first-playable-slice-m4)).
    `park-game` starts a park, scrolls, places and bulldozes, and runs the calendar and money
    against the reference game; R5–R11 specs are reviewed and committed.
-6. Wave 3 (M5–M7): started 2026-11-30 with step 0, the contract for the subsystems
-   ([`parallel-work.md`](parallel-work.md#wave-3-simulation-and-interface-m5m7)).
+6. ~~Wave 3 (M5–M7)~~: done 2026-11-30 (3S, 3A–3H): all simulation subsystems, PDA, Rizzo,
+   and combined `wave3.sim` scenario merged and passing.
+7. ~~Wave 4 (M8–M9)~~: done 2026-12-01 (4A–4D): `.PRK` import, PE cursors / platform hooks /
+   Android entry, certificate export / file picker / `config.ini` / D6 park view, 25-year
+   determinism and save/load tests, cross-platform checks on all 6 targets, and CI workflow.

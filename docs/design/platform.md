@@ -136,8 +136,12 @@ panicking.
   title font, and `android-native-activity` on Android only (a target-specific dependency in
   `park-platform`). `pollster` blocks on wgpu's futures, `log` carries wgpu's diagnostics,
   `png` writes screenshots.
-- `cargo check` passes for `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`,
-  `aarch64-apple-darwin` and `aarch64-linux-android` (not linked or run).
+- `cargo check` passes across all 12 portable port crates (`park-formats`, `park-assets`,
+  `park-sim`, `park-render`, `park-smacker`, `park-audio`, `park-platform`, `park-game`,
+  `park-tool`, `park-viewer`, `sim-harness`, `sim-park-port`) for `x86_64-unknown-linux-gnu`,
+  `aarch64-unknown-linux-gnu` (`--no-default-features` when cross-checking without arm64 ALSA
+  headers), `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, `aarch64-apple-darwin` and
+  `aarch64-linux-android` (checked in `.github/workflows/ci.yml`).
 - The viewer adds `font8x8` (the public-domain IBM PC BIOS glyphs, MIT-licensed crate) for
   its text.
 
@@ -230,9 +234,9 @@ shows warnings, and only errors from wgpu).
 
 - **Non-integer scaling** for small or odd screens (phones, 1366 × 768 laptops at 640 × 480
   fits only ×1): an optional "fit" mode with nearest-neighbour or sharp-bilinear filtering.
-- **D6 policy**: which framebuffer size to pick for the park view from `window_size()`
-  (whole multiples of the tile size? a cap?). The platform supports any size per frame; the
-  game shell decides.
+- **D6 policy** (implemented in `park-game`, 4C): `Shell::park_view_size` picks an integer scale
+  from `window_size()` and clamps the logical park framebuffer to `640..=1920` × `480..=1200`,
+  while launch/start-up screens stay at 640 × 480.
 - **Frame pacing without vsync** spins the CPU; a `WaitUntil` on the next tick may be wanted
   for laptops when vsync is off.
 - **GL backend headless** fails to open a device on this machine (NVIDIA EGL, no display);
