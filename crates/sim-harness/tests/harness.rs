@@ -134,3 +134,55 @@ fn wave3_statements_record_replay_and_dump() {
         assert!(run.output.contains(part), "{part}: {}", run.output);
     }
 }
+
+#[test]
+fn open_loads_synthetic_prk_and_spk_and_ticks_forward() {
+    use park_formats::prk::build::Builder;
+
+    let tmp = std::env::temp_dir();
+    let pid = std::process::id();
+    let prk_path = tmp.join(format!("sim-harness-test-{pid}.prk"));
+    let spk_path = tmp.join(format!("sim-harness-test-{pid}.spk"));
+
+    let b = Builder {
+        climate: 4, // Continental Cool
+        vegetation: 1,
+        name: b"Ranger Harness".to_vec(),
+        money: 12_345,
+        step: 20,
+        temperature: 96,
+        difficulty: 0,
+        visitors: vec![park_formats::prk::Individual {
+            colour_set: 25,
+            age: 3,
+            health: 85,
+            ..park_formats::prk::Individual::new(0, 40, 40)
+        }],
+        emails: vec![(16_093, b"May. '00".to_vec())],
+        ..Builder::default()
+    };
+    std::fs::write(&prk_path, b.build()).unwrap();
+
+    let script = format!(
+        "open \"{}\"\nexpect money 12345\nexpect step 20\nexpect creatures 1\nexpect mail 1\n\
+         week 2\nexpect step 22\ndump\n",
+        prk_path.display()
+    );
+    let run = run_source(&script, tables(), &Options::default()).unwrap();
+    assert!(run.output.contains("Ranger Harness"), "{}", run.output);
+    assert!(run.output.contains("date step 22"), "{}", run.output);
+    let replay = run_source(&run.log, tables(), &Options::default()).unwrap();
+    assert_eq!(replay.hash, run.hash);
+    assert_eq!(replay.ticks, run.ticks);
+
+    // Save the resulting park as .spk and verify `open` auto-detects .spk too.
+    let spk_bytes = run.sim.unwrap().save();
+    std::fs::write(&spk_path, spk_bytes).unwrap();
+    let spk_script =
+        format!("open \"{}\"\nexpect step 22\nweek 1\nexpect step 23\n", spk_path.display());
+    let spk_run = run_source(&spk_script, tables(), &Options::default()).unwrap();
+    assert_eq!(spk_run.ticks, 40);
+
+    drop(std::fs::remove_file(&prk_path));
+    drop(std::fs::remove_file(&spk_path));
+}

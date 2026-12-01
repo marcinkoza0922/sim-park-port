@@ -164,6 +164,7 @@ These are fixed for the wave. Changing them needs the coordinator.
 | `weekly.rs` | the week's order, the climate update, the final pass's history and tally bookkeeping, the year-end, and the subsystem registry |
 | `mapgen.rs` | random terrain and the start origin |
 | `save.rs`, `save/codec.rs`, `save/motion.rs`, `save/park.rs` | the save format (`park.rs`: the wave 3 park sections) |
+| `prk_import.rs` | original `.PRK` import (`Sim::import_prk`, `Sim::open_prk`, `Sim::open_any`) |
 | `clock.rs`, `money.rs`, `object.rs`, `tile.rs`, `view.rs`, `tables.rs`, `command.rs`, `rng.rs` | contract types and their formulas |
 | `tests.rs`, `tests/` | rule tests on synthetic tables (`tests/support.rs` builds them, `tests/probe.rs` is a subsystem that logs every hook) |
 
@@ -1254,6 +1255,50 @@ session sections (count; name, length u32, bytes), then (version 5) the tallies'
 totals (count; type u16, *U* f32 bits, in type order), which the save leaves out but the
 state still holds.
 
+### `.PRK` import (M8)
+
+`park-sim/src/prk_import.rs` (`docs/formats/prk.md`, wave 4 task 4A): imports original SimPark
+`.PRK` saves through `Sim::import_prk(&Park)`, `Sim::open_prk(&[u8])`, and
+`Sim::open_any(&[u8])` (which checks for the `FFIM` magic of `.PRK` and otherwise delegates to
+`Sim::open` for `.spk`). All three follow `Sim::open`'s session rules (on error the sim is
+unchanged; session clock, free units, screen, view rectangle, Rizzo on/off and subsystem
+session state carry over; park age and idle time restart, the census goes stale, MERRYMERRY
+and any pending disaster note are cleared, and *I* increases by the imported park's identified
+species).
+
+Chunk mapping:
+- **`MAP `**: checks 128 × 128; restores climate, vegetation state (1 green, 2 autumn, 3
+  winter), ranger name, and terrain bytes (kind, moist — always set on water — and water edge
+  masks preserved as stored; land high bits cleared on `Terrain` since occupied and developed
+  states are derived from placed structures and paths).
+- **`STAT`**: restores the 7 budget lines, money, RNG state (`seed` and `rng`), calendar step,
+  temperature, ranger class (card unlocks re-applied automatically via `cards::available`),
+  and difficulty. Recomputes `cold_level(temperature)`, resets `tick_in_week` to 0 and
+  `no_disasters` to false, unpauses the clock (`interface.md`), and picks `start_origin` via
+  `mapgen::start_origin`.
+- **`CRET`**: restores plants (including dead plants by flag `0x80` at health 0), animals
+  (reset to `PROGRESS_CENTRE` with `World::start_motion`), paths (join mask from `state >> 4`),
+  structures with footprints recomputed from `Tables` + anchor, structures in use (`state == 2`
+  → `UsePhase::Using` with the saved visitor colour set 0–107), and hazards/specials (fires
+  looping in `UsePhase::Using`, Garbage and Garbage Dump with `Individual`, Kudzu, Alien
+  Tiles).
+- **`PERS`**: restores visitors (type 0) with colour set 0–107 at `PROGRESS_CENTRE`, and syncs
+  non-zero visitor ages into the `visitors` subsystem.
+- **`NSPC`**: unwraps all five population history rings from each ring's `position` into
+  newest-first order (`histories.samples` = max `weeks`); maps the 5 cause tallies (running
+  finite `f32` and weekly `u16`) from `.PRK` order (climate, disturbance, water, starvation,
+  predation) to `Cause` order (climate, water, disturbance, predation, starvation) with running
+  total *U* = 0 (R13); marks bit 0 of `flags` as identified and adds to session *I*.
+- **`EML `**: drops messages with `fields[1] != 0` (deleted), reverses oldest-first into
+  newest-first `Mailbox` (trimmed to 19), preserving `entry`, `read`, `answered`, and the
+  parsed `"Mon. 'YY"` arrival date.
+- **`GRAF`**: restores the 5 population-graph slots.
+
+Tests: `crates/park-sim/tests/prk_import.rs` covers every chunk, ranger-class unlocks,
+all climates, mailbox trimming, visitor age syncing, error atomicity, multi-year ticking with
+`ParkView` invariant checks and `.spk` round-trips, and an optional `SIMPARK_PRK_DIR` sweep
+over real saves.
+
 ## sim-harness
 
 `crates/sim-harness`, a binary with a library (so tests drive it in-process):
@@ -1261,6 +1306,7 @@ state still holds.
 ```
 sim-harness [--game-dir DIR] run SCRIPT [OPTIONS]    # run a script
 sim-harness [--game-dir DIR] replay LOG [OPTIONS]    # run a recorded log (checks its hash)
+sim-harness [--game-dir DIR] open FILE [--weeks N] [OPTIONS]  # open a .PRK or .spk save
 sim-harness [--game-dir DIR] m4 [OPTIONS]            # the built-in M4 scenario
 sim-harness show-m4                                  # print the M4 script
 OPTIONS: --seed N  --dump none|events|week|tick|species  --full  --terrain  --out FILE  --record LOG
@@ -1273,6 +1319,7 @@ record's exact name in quotes; handles are a number or `last` (the last `Placed`
 | Statement | Effect |
 |---|---|
 | `seed N` | the seed for `Sim::new` (decimal or `0x` hex); only before the first sim statement; default 1; `--seed` overrides it |
+| `open PATH` | open a `.PRK` or `.spk` saved park into the current session (`Sim::open_any`) |
 | `newmap` | `Command::NewMap` |
 | `newpark "NAME" DIFFICULTY CLIMATE` | `Command::NewPark`; difficulty `easy`, `medium`, `hard`; climate `tropical`, `subtropical`, `maritime`, `continental-warm`, `continental-cool`, `semi-arid`, `arid`, `mountain`, `mediterranean` |
 | `place TYPE X Y` | `Command::Place` (the Water tool too) |

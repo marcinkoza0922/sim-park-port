@@ -216,6 +216,20 @@ impl Runner<'_> {
                 }
                 self.seed = self.options.seed.unwrap_or(*seed);
             }
+            Op::Open(path) => {
+                if self.pending > 0 {
+                    self.log.push(format!("tick {}", self.pending));
+                    self.pending = 0;
+                }
+                let bytes = std::fs::read(path).map_err(|e| format!("reading {path:?}: {e}"))?;
+                self.sim().open_any(&bytes).map_err(|e| format!("opening {path:?}: {e}"))?;
+                self.last_placed = None;
+                let line = format!("open \"{path}\"");
+                self.log.push(line.clone());
+                if !matches!(self.options.dump, DumpMode::None | DumpMode::Species) {
+                    self.write(&format!("> {line}"));
+                }
+            }
             Op::NewMap => self.apply(Command::NewMap),
             Op::NewPark { name, difficulty, climate } => self.apply(Command::NewPark {
                 name: name.clone(),
