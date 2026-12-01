@@ -29,13 +29,17 @@ trait Game {
     fn draw(&mut self, fb: &mut Framebuffer, palette: &mut Palette);
 }
 park_platform::run(config, game)                             // windowed
+park_platform::run_android(app, config, game)                // Android (target_os = "android")
 park_platform::headless::capture(&mut game, &config, ticks, &screenshot)
 ```
 
 - `Config`: title, initial framebuffer size, initial window scale, resizable, fullscreen,
-  pacing, catch-up bound, vsync, border colour.
-- `Context`: `quit()`, `set_pacing()` (game speed), `window_size()` (to choose a framebuffer
-  size for D6).
+  `exit_on_close` (default `true`; set `false` to let the game veto close requests), pacing,
+  catch-up bound, vsync, border colour.
+- `Context`: `quit()`, `minimize()` (`minimize_requested()` / `take_minimize()`),
+  `set_cursor(Cursor)` / `cursor()` (`Cursor::Default` or `Cursor::Custom { id, image }` with
+  RGBA8 `CursorImage` and hotspot, cached by `id` in the window runner), `set_pacing()` (game
+  speed), `window_size()` (to choose a framebuffer size for D6).
 - `Event`: pointer moved (with an `inside` flag for the border), pointer left, buttons,
   wheel (in lines), touch (id, phase, position), keys, focus, resized, suspended, resumed,
   close requested.
@@ -103,7 +107,13 @@ simple case of:
 - Surface errors: `Outdated` and `Suboptimal` reconfigure, `Lost` recreates the surface from
   the window, `Timeout`/`Occluded` skip the frame, a zero-sized window (minimised) skips
   frames until resized.
-- Closing the window delivers `Event::CloseRequested`, then exits.
+- Closing the window delivers `Event::CloseRequested`, then exits immediately when
+  `Config::exit_on_close` is `true` (default). When `false`, the window stays open unless the
+  game calls `ctx.quit()` (letting `park-game` ask about saving before exiting).
+- Custom cursors (`Context::set_cursor`) are built once per `id` via winit's
+  `CustomCursor::from_rgba` + `ActiveEventLoop::create_custom_cursor` and cached for the
+  lifetime of the runner; invalid images fall back to the default arrow with a warning.
+- `Context::minimize()` forwards to `Window::set_minimized(true)`.
 
 ### Headless path
 
@@ -126,17 +136,17 @@ panicking.
   title font, and `android-native-activity` on Android only (a target-specific dependency in
   `park-platform`). `pollster` blocks on wgpu's futures, `log` carries wgpu's diagnostics,
   `png` writes screenshots.
-- `cargo check` passes for `x86_64-pc-windows-msvc`, `aarch64-apple-darwin` and
-  `aarch64-linux-android` (not linked or run).
+- `cargo check` passes for `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`,
+  `aarch64-apple-darwin` and `aarch64-linux-android` (not linked or run).
 - The viewer adds `font8x8` (the public-domain IBM PC BIOS glyphs, MIT-licensed crate) for
   its text.
 
 ### OS-specific code
 
-None so far: winit and wgpu cover every target. When Android needs its entry point
-(`android_main` and `EventLoop::builder().with_android_app(..)`), it goes in a
-`#[cfg(target_os = "android")]` module beside `window.rs`, with an alternative to `run` that
-takes the `AndroidApp`.
+Only one small module: `src/window/android.rs` (`#[cfg(target_os = "android")]`), which
+exposes `run_android(app: AndroidApp, config: Config, game: G)` using
+`EventLoop::builder().with_android_app(app)` and hands the loop to the same runner as `run`.
+Everything else is shared across targets through winit and wgpu.
 
 ## Android notes
 
@@ -227,7 +237,8 @@ shows warnings, and only errors from wgpu).
   for laptops when vsync is off.
 - **GL backend headless** fails to open a device on this machine (NVIDIA EGL, no display);
   untested elsewhere.
-- **Android entry point** and lifecycle on real hardware: untested until wave 4.
+- **Android lifecycle on real hardware**: `run_android` compiles cleanly for
+  `aarch64-linux-android`, but on-device testing awaits an APK build.
 - Exclusive fullscreen and display-mode changes: not offered; borderless only.
 - The viewer's text view shows the raw text; structured views (animation definitions,
   encyclopedia pages) can follow once 1A's parsers land.

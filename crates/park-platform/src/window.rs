@@ -5,9 +5,12 @@
 //! created on the first `resumed`, the surface on every `resumed`, and the surface is dropped
 //! on `suspended`. The window, device, framebuffer and game state survive suspension.
 
+#[cfg(target_os = "android")]
+mod android;
 mod keys;
 mod surface;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,12 +18,14 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{CursorIcon, CustomCursor, Fullscreen, Window, WindowId};
 
+#[cfg(target_os = "android")]
+pub use self::android::run_android;
 use self::surface::{Acquired, WindowSurface};
 use crate::Error;
 use crate::framebuffer::{Framebuffer, Palette, Size};
-use crate::game::{Config, Context, Game};
+use crate::game::{Config, Context, Cursor, Game};
 use crate::gpu::{Gpu, Renderer};
 use crate::input::{Event, Modifiers};
 use crate::pacing::FramePacer;
@@ -29,11 +34,26 @@ use crate::scaling::Viewport;
 /// Opens a window and runs `game` until it quits or the window is closed.
 pub fn run<G: Game>(config: Config, game: G) -> Result<(), Error> {
     let event_loop = EventLoop::new().map_err(Error::EventLoop)?;
+    run_event_loop(event_loop, config, game)
+}
+
+fn run_event_loop<G: Game>(
+    event_loop: EventLoop<()>,
+    config: Config,
+    game: G,
+) -> Result<(), Error> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let instance = Gpu::instance(Some(Box::new(event_loop.owned_display_handle())));
     let mut app = App::new(config, game, instance);
     event_loop.run_app(&mut app).map_err(Error::EventLoop)?;
     app.error.map_or(Ok(()), Err)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AppliedCursor {
+    Unset,
+    Default,
+    Custom(u16),
 }
 
 struct App<G> {
@@ -50,6 +70,9 @@ struct App<G> {
     pacer: FramePacer,
     last_frame: Option<Instant>,
     cursor: Option<(f64, f64)>,
+    /// Cached platform cursors by custom cursor ID (`None` if creation failed).
+    custom_cursors: BTreeMap<u16, Option<CustomCursor>>,
+    applied_cursor: AppliedCursor,
     modifiers: Modifiers,
     suspended: bool,
     error: Option<Error>,
@@ -71,6 +94,8 @@ impl<G: Game> App<G> {
             palette: Palette::default(),
             last_frame: None,
             cursor: None,
+            custom_cursors: BTreeMap::new(),
+            applied_cursor: AppliedCursor::Unset,
             modifiers: Modifiers::default(),
             suspended: false,
             error: None,
@@ -85,9 +110,59 @@ impl<G: Game> App<G> {
 
     fn send(&mut self, event_loop: &ActiveEventLoop, event: &Event) {
         self.game.event(event, &mut self.ctx);
+        self.sync_window_actions(event_loop);
         if self.ctx.quit_requested() {
             event_loop.exit();
         }
+    }
+
+    /// Applies any cursor change or minimize request queued on `self.ctx`.
+    fn sync_window_actions(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ctx.take_minimize()
+            && let Some(window) = &self.window
+        {
+            window.set_minimized(true);
+        }
+        self.sync_cursor(event_loop);
+    }
+
+    fn sync_cursor(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(window) = &self.window else { return };
+        let desired = match self.ctx.cursor() {
+            Cursor::Default => AppliedCursor::Default,
+            Cursor::Custom { id, .. } => AppliedCursor::Custom(*id),
+        };
+        if self.applied_cursor == desired {
+            return;
+        }
+        match self.ctx.cursor() {
+            Cursor::Default => {
+                window.set_cursor(CursorIcon::Default);
+            }
+            Cursor::Custom { id, image } => {
+                let id = *id;
+                let cached = self.custom_cursors.entry(id).or_insert_with(|| {
+                    match CustomCursor::from_rgba(
+                        image.rgba.clone(),
+                        image.width,
+                        image.height,
+                        image.hotspot_x,
+                        image.hotspot_y,
+                    ) {
+                        Ok(source) => Some(event_loop.create_custom_cursor(source)),
+                        Err(e) => {
+                            log::warn!("custom cursor {id} rejected: {e}; using default arrow");
+                            None
+                        }
+                    }
+                });
+                match cached {
+                    Some(custom) => window.set_cursor(custom.clone()),
+                    None => window.set_cursor(CursorIcon::Default),
+                }
+            }
+        }
+        self.applied_cursor = desired;
     }
 
     fn create_window(&self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, Error> {
@@ -141,6 +216,7 @@ impl<G: Game> App<G> {
         for _ in 0..self.pacer.advance(elapsed) {
             self.game.update(&mut self.ctx);
         }
+        self.sync_window_actions(event_loop);
         self.game.draw(&mut self.fb, &mut self.palette);
         if self.ctx.quit_requested() {
             event_loop.exit();
@@ -216,6 +292,7 @@ impl<G: Game> ApplicationHandler for App<G> {
             self.suspended = false;
             self.send(event_loop, &Event::Resumed);
         }
+        self.sync_window_actions(event_loop);
         window.request_redraw();
     }
 
@@ -230,7 +307,9 @@ impl<G: Game> ApplicationHandler for App<G> {
         match event {
             WindowEvent::CloseRequested => {
                 self.send(event_loop, &Event::CloseRequested);
-                event_loop.exit();
+                if self.config.exit_on_close {
+                    event_loop.exit();
+                }
             }
             WindowEvent::Resized(size) => {
                 let size = Size::new(size.width, size.height);

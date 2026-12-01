@@ -4,6 +4,28 @@ use crate::framebuffer::{Framebuffer, Palette, Size};
 use crate::input::Event;
 use crate::pacing::Pacing;
 
+/// A custom RGBA8 pointer cursor image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CursorImage {
+    pub width: u16,
+    pub height: u16,
+    pub hotspot_x: u16,
+    pub hotspot_y: u16,
+    /// Row-major RGBA8 pixels, top row first (`width * height * 4` bytes).
+    pub rgba: Vec<u8>,
+}
+
+/// Pointer cursor requested by the game.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Cursor {
+    /// The platform's default arrow pointer.
+    #[default]
+    Default,
+    /// A custom cursor image, cached by `id` in the window runner so setting the same ID
+    /// across frames does not recreate the platform cursor handle.
+    Custom { id: u16, image: CursorImage },
+}
+
 /// What a game implements. The platform calls [`Game::event`] as input and lifecycle events
 /// arrive (between frames), and for each displayed frame [`Game::update`] zero or more times
 /// (see [`Pacing`]), then [`Game::draw`] once.
@@ -27,12 +49,14 @@ pub trait Game {
 pub struct Context {
     pacing: Pacing,
     quit: bool,
+    minimize: bool,
+    cursor: Cursor,
     window_size: Option<Size>,
 }
 
 impl Context {
     pub fn new(pacing: Pacing) -> Self {
-        Self { pacing, quit: false, window_size: None }
+        Self { pacing, quit: false, minimize: false, cursor: Cursor::Default, window_size: None }
     }
 
     /// Asks the platform to exit after this frame.
@@ -42,6 +66,31 @@ impl Context {
 
     pub fn quit_requested(&self) -> bool {
         self.quit
+    }
+
+    /// Asks the platform to minimize the window.
+    pub fn minimize(&mut self) {
+        self.minimize = true;
+    }
+
+    /// Whether [`Self::minimize`] has been requested and not yet consumed.
+    pub fn minimize_requested(&self) -> bool {
+        self.minimize
+    }
+
+    /// Consumes and returns any pending minimize request.
+    pub fn take_minimize(&mut self) -> bool {
+        std::mem::take(&mut self.minimize)
+    }
+
+    /// Sets the pointer cursor to display over the window.
+    pub fn set_cursor(&mut self, cursor: Cursor) {
+        self.cursor = cursor;
+    }
+
+    /// The pointer cursor currently requested by the game.
+    pub fn cursor(&self) -> &Cursor {
+        &self.cursor
     }
 
     pub fn pacing(&self) -> Pacing {
@@ -65,6 +114,7 @@ impl Context {
 }
 
 /// How the platform sets itself up.
+#[expect(clippy::struct_excessive_bools, reason = "independent window and presentation options")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     /// Window title.
@@ -77,6 +127,10 @@ pub struct Config {
     pub resizable: bool,
     /// Start in borderless fullscreen.
     pub fullscreen: bool,
+    /// Exit immediately when the window's close button is pressed (after delivering
+    /// [`Event::CloseRequested`]). Set to `false` to let the game veto closing (e.g. to show
+    /// a save prompt) and exit via [`Context::quit`] instead.
+    pub exit_on_close: bool,
     pub pacing: Pacing,
     /// Bound on catch-up ticks after a stall.
     pub max_ticks_per_frame: u32,
@@ -94,10 +148,47 @@ impl Default for Config {
             window_scale: 2,
             resizable: true,
             fullscreen: false,
+            exit_on_close: true,
             pacing: Pacing::default(),
             max_ticks_per_frame: 8,
             vsync: true,
             border: [0, 0, 0],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_tracks_cursor_and_minimize() {
+        let mut ctx = Context::new(Pacing::default());
+        assert_eq!(ctx.cursor(), &Cursor::Default);
+        assert!(!ctx.minimize_requested());
+        assert!(!ctx.take_minimize());
+
+        let img = CursorImage {
+            width: 2,
+            height: 2,
+            hotspot_x: 0,
+            hotspot_y: 1,
+            rgba: vec![255; 16],
+        };
+        ctx.set_cursor(Cursor::Custom { id: 30, image: img.clone() });
+        assert_eq!(ctx.cursor(), &Cursor::Custom { id: 30, image: img });
+        ctx.set_cursor(Cursor::Default);
+        assert_eq!(ctx.cursor(), &Cursor::Default);
+
+        ctx.minimize();
+        assert!(ctx.minimize_requested());
+        assert!(ctx.take_minimize());
+        assert!(!ctx.minimize_requested());
+        assert!(!ctx.take_minimize());
+    }
+
+    #[test]
+    fn config_defaults_to_exit_on_close() {
+        assert!(Config::default().exit_on_close);
     }
 }

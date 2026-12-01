@@ -15,6 +15,7 @@ pub mod email;
 pub mod encyclopedia;
 pub mod ini;
 pub mod object_table;
+pub mod pe_cursor;
 pub mod prk;
 pub mod rizzo_script;
 pub mod smacker;
@@ -70,6 +71,7 @@ pub const TARGETS: &[Target] = &[
     Target { name: "encyclopedia", seeds: encyclopedia::seeds, accepts: encyclopedia::accepts },
     Target { name: "ini", seeds: ini::seeds, accepts: ini::accepts },
     Target { name: "object_table", seeds: object_table::seeds, accepts: object_table::accepts },
+    Target { name: "pe_cursor", seeds: pe_cursor::seeds, accepts: pe_cursor::accepts },
     Target { name: "prk", seeds: prk::seeds, accepts: prk::accepts },
     Target { name: "rizzo_script", seeds: rizzo_script::seeds, accepts: rizzo_script::accepts },
     Target { name: "smacker", seeds: smacker::seeds, accepts: smacker::accepts },

@@ -70,3 +70,20 @@ fn palette_has_system_colours_and_bgr_order() {
     let [r, _, b] = palette.color(116);
     assert!(r > b, "land colour {:?}", palette.color(116));
 }
+
+#[test]
+fn cursors_loaded_from_simpark_exe() {
+    let data = require_data!();
+    if data.dir().and_then(|d| d.resolve("SIMPARK.EXE")).is_none() {
+        eprintln!("skipped: SIMPARK.EXE not found");
+        return;
+    }
+    let expected = [30, 31, 32, 50, 51, 52, 53, 54, 55, 56, 57];
+    assert_eq!(data.cursors().len(), expected.len());
+    for id in expected {
+        let cur = data.cursor(id).expect("missing cursor");
+        assert_eq!((cur.width, cur.height), (32, 32), "cursor {id}");
+        let hotspot = if id == 57 { (15, 15) } else { (0, 31) };
+        assert_eq!((cur.hotspot_x, cur.hotspot_y), hotspot, "cursor {id}");
+    }
+}
