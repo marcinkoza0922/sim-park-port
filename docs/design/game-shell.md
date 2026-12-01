@@ -8,11 +8,14 @@ of `clock-and-money.md` (R1), §11–§12 of `park-rendering.md` (R2) and "Tools
 screen tour). This note records how the shell is built, the decisions taken where the specs
 are silent, and how each screen compares with the original.
 
-Status: wave 4 (task 4C), on `park-sim` and `park-render`. The shell only consumes their
-public API. Wave 2I brought it in line with R12's answers; wave 3 added the PDA (3F), Disasters
-menu (3E) and Rizzo (3G); wave 4C added Elk Ranger Certificate PNG export, the portable Save/Open
-file picker, persistent `config.ini` settings, D6 larger park views and PDA scrollbar thumb
-dragging.
+Status: wave 4 complete (tasks 4A–4D), on `park-sim`, `park-render` and `park-platform`. The
+shell only consumes their public API. Wave 2I brought it in line with R12's answers; wave 3
+added the PDA (3F), Disasters menu (3E) and Rizzo (3G); wave 4C added Elk Ranger Certificate PNG
+export, the portable Save/Open file picker, persistent `config.ini` settings, D6 larger park
+views and PDA scrollbar thumb dragging; wave 4D wired original `.PRK` import (`Sim::open_any`),
+custom tool cursors (`GameData::cursor` → `Context::set_cursor`), `Park > Minimize`
+(`Context::minimize`), and window close-request veto (`Config::exit_on_close = false`), and
+exposed `park_game::cli::run()` for both `park-game` and the root `sim-park-port` binary.
 
 ## Requirements
 
@@ -50,7 +53,8 @@ headless.rs ── Headless: the same Shell, a script of inputs, frames to PNG
 | `text` | Fonts A–F, the port's menu/dialog face, PDA faces, and `Cert` (~8 pt Liberation Sans for the Ranger certificate), rasterised once at start-up; includes RGBA drawing for certificate export. |
 | `sound` | Interface sounds by number, the scroll loop, the music, Sound Off / Background Sounds Off, the main-menu shutdown. |
 | `video` | Full-screen Smacker playback for the start-up sequence. |
-| `save` | Listing, saving (`.spk`) and opening (`.spk`, with `.prk` detection hook for 4D) parks. |
+| `cli` | CLI parsing (`clap`), `config.ini` + CLI resolution, windowed (`park_platform::run`) and headless (`--script`) entry point shared by `park-game` and `sim-park-port`. |
+| `save` | Listing, saving (`.spk`) and opening (`.spk` and original `.PRK` via `Sim::open_any`) parks. |
 | `certificate` | Elk-level Ranger Certificate PNG export (`events.md` §6): `SIMPARK.SMK` BMP decode, civil-date formatting, 10-character verification code, text overlay at `(45, H - 25)`. |
 | `config` | Persistent `config.ini` (`key = value`) settings with per-platform config-directory resolution and CLI override merging. |
 | `headless` | Scripted runs and PNG frames. |
@@ -158,20 +162,22 @@ screen, and uses Windows message boxes. The port draws both itself, the bar in t
 seen in the reference (white bar rows 0–18, the open title on blue, palette 41; white drop-downs
 with a grey border and separators, palette 71; 18 px items). It appears when the pointer
 enters the top 10 px and stays while the pointer is over the bar or a menu is open. Menus and
-items are R3's plus Page Setup... and Print... seen in the reference. Enabled now: Park >
-New, Open..., Save..., Exit; Options > Pause Simulation, Sound Off, Background Sounds Off
-(with check marks). Greyed: Minimize (no platform API), Page Setup and Print (no printing),
-the Disasters menu (wave 3), Rizzo Off (3G). About SimPark... opens the About box (3F,
-[`pda.md`](pda.md)). Message boxes are modal, centred, with the
+items are R3's plus Page Setup... and Print... seen in the reference. Enabled: Park >
+Minimize, New, Open..., Save..., Print Certificate (when Elk class), Exit; Disasters > Fire,
+Kudzu, Garbage Dump, Alien Invasion, No Disasters; Options > Pause Simulation, Sound Off,
+Background Sounds Off, Rizzo Off; About > About SimPark... (opens the About box, 3F,
+[`pda.md`](pda.md)). Greyed: Page Setup... and Print... (no native printing; Elk certificates
+export to PNG). Message boxes are modal, centred, with the
 original's texts; Enter picks the first button, Escape cancels, a button's initial letter
 picks it.
 
 ### Cursors
 
-`park-platform` has no cursor API, so the shell can't change the pointer. The rule is
-implemented and tested (`Tool::cursor`: the tool's button number, 30–32 and 50–56; the arrow
-over menus and windows; `ParkScreen::cursor`), ready for a platform call. The hourglass is
-not needed: loading takes no visible time.
+`Shell` syncs `ParkScreen::cursor()` (`Tool::cursor`: the tool's button number, 30–32 and 50–56;
+`None` over menus, dialogs and overlays) to `park-platform`'s `Context::set_cursor` using
+`GameData::cursor(id)` (decoded from `SIMPARK.EXE`'s `RT_GROUP_CURSOR` resources), falling back
+to `Cursor::Default` when `SIMPARK.EXE` is absent or on non-park screens. The hourglass is not
+needed: loading takes no visible time.
 
 ### Sounds and music
 
@@ -207,9 +213,9 @@ taking 2 s), which the port has done before the logo.
   headless with zero native-dialog dependencies).
   - *Open* ("Load a Saved Park"): opened by Main Menu › Play a Saved Park and Park › Open...;
     lists `.spk` and `.prk` files in `save_dir` sorted newest first, supports click, double-click,
-    scrollbar arrows/track/thumb, Enter and Escape. `save::open` detects `.prk` (`b"FFIM"`) and
-    returns a clean error until task 4D wires `Sim::open_any`. Direct CLI park loading skips the
-    start-up sequence as before.
+    scrollbar arrows/track/thumb, Enter and Escape. `save::open` calls `Sim::open_any`, seamlessly
+    opening both port `.spk` saves and original `.PRK` saves. Direct CLI park loading skips the
+    start-up sequence for both formats.
   - *Save* ("Save Park"): opened by Park › Save... (and Save-before-Exit › Yes); pre-fills the
     editable filename field with the sanitised park name (auto-appending `.spk`), lists existing
     `.spk` files, and shows an overwrite confirmation dialog before replacing an existing file.
@@ -230,10 +236,11 @@ taking 2 s), which the port has done before the logo.
 ### Exiting
 
 Park > Exit follows R3: "Are you sure you want to exit SimPark?" in the first week of a new
-park, otherwise "Do you want to save your game before leaving SimPark?" (Yes saves and quits,
-No quits, Cancel stays). `park-platform` exits right after delivering `CloseRequested`, so
-closing the window can't be cancelled; the shell starts the same question, but the window is
-already gone. See the requests below.
+park, otherwise "Do you want to save your game before leaving SimPark?" (Yes opens Save Park
+and quits on save, No quits, Cancel stays). `park_game::cli::run` sets `Config::exit_on_close =
+false`, so clicking the window's close button in `Screen::Park` vetoes closing and runs the same
+confirmation dialog (quitting via `ctx.quit()` only when confirmed); on start-up and launch
+screens where no park is open, `Event::CloseRequested` quits immediately.
 
 ### Other decisions
 
@@ -439,12 +446,10 @@ Observations that settle or contradict a spec or the screen tour:
 
 ## Requests and adapters
 
-- **`park-platform`**: a cursor API (set the pointer to an image with a hotspot, or back to the
-  arrow) for the tool cursors, which need the executable's cursor resources (a PE resource
-  reader in `park-formats`); a way to veto `CloseRequested` so closing the window can ask
-  about saving; minimising the window (Park > Minimize).
-- **`park-sim`**: none left from wave 2: the new-mail flag reads `Sim::mailbox` since 3S.
-  (The Trees page 2 order is fixed: R12's sort quirk is in `Sim::cards` since 2I.)
+- **`park-platform`**: none left — custom cursors (`Context::set_cursor`), `CloseRequested` veto
+  (`Config::exit_on_close = false`), and window minimize (`Context::minimize`) landed in 4B and
+  are wired into `Shell` in 4D.
+- **`park-sim`**: none left from wave 2 or wave 4: `Sim::open_any` (`.PRK` + `.spk`) is wired.
 - **`park-render`**: none; `draw`, `draw_outline`, `pick` and `overview` are used as is.
 - Local adapters left in the shell: `reactions::mail_count` went with 3S; the card adapter
   written before 2A merged is gone. The PDA's few remaining helpers are in
@@ -455,8 +460,6 @@ Observations that settle or contradict a spec or the screen tour:
 - Fonts: the bundled Liberation Sans is the closest free match to Arial, but its bold is lighter
   than what the reference shows for weights 600 and 900. A heavier face (or synthetic
   emboldening) could be tried if it matters.
-- Remaining 4D platform/sim integration hooks: `.PRK` loading (`save::open` → `Sim::open_any`),
-  custom tool cursors, window minimise (`Park > Minimize`), and `CloseRequested` veto.
 
 ## Questions for research
 

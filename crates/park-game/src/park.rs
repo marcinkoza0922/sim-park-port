@@ -12,8 +12,8 @@ pub mod extras;
 pub mod layout;
 pub mod map_window;
 pub mod menu;
-mod rizzo_stall;
 pub mod reactions;
+mod rizzo_stall;
 pub mod status;
 pub mod tools;
 

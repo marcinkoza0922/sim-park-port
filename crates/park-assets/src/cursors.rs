@@ -27,7 +27,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
-        let root = env::temp_dir().join(format!("park-assets-cursors-{name}-{}", std::process::id()));
+        let root =
+            env::temp_dir().join(format!("park-assets-cursors-{name}-{}", std::process::id()));
         drop(fs::remove_dir_all(&root));
         fs::create_dir_all(root.join("DATA")).unwrap();
         fs::write(root.join("DATA/SIMPARK.SPD"), b"").unwrap();

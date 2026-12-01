@@ -1967,6 +1967,10 @@ dependencies = [
 [[package]]
 name = "sim-park-port"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "park-game",
+]
 
 [[package]]
 name = "simd-adler32"

@@ -25,21 +25,21 @@ fn marks_garbage(object_type: ObjectType) -> bool {
         || object_type.is_fire()
 }
 
-fn groups(tables: &Tables, object_type: ObjectType) -> u32 {
-    tables.record(object_type).and_then(|r| r.body.natural()).map_or(0, |n| n.food_groups)
-}
-
 /// The food mark of `tile`.
 pub fn marks(tables: &Tables, view: &ParkView, tile: Tile) -> u32 {
-    let fixed = view.object_at(tile).and_then(|id| view.object(id)).map_or(0, |o| {
-        let garbage = if marks_garbage(o.object_type) { GARBAGE_BIT } else { 0 };
-        groups(tables, o.object_type) | garbage
+    let fixed = view.object_type_at(tile).map_or(0, |t| {
+        let garbage = if marks_garbage(t) { GARBAGE_BIT } else { 0 };
+        tables.food_groups(t) | garbage
     });
-    view.creatures_on(tile)
+    let creatures = view.creatures_on(tile);
+    if creatures.is_empty() {
+        return fixed;
+    }
+    creatures
         .iter()
         .filter_map(|&id| view.creature(id))
         .filter(|c| !c.is_visitor())
-        .fold(fixed, |m, c| m | groups(tables, c.object_type))
+        .fold(fixed, |m, c| m | tables.food_groups(c.object_type))
 }
 
 impl World<'_> {

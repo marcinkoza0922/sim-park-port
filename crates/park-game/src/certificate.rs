@@ -78,8 +78,7 @@ pub fn generate_code(name: &str, date_mmddyy: &str, mut draw_127: impl FnMut() -
         .last()
         .filter(char::is_ascii)
         .map_or(b' ', |ch| (ch as u8).to_ascii_uppercase());
-    let month_char =
-        date_mmddyy.as_bytes().get(1).copied().filter(u8::is_ascii).unwrap_or(b'0');
+    let month_char = date_mmddyy.as_bytes().get(1).copied().filter(u8::is_ascii).unwrap_or(b'0');
     chars[5] = name_char;
     chars[6] = month_char;
     chars.iter().map(|&b| char::from(b)).collect()
@@ -126,8 +125,7 @@ pub fn export_with(
 ) -> Result<PathBuf, String> {
     let bmp_path =
         c.video_path(BITMAP_FILE).ok_or_else(|| format!("{BITMAP_FILE} was not found"))?;
-    let bytes =
-        fs::read(&bmp_path).map_err(|e| format!("reading {}: {e}", bmp_path.display()))?;
+    let bytes = fs::read(&bmp_path).map_err(|e| format!("reading {}: {e}", bmp_path.display()))?;
     let bmp = Bmp::parse(&bytes).map_err(|e| format!("decoding {}: {e}", bmp_path.display()))?;
     let name = &c.sim.view().name;
     let code = generate_code(name, date_mmddyy, draw_127);
@@ -175,8 +173,21 @@ mod tests {
         // Includes non-alphanumeric values (0, 32, 47, 58, 91) that must be skipped,
         // plus lowercase letters that must be upper-cased.
         let draws: [u32; 15] = [
-            0, 32, b'a'.into(), b'1'.into(), 47, b'b'.into(), b'Z'.into(), 58, b'c'.into(),
-            b'9'.into(), b'd'.into(), b'e'.into(), 91, b'f'.into(), b'0'.into(),
+            0,
+            32,
+            b'a'.into(),
+            b'1'.into(),
+            47,
+            b'b'.into(),
+            b'Z'.into(),
+            58,
+            b'c'.into(),
+            b'9'.into(),
+            b'd'.into(),
+            b'e'.into(),
+            91,
+            b'f'.into(),
+            b'0'.into(),
         ];
         let mut iter = draws.into_iter().cycle();
         let code = generate_code("Ranger Tess", "12/01/26", || iter.next().unwrap());
@@ -185,7 +196,10 @@ mod tests {
         // Position 6 (idx 5) -> last char of "Ranger Tess" upper-cased = 'S'
         // Position 7 (idx 6) -> 2nd char of "12/01/26" = '2'
         assert_eq!(code, "A1BZCS2EF0");
-        assert_eq!(format_line("Ranger Tess", "12/01/26", &code), "Ranger Tess 12/01/26    A1BZCS2EF0");
+        assert_eq!(
+            format_line("Ranger Tess", "12/01/26", &code),
+            "Ranger Tess 12/01/26    A1BZCS2EF0"
+        );
 
         // Empty name uses a space for the 6th character.
         let mut iter = draws.into_iter().cycle();
@@ -198,7 +212,9 @@ mod tests {
         let default_name = generate_code("Ranger ", "05/03/00", || iter.next().unwrap());
         assert_eq!(default_name.as_bytes()[5], b' ');
         assert_eq!(default_name.as_bytes()[6], b'5');
-        assert!(format_line("Ranger ", "05/03/00", &default_name).starts_with("Ranger  05/03/00    "));
+        assert!(
+            format_line("Ranger ", "05/03/00", &default_name).starts_with("Ranger  05/03/00    ")
+        );
     }
 
     #[test]

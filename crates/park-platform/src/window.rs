@@ -141,8 +141,8 @@ impl<G: Game> App<G> {
             }
             Cursor::Custom { id, image } => {
                 let id = *id;
-                let cached = self.custom_cursors.entry(id).or_insert_with(|| {
-                    match CustomCursor::from_rgba(
+                let cached =
+                    self.custom_cursors.entry(id).or_insert_with(|| match CustomCursor::from_rgba(
                         image.rgba.clone(),
                         image.width,
                         image.height,
@@ -154,8 +154,7 @@ impl<G: Game> App<G> {
                             log::warn!("custom cursor {id} rejected: {e}; using default arrow");
                             None
                         }
-                    }
-                });
+                    });
                 match cached {
                     Some(custom) => window.set_cursor(custom.clone()),
                     None => window.set_cursor(CursorIcon::Default),

@@ -59,7 +59,11 @@ pub fn species(sim: &Sim) -> String {
     let mut in_use = 0;
     for (_, o) in v.objects() {
         let c = counts.entry(o.object_type.0).or_default();
-        if o.dead { c.1 += 1 } else { c.0 += 1 }
+        if o.dead {
+            c.1 += 1;
+        } else {
+            c.0 += 1;
+        }
         in_use += u32::from(o.in_use.is_some());
     }
     let mut visitors = 0;

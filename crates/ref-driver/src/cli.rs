@@ -310,10 +310,14 @@ mod tests {
     #[test]
     fn save_and_menu() {
         let cmd = parse(&["save", "P1", "--stay", "--copy-to", "/tmp/x"]).unwrap();
-        assert!(matches!(&cmd, Cmd::Save { name, stay: true, in_computer: false, copy_to: Some(_) } if name == "P1"));
+        assert!(
+            matches!(&cmd, Cmd::Save { name, stay: true, in_computer: false, copy_to: Some(_) } if name == "P1")
+        );
         assert!(cmd.is_action());
         let cmd = parse(&["menu", "fire", "--in-computer"]).unwrap();
-        assert!(matches!(&cmd, Cmd::Menu { item, in_computer: true, stay: false } if item == "fire"));
+        assert!(
+            matches!(&cmd, Cmd::Menu { item, in_computer: true, stay: false } if item == "fire")
+        );
         parse(&["save"]).unwrap_err();
     }
 }

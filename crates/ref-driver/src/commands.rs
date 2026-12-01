@@ -223,11 +223,7 @@ pub fn save(
     copy_to: Option<&std::path::Path>,
 ) -> Result<PathBuf> {
     let path = menu::save_path(layout, name);
-    anyhow::ensure!(
-        !path.exists(),
-        "{} exists; the game would ask to replace it",
-        path.display()
-    );
+    anyhow::ensure!(!path.exists(), "{} exists; the game would ask to replace it", path.display());
     let plan = menu::save_plan(name, at)?;
     run_plan(&Session::require(layout)?.window()?, &plan)?;
     let deadline = Instant::now() + Duration::from_secs(10);

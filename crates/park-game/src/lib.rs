@@ -7,11 +7,13 @@
 //! `docs/design/game-shell.md`.
 
 pub mod certificate;
+pub mod cli;
 pub mod common;
 pub mod config;
 pub mod headless;
 pub mod input;
 pub mod launch;
+mod logger;
 pub mod park;
 pub mod pda;
 pub mod rizzo;

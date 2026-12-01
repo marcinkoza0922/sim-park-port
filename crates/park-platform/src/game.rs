@@ -168,13 +168,8 @@ mod tests {
         assert!(!ctx.minimize_requested());
         assert!(!ctx.take_minimize());
 
-        let img = CursorImage {
-            width: 2,
-            height: 2,
-            hotspot_x: 0,
-            hotspot_y: 1,
-            rgba: vec![255; 16],
-        };
+        let img =
+            CursorImage { width: 2, height: 2, hotspot_x: 0, hotspot_y: 1, rgba: vec![255; 16] };
         ctx.set_cursor(Cursor::Custom { id: 30, image: img.clone() });
         assert_eq!(ctx.cursor(), &Cursor::Custom { id: 30, image: img });
         ctx.set_cursor(Cursor::Default);

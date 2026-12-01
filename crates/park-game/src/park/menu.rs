@@ -72,7 +72,8 @@ impl MenuModel for Model {
     fn enabled(&self, cmd: MenuCmd) -> bool {
         match cmd {
             MenuCmd::PrintCertificate => self.elk,
-            MenuCmd::New
+            MenuCmd::Minimize
+            | MenuCmd::New
             | MenuCmd::Open
             | MenuCmd::Save
             | MenuCmd::Exit
@@ -87,7 +88,7 @@ impl MenuModel for Model {
             | MenuCmd::GarbageDump
             | MenuCmd::AlienInvasion
             | MenuCmd::NoDisasters => true,
-            MenuCmd::Minimize | MenuCmd::PageSetup | MenuCmd::Print => false,
+            MenuCmd::PageSetup | MenuCmd::Print => false,
         }
     }
 
@@ -148,6 +149,7 @@ impl ParkScreen {
 
     pub(super) fn menu_command(&mut self, cmd: MenuCmd, c: &mut Common) -> Option<Next> {
         match cmd {
+            MenuCmd::Minimize => c.minimize = true,
             MenuCmd::New => {
                 let text = "Are you sure you want to give up the current game?";
                 self.dialog = Some(Dialog::new(text, Buttons::YesNo, Ask::GiveUp));
@@ -334,7 +336,10 @@ mod tests {
         assert!(m.checked(MenuCmd::Pause) && !m.checked(MenuCmd::SoundOff));
         assert!(m.checked(MenuCmd::MusicOff));
         assert!(
-            m.enabled(MenuCmd::Exit) && m.enabled(MenuCmd::Fire) && m.enabled(MenuCmd::RizzoOff)
+            m.enabled(MenuCmd::Minimize)
+                && m.enabled(MenuCmd::Exit)
+                && m.enabled(MenuCmd::Fire)
+                && m.enabled(MenuCmd::RizzoOff)
         );
         assert!(!m.visible(MenuCmd::PrintCertificate) && !m.enabled(MenuCmd::PrintCertificate));
         let elk = Model { elk: true, ..m };
