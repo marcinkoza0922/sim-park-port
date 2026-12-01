@@ -222,7 +222,7 @@ jobs:
           NOTES=$(cat <<'EOF'
           Native 64-bit builds of **SimPark Source Port** for Linux (x64 & ARM64), Windows (x64 & ARM64), macOS (Apple Silicon), and Android (ARM64 APK).
 
-          > **Note:** Original 1996 SimPark game files are not included. On desktop, copy your `SIMPARK/` folder next to the `sim-park-port` executable (or pass `--game-dir /path/to/SIMPARK`). On Android, copy `SIMPARK/` into `/Android/data/io.github.simparkport/files/SIMPARK/` (or follow the in-app setup screen on first launch). See the included `README.md` for details.
+          > **Note:** Original 1996 SimPark game files are not included. On desktop, copy your `SIMPARK/` folder next to the `sim-park-port` executable (or pass `--game-dir /path/to/SIMPARK`). On Android, tap **Choose SIMPARK Folder…** on first launch to pick your `SIMPARK/` folder from anywhere on the device (or copy it into `/Android/data/io.github.simparkport/files/SIMPARK/`). See the included `README.md` for details.
           EOF
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then

@@ -1713,8 +1713,9 @@ dependencies = [
 
 [[package]]
 name = "park-android"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
+ "jni",
  "log",
  "park-game",
  "park-platform",
@@ -1722,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "park-assets"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "park-formats",
  "thiserror 2.0.21",
@@ -1730,7 +1731,7 @@ dependencies = [
 
 [[package]]
 name = "park-audio"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1742,14 +1743,14 @@ dependencies = [
 
 [[package]]
 name = "park-formats"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "park-game"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1767,7 +1768,7 @@ dependencies = [
 
 [[package]]
 name = "park-platform"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -1782,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "park-render"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "park-assets",
  "park-formats",
@@ -1792,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "park-sim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "park-assets",
  "park-formats",
@@ -1801,14 +1802,14 @@ dependencies = [
 
 [[package]]
 name = "park-smacker"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "park-tool"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1820,7 +1821,7 @@ dependencies = [
 
 [[package]]
 name = "park-viewer"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2086,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "ref-driver"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2242,7 +2243,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sim-harness"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2253,7 +2254,7 @@ dependencies = [
 
 [[package]]
 name = "sim-park-port"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "park-game",

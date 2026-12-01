@@ -10,19 +10,40 @@ android {
         applicationId = "io.github.simparkport"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+        val ksPath = System.getenv("SIMPARK_KEYSTORE_PATH")
+        if (!ksPath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("SIMPARK_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SIMPARK_KEY_ALIAS")
+                keyPassword = System.getenv("SIMPARK_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Sign with the debug keystore so release APKs built in CI can be sideloaded directly.
-            signingConfig = signingConfigs.getByName("debug")
+            // Use an explicit release keystore when provided, else fall back to debug signing so
+            // CI builds can be sideloaded directly.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

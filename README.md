@@ -182,9 +182,9 @@ cargo install cargo-ndk
 ./android/build-apk.sh release
 ```
 
-Install the resulting APK and copy your original `SIMPARK/` folder into
-`/Android/data/io.github.simparkport/files/SIMPARK/` on the device (the app shows an
-interactive setup screen with the exact path if the files aren't found on first launch).
+Install the resulting APK, then tap **Choose SIMPARK Folder…** on the first-run setup screen to
+pick your original `SIMPARK/` folder from anywhere on the device (or copy it directly into
+`/Android/data/io.github.simparkport/files/SIMPARK/`).
 
 ### Workspace Tools & Testing
 

@@ -23,9 +23,10 @@ use park_game::settings_ui;
 use park_game::shell::{PACING, Shell};
 use park_game::sound::{Output, OutputDevice};
 use park_game::text::Fonts;
+use park_game::touch_ui::dir_browser::{DirBrowserAction, TouchDirBrowser};
 use park_game::touch_ui::{
-    BootstrapGame, HostPaths, MenuSnapshot, TouchFilePicker, TouchNameInput, draw_confirm_dialog,
-    draw_game_menu, draw_park_hud,
+    BootstrapGame, FolderPickState, FolderPicker, HostPaths, MenuSnapshot, TouchFilePicker,
+    TouchNameInput, draw_confirm_dialog, draw_game_menu, draw_park_hud,
 };
 use park_game::ui::dialog::Buttons;
 use park_game::ui::ltrb;
@@ -366,4 +367,60 @@ fn ime_commit_and_touch_name_editor_and_launch_back_navigation() {
     assert_eq!(h.shell.screen.name(), "name");
     h.shell.event(&back_event(), &mut ctx);
     assert_eq!(h.shell.screen.name(), "main-menu");
+}
+
+#[derive(Debug)]
+struct MockFolderPicker {
+    started: Arc<AtomicUsize>,
+    next: FolderPickState,
+}
+
+impl FolderPicker for MockFolderPicker {
+    fn start_pick(&mut self, _dest_dir: &Path) {
+        self.started.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn poll(&mut self) -> FolderPickState {
+        std::mem::replace(&mut self.next, FolderPickState::Idle)
+    }
+}
+
+#[test]
+fn setup_folder_picker_and_dir_browser_smoke() {
+    let dir = temp_dir("dir-browser");
+    let sub = dir.join("ChildFolder");
+    fs::create_dir_all(&sub).unwrap();
+
+    // Opening on a non-existent child falls back to the nearest existing ancestor.
+    let mut browser = TouchDirBrowser::open(&sub.join("MissingNested"));
+    assert_eq!(browser.current_dir(), sub.as_path());
+
+    let egui_ctx = egui::Context::default();
+    let insets = Insets::default();
+    let mut out = egui_ctx.run_pass(raw_input(Vec::new()), |ui| {
+        assert_eq!(browser.draw(ui, insets), DirBrowserAction::Pending);
+    });
+    assert!(!out.shapes.is_empty(), "TouchDirBrowser renders shapes");
+    out.textures_delta.clear();
+
+    // BootstrapGame::start_with_picker stays in Setup when data is absent and renders cleanly.
+    let started = Arc::new(AtomicUsize::new(0));
+    let paths = HostPaths {
+        search_dirs: vec![dir.join("SIMPARK")],
+        recommended_dir: dir.join("SIMPARK"),
+        save_dir: dir.join("saves"),
+        config_path: Some(dir.join("config.ini")),
+    };
+    let picker = Box::new(MockFolderPicker {
+        started: Arc::clone(&started),
+        next: FolderPickState::Cancelled,
+    });
+    let mut host = BootstrapGame::start_with_picker(paths, true, Some(picker));
+    assert!(matches!(host, BootstrapGame::Setup(_)));
+    let mut ctx = Context::new(PACING);
+    let mut out = egui_ctx.run_pass(raw_input(Vec::new()), |ui| {
+        host.overlay(ui, &mut ctx);
+    });
+    assert!(!out.shapes.is_empty(), "BootstrapGame Setup with picker renders shapes");
+    out.textures_delta.clear();
 }

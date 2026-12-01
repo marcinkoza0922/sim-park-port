@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sun glow behind pine -->
+    <path
+        android:fillColor="#F4D35E"
+        android:pathData="M70,34m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <!-- Tree trunk -->
+    <path
+        android:fillColor="#6F4E37"
+        android:pathData="M49,68 L59,68 L59,83 L49,83 Z" />
+    <!-- Lower pine tier -->
+    <path
+        android:fillColor="#52B788"
+        android:pathData="M54,44 L29,72 L79,72 Z" />
+    <!-- Middle pine tier -->
+    <path
+        android:fillColor="#74C69D"
+        android:pathData="M54,32 L33,58 L75,58 Z" />
+    <!-- Top pine tier -->
+    <path
+        android:fillColor="#95D5B2"
+        android:pathData="M54,22 L39,44 L69,44 Z" />
+    <!-- Small side pine -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M34,54 L23,74 L45,74 Z" />
+</vector>

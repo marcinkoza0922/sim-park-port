@@ -5,6 +5,8 @@
 //! [`park_platform::run_android`]. When `SIMPARK/` is not yet present on the device, the app
 //! opens a touch-friendly setup screen instead of exiting.
 
+pub mod picker;
+
 use std::path::PathBuf;
 
 use park_game::config::UserConfig;
@@ -69,11 +71,11 @@ pub fn android_config(user_config: &UserConfig, has_saved_config: bool) -> Confi
     }
 }
 
-/// NativeActivity entry point invoked by `android-activity`.
+/// `NativeActivity` entry point invoked by `android-activity`.
 #[cfg(target_os = "android")]
 #[expect(unsafe_code, reason = "no_mangle entry point required by android-activity")]
 #[unsafe(no_mangle)]
-pub fn android_main(app: park_platform::AndroidApp) {
+pub extern "Rust" fn android_main(app: park_platform::AndroidApp) {
     let paths = resolve_host_paths(app.internal_data_path(), app.external_data_path());
     // Ensure expected folders exist so players copying SIMPARK/ via USB see them immediately.
     drop(std::fs::create_dir_all(&paths.recommended_dir));
@@ -83,7 +85,8 @@ pub fn android_main(app: park_platform::AndroidApp) {
     let user_config =
         paths.config_path.as_deref().map_or_else(UserConfig::default, UserConfig::load);
     let config = android_config(&user_config, has_saved);
-    let game = park_game::touch_ui::BootstrapGame::start(paths, true);
+    let picker = Box::new(picker::AndroidFolderPicker::new(app.clone()));
+    let game = park_game::touch_ui::BootstrapGame::start_with_picker(paths, true, Some(picker));
 
     if let Err(err) = park_platform::run_android(app, config, game) {
         log::error!("SimPark Android runtime exited with error: {err}");

@@ -5,6 +5,7 @@
 //! (park view, PDA, map window, Rizzo, launch screens) stays faithfully rendered in the 8-bit
 //! framebuffer.
 
+pub mod dir_browser;
 pub mod file_picker;
 pub mod game_menu;
 pub mod name_input;
@@ -16,4 +17,4 @@ pub use self::game_menu::{
     MenuAction, MenuSnapshot, draw_confirm_dialog, draw_game_menu, draw_park_hud,
 };
 pub use self::name_input::TouchNameInput;
-pub use self::setup::{BootstrapGame, DataSetup, HostPaths};
+pub use self::setup::{BootstrapGame, DataSetup, FolderPickState, FolderPicker, HostPaths};

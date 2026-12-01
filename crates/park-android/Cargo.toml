@@ -17,3 +17,6 @@ crate-type = ["cdylib", "rlib"]
 log.workspace = true
 park-game = { path = "../park-game" }
 park-platform = { workspace = true, features = ["egui"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
