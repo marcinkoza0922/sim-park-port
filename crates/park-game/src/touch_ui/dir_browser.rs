@@ -34,12 +34,8 @@ impl TouchDirBrowser {
     /// the current working directory or `/`.
     pub fn open(start: &Path) -> Self {
         let initial = nearest_existing_dir(start);
-        let mut browser = Self {
-            current: initial,
-            subdirs: Vec::new(),
-            has_game_data: false,
-            read_error: None,
-        };
+        let mut browser =
+            Self { current: initial, subdirs: Vec::new(), has_game_data: false, read_error: None };
         browser.refresh();
         browser
     }
@@ -64,18 +60,16 @@ impl TouchDirBrowser {
                     .map(|e| e.path())
                     .filter(|p| p.is_dir())
                     .filter(|p| {
-                        p.file_name()
-                            .and_then(|n| n.to_str())
-                            .is_some_and(|n| !n.starts_with('.'))
+                        p.file_name().and_then(|n| n.to_str()).is_some_and(|n| !n.starts_with('.'))
                     })
                     .collect();
                 dirs.sort_by(|a, b| {
-                    let na = a.file_name().map_or_else(String::new, |n| {
-                        n.to_string_lossy().to_ascii_lowercase()
-                    });
-                    let nb = b.file_name().map_or_else(String::new, |n| {
-                        n.to_string_lossy().to_ascii_lowercase()
-                    });
+                    let na = a
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().to_ascii_lowercase());
+                    let nb = b
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().to_ascii_lowercase());
                     na.cmp(&nb)
                 });
                 self.subdirs = dirs;
