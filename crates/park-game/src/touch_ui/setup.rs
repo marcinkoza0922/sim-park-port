@@ -146,13 +146,15 @@ impl DataSetup {
             picker.start_pick(&self.paths.recommended_dir);
         } else {
             let start = PathBuf::from(self.custom_path.trim());
-            let initial = if start.as_os_str().is_empty() { &self.paths.recommended_dir } else { &start };
+            let initial =
+                if start.as_os_str().is_empty() { &self.paths.recommended_dir } else { &start };
             self.dir_browser = Some(TouchDirBrowser::open(initial));
         }
     }
 
     fn poll_native_picker(&mut self, ctx: &egui::Context) -> Option<Arc<GameData>> {
-        if !matches!(self.pick_state, FolderPickState::Picking | FolderPickState::Importing { .. }) {
+        if !matches!(self.pick_state, FolderPickState::Picking | FolderPickState::Importing { .. })
+        {
             return None;
         }
         let Some(picker) = &mut self.picker else {
