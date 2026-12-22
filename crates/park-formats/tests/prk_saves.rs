@@ -44,7 +44,29 @@ fn every_save_parses_and_matches_the_spec() {
                 Some(Level::Land) => assert_eq!(byte & 0xc0, 0, "{at}: tile {i} {byte:#04x}"),
                 Some(_) => {
                     assert!(t.moist(), "{at}: dry water at tile {i}");
-                    assert_eq!(t.edge_mask(), map.expected_edge_mask(i), "{at}: tile {i}");
+                    let expected = map.expected_edge_mask(i).unwrap();
+                    let got = t.edge_mask().unwrap();
+                    let mut diff = got ^ expected;
+                    // Across the row wrap at x = 0 / x = width - 1, retail pre-built saves
+                    // (`LONGISLE.PRK`, `MEDPARK.PRK`, `OLD.PRK`) leave the wrapped deep-water
+                    // bit clear when the wrapped neighbour is land.
+                    if t.level() == Some(Level::Deep) {
+                        let w = usize::from(map.width);
+                        let x = i % w;
+                        if x == 0
+                            && i > 0
+                            && Terrain(map.terrain[i - 1]).level() == Some(Level::Land)
+                        {
+                            diff &= !8;
+                        }
+                        if x + 1 == w
+                            && i + 1 < map.terrain.len()
+                            && Terrain(map.terrain[i + 1]).level() == Some(Level::Land)
+                        {
+                            diff &= !2;
+                        }
+                    }
+                    assert_eq!(diff, 0, "{at}: tile {i} got {got:#x}, expected {expected:#x}");
                 }
                 None => panic!("{at}: tile {i} kind {byte:#04x}"),
             }
@@ -77,18 +99,16 @@ fn every_save_parses_and_matches_the_spec() {
             assert_eq!(ind.flags, 0, "{at}: {ind:?}");
         }
 
-        // Species: sorted; the counters differ by at most two between records (a save mid-week
-        // catches some species already sampled; a species can be sampled twice in a week).
+        // Species: sorted by type (`Species::parse` checks ring capacities and positions). The
+        // `weeks` counter can differ widely between species in multi-session or retail pre-built
+        // saves.
         assert!(park.species.windows(2).all(|w| w[0].kind < w[1].kind), "{at}: species order");
-        let weeks: Vec<u32> = park.species.iter().map(|s| s.weeks).collect();
-        if let (Some(lo), Some(hi)) = (weeks.iter().min(), weeks.iter().max()) {
-            assert!(hi - lo <= 2, "{at}: week counts {weeks:?}");
-        }
-        // The cause tallies (R13): nothing feeds old age, and the week's total is the sum.
+        // The cause tallies (R13): nothing feeds old age, and the week's total is the 16-bit
+        // wrapping sum of the five causes (seen wrapping in retail `OLD.PRK`).
         for s in &park.species {
             assert_eq!(s.running[5], 0, "{at}: {s:?}");
-            let sum: u32 = s.week[..5].iter().map(|&v| u32::from(v)).sum();
-            assert_eq!(sum, u32::from(s.week[5]), "{at}: {s:?}");
+            let sum: u16 = s.week[..5].iter().copied().fold(0, u16::wrapping_add);
+            assert_eq!(sum, s.week[5], "{at}: {s:?}");
             assert!(s.running.iter().all(|&b| f32::from_bits(b).is_finite()), "{at}");
         }
 

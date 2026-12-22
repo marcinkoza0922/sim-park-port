@@ -138,15 +138,13 @@ impl Map {
         let height = h.u16()?;
         let climate = h.u8()?;
         let vegetation = h.u8()?;
-        let padding = h.u16()?;
+        // Bytes 6-7 hold uninitialised alignment padding in some retail saves (e.g. 0x1d3a, 0x02ff).
+        let _padding = h.u16()?;
         if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
             return Err(r.error(format!("map size {width} x {height} outside 1..=128")));
         }
         if Climate::from_raw(climate).is_none() {
             return Err(r.error(format!("climate {climate} outside 0..=8")));
-        }
-        if padding != 0 {
-            return Err(r.error(format!("header bytes 6-7 are {padding:#06x}, expected 0")));
         }
         let tiles = usize::from(width) * usize::from(height);
         let terrain = r.bytes(tiles)?.to_vec();

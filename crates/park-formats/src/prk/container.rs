@@ -20,8 +20,10 @@ impl ChunkId {
     pub const STAT: Self = Self(*b"STAT");
     pub const CRET: Self = Self(*b"CRET");
     pub const PERS: Self = Self(*b"PERS");
+    pub const RIZZ: Self = Self(*b"RIZZ");
     pub const NSPC: Self = Self(*b"NSPC");
     pub const EML: Self = Self(*b"EML ");
+    pub const MAIL: Self = Self(*b"MAIL");
     pub const GRAF: Self = Self(*b"GRAF");
 
     /// The ID from its four bytes as stored on disk.
