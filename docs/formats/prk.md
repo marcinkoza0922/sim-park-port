@@ -47,8 +47,9 @@ appear exactly once (high, every save):
 | `STAT` | 52 | budget, money, random generator, calendar step, temperature, ranger class, difficulty |
 | `CRET`* | 20 | one per individual: plant, animal, structure, path tile, dead plant |
 | `PERS`* | 20 | one per visitor |
+| `RIZZ`* | 8 | optional Rizzo line usage record (seen in retail CD saves) |
 | `NSPC`* | 516 | one per species with a population history |
-| `EML `* | 48 | one per email in the PDA list |
+| `EML `* / `MAIL`* | 48 / 16 | one per email in the PDA list (`MAIL` is the legacy 16-byte form without the date string) |
 | `GRAF` | 20 | the five population-graph slots |
 
 The parser rejects a wrong magic or form type, an unknown chunk ID, chunks out of this
@@ -79,7 +80,7 @@ zeros. The parser keeps every chunk's bytes so a file is written back unchanged.
 | 2 | u16 | height *h* (128) | high |
 | 4 | u8 | climate, see below | high |
 | 5 | u8 | vegetation state: 1 green, 2 autumn, 3 winter | high |
-| 6 | u16 | 0 | high |
+| 6 | u16 | uninitialised alignment padding (`0` in many saves; `0x1d3a` and `0x02ff` seen in retail CD saves) | high |
 | 8 | 6 | uninitialised | high |
 | 0x0e | 18 | the ranger's name, `Ranger ` + what was typed, Windows-1252, NUL-terminated. The name screen accepts at most 9 typed characters (16 in all); the bytes after the NUL are uninitialised | high for the start and the terminator, medium for the field length |
 | 0x20 | 36 | uninitialised | high |
@@ -118,7 +119,10 @@ record, and starting a park doesn't reset the vegetation state, *T* or the cold 
   (the NW neighbour of a tile at *x* = 0 is the last tile of the previous row): on deep
   water a bit is set when that neighbour isn't deep, on shallow water when it is land, and
   never toward *y* = −1 or *y* = *h*. Checked on every water tile of every save;
-  without the wrap 54 tiles of one map disagree. (high)
+  without the wrap 54 tiles of one map disagree. In retail pre-built saves (`LONGISLE.PRK`,
+  `MEDPARK.PRK`, `OLD.PRK`), deep water at *x* = 0 whose wrapped NW neighbour is land leaves
+  bit 8 clear (whereas wrapped shallow water, or land later bulldozed from shallow water,
+  sets it). (high)
 - **Land flags**: a path tile gets 0x20 (`01` → `21`); each tile of a 2 × 2 gazebo gets
   0x30; bulldozing the gazebo returns its tiles to `01`. Planting a tree or placing an
   animal changes no terrain byte. (high)
@@ -218,6 +222,16 @@ use the same 20-byte record.
   counter, the layer visibility mask and the view origin (see [Not stored](#not-stored)).
   The ranger class is in `STAT`.
 
+## `RIZZ`: Rizzo line usage records
+
+Optional 8-byte chunks between `PERS` and `NSPC`, seen in retail CD saves (`BURNING.PRK`,
+`OLD.PRK`, `RIVER.PRK`, `TRAILS.PRK`).
+
+| Offset | Size | Field | Confidence |
+|---|---|---|---|
+| 0x00 | u32 | Rizzo line ID (e.g. `1200`, `1302`, `2002`–`2115`) | medium |
+| 0x04 | 4 × u8 | usage flag bytes (values `[0, 1, 0, 1]` and `[1, 1, 0, 1]` seen) | low |
+
 ## `NSPC`: species records
 
 One per species that has been in this park, including species that have left or died
@@ -261,7 +275,8 @@ out; sorted by type number. Paths and structures have none. (high)
 restores these values, so after a load *U* is 0 until the next weekly final pass. Values are
 kept on the type a loss is recorded on (an animal's land form, a tree's mature stage), so the
 other stages' and forms' records hold zeros. Over the 78 saves of O2 and O3b, old age is
-always 0 and +0x26 is always the sum of +0x1c … +0x24. (high)
+always 0 and +0x26 is always the sum of +0x1c … +0x24. In retail pre-built saves
+(`OLD.PRK`), +0x26 can wrap at 16 bits (`week = [0, 65516, 0, 0, 20, 0]`). (high)
 
 Rings 1–4 hold **integer averages** of the oldest entries of the ring before, as `pda.md` §9
 describes (ring 1: the five oldest of ring 0; ring 2: the two oldest of ring 1; and so on), not
@@ -286,13 +301,17 @@ samples (corrected 2026-11-30 from O3b's saves, `ecology-comparison.md`: a Daisy
 - Records normally carry the same weeks counter. In a save made while the weekly pass is
   running, species already visited are one ahead of the rest. Once, a species whose
   population had just jumped (12 → 27 saplings) was two ahead, with two samples in one
-  week. (high for the first, observed once for the second)
+  week. In retail pre-built saves (`BURNING.PRK`, `CAMPING.PRK`, `ELK.PRK`, `LONGISLE.PRK`,
+  `OLD.PRK`), species records can carry widely different counters (spans up to ~5,200).
+  (high for the first, observed once for the second)
 - The graph's year choices (1/5/10/50/100) presumably read these rings; which ring serves
   which choice was not checked. (low)
 
-## `EML `: emails
+## `EML ` / `MAIL`: emails
 
-One per message in the PDA's email list, oldest first.
+One per message in the PDA's email list, oldest first. Retail CD saves (`LONGISLE.PRK`,
+`OLD.PRK`) also use a legacy 16-byte `MAIL` chunk containing only offsets `0x00`–`0x0f`
+(without the 32-byte date string).
 
 | Offset | Size | Field | Confidence |
 |---|---|---|---|

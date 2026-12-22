@@ -54,6 +54,9 @@ pub fn run(
     for ind in &park.visitors {
         write_individual(out, ind, "visitor")?;
     }
+    if !park.rizzo_records.is_empty() {
+        writeln!(out, "rizzo records: {}", park.rizzo_records.len())?;
+    }
     writeln!(out, "species: {}", park.species.len())?;
     for s in &park.species {
         write_species(out, s, &name(s.kind), options.histories)?;

@@ -18,7 +18,7 @@ use std::path::Path;
 
 pub use container::{Chunk, ChunkId, Container};
 pub use creature::Individual;
-pub use email::{Email, Graph};
+pub use email::{Email, Graph, RizzoRecord};
 pub use map::{Climate, Level, Map, Terrain};
 pub use species::{History, Species};
 pub use stat::{Budget, Difficulty, Stat};
@@ -74,30 +74,48 @@ pub struct Park {
     pub individuals: Vec<Individual>,
     /// One per `PERS` chunk (visitors, type number 0), in file order.
     pub visitors: Vec<Individual>,
+    /// One per `RIZZ` chunk, in file order.
+    pub rizzo_records: Vec<RizzoRecord>,
     /// One per `NSPC` chunk, in file order (ascending type number).
     pub species: Vec<Species>,
-    /// One per `EML ` chunk, in file order.
+    /// One per `EML ` or legacy `MAIL` chunk, in file order.
     pub emails: Vec<Email>,
     pub graph: Graph,
     /// Every chunk as stored, in file order.
     pub chunks: Vec<RawChunk>,
 }
 
-/// The order chunk kinds appear in. `CRET`, `NSPC` and `EML ` may repeat or be absent; the
-/// others occur exactly once.
-const ORDER: [ChunkId; 8] = [
+/// The order chunk kinds appear in. `CRET`, `PERS`, `RIZZ`, `NSPC` and `EML ` (or legacy
+/// `MAIL` in the same slot) may repeat or be absent; the others occur exactly once.
+const ORDER: [ChunkId; 9] = [
     ChunkId::INFO,
     ChunkId::MAP,
     ChunkId::STAT,
     ChunkId::CRET,
     ChunkId::PERS,
+    ChunkId::RIZZ,
     ChunkId::NSPC,
     ChunkId::EML,
     ChunkId::GRAF,
 ];
 
+fn rank_of(id: ChunkId) -> Option<usize> {
+    if id == ChunkId::MAIL {
+        return Some(7);
+    }
+    ORDER.iter().position(|&k| k == id)
+}
+
 fn repeats(id: ChunkId) -> bool {
-    matches!(id, ChunkId::CRET | ChunkId::PERS | ChunkId::NSPC | ChunkId::EML)
+    matches!(
+        id,
+        ChunkId::CRET
+            | ChunkId::PERS
+            | ChunkId::RIZZ
+            | ChunkId::NSPC
+            | ChunkId::EML
+            | ChunkId::MAIL
+    )
 }
 
 impl Park {
@@ -118,10 +136,19 @@ impl Park {
             container.bodies(ChunkId::CRET).map(Individual::parse).collect::<Result<Vec<_>>>()?;
         let visitors =
             container.bodies(ChunkId::PERS).map(Individual::parse).collect::<Result<Vec<_>>>()?;
+        let rizzo_records =
+            container.bodies(ChunkId::RIZZ).map(RizzoRecord::parse).collect::<Result<Vec<_>>>()?;
         let species =
             container.bodies(ChunkId::NSPC).map(Species::parse).collect::<Result<Vec<_>>>()?;
-        let emails =
-            container.bodies(ChunkId::EML).map(Email::parse).collect::<Result<Vec<_>>>()?;
+        let emails = container
+            .chunks
+            .iter()
+            .filter_map(|c| match c.id {
+                ChunkId::EML => Some(Email::parse(c.body)),
+                ChunkId::MAIL => Some(Email::parse_legacy(c.body)),
+                _ => None,
+            })
+            .collect::<Result<Vec<_>>>()?;
         let chunks =
             container.chunks.iter().map(|c| RawChunk { id: c.id, body: c.body.to_vec() }).collect();
         Ok(Self {
@@ -131,6 +158,7 @@ impl Park {
             stat,
             individuals,
             visitors,
+            rizzo_records,
             species,
             emails,
             graph,
@@ -156,7 +184,7 @@ impl Park {
 fn check_order(container: &Container<'_>) -> Result<()> {
     let mut next = 0;
     for chunk in &container.chunks {
-        let Some(rank) = ORDER.iter().position(|&id| id == chunk.id) else {
+        let Some(rank) = rank_of(chunk.id) else {
             return Err(Error::invalid(
                 WHAT,
                 format!("unknown chunk {} at offset {}", chunk.id, chunk.offset),

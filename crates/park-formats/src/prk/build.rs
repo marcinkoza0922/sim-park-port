@@ -12,6 +12,8 @@ pub struct Builder {
     pub height: u16,
     pub climate: u8,
     pub vegetation: u8,
+    /// Bytes 6-7 of the `MAP ` header (uninitialised alignment padding in retail saves).
+    pub map_padding: u16,
     pub name: Vec<u8>,
     /// Row-major terrain bytes; resized to width × height (filled with land) when built.
     pub terrain: Vec<u8>,
@@ -28,11 +30,15 @@ pub struct Builder {
     pub individuals: Vec<Individual>,
     /// `PERS` records.
     pub visitors: Vec<Individual>,
+    /// `RIZZ` records: line ID and 4 flag bytes.
+    pub rizzo_records: Vec<(u32, [u8; 4])>,
     /// `NSPC` records: type number, weeks recorded, and the weekly samples to write from
     /// ring slot 0.
     pub species: Vec<(u32, u32, Vec<u16>)>,
     /// `EML ` records: message ID and date text.
     pub emails: Vec<(u32, Vec<u8>)>,
+    /// Legacy 16-byte `MAIL` records: message ID.
+    pub legacy_emails: Vec<u32>,
     pub graph: [u32; 5],
 }
 
@@ -43,6 +49,7 @@ impl Default for Builder {
             height: 128,
             climate: 3,
             vegetation: 1,
+            map_padding: 0,
             name: b"Ranger Test".to_vec(),
             terrain: Vec::new(),
             budget: [0, 0, 10_000, 0, 0, 0, 0],
@@ -56,8 +63,10 @@ impl Default for Builder {
             difficulty: 1,
             individuals: Vec::new(),
             visitors: Vec::new(),
+            rizzo_records: Vec::new(),
             species: Vec::new(),
             emails: Vec::new(),
+            legacy_emails: Vec::new(),
             graph: [0; 5],
         }
     }
@@ -76,6 +85,7 @@ impl Builder {
         put(&mut out, 0, &self.width.to_le_bytes());
         put(&mut out, 2, &self.height.to_le_bytes());
         put(&mut out, 4, &[self.climate, self.vegetation]);
+        put(&mut out, 6, &self.map_padding.to_le_bytes());
         let name: Vec<u8> = self.name.iter().copied().take(map::NAME_LEN - 1).collect();
         put(&mut out, map::NAME_OFFSET, &name);
         let tiles = usize::from(self.width) * usize::from(self.height);
@@ -129,6 +139,19 @@ impl Builder {
         out
     }
 
+    pub fn rizz_body(line_id: u32, flags: [u8; 4]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(super::email::RIZZ_LEN);
+        out.extend_from_slice(&line_id.to_le_bytes());
+        out.extend_from_slice(&flags);
+        out
+    }
+
+    pub fn legacy_email_body(message: u32) -> Vec<u8> {
+        let mut out = vec![0; super::email::LEGACY_MAIL_LEN];
+        put(&mut out, 0, &message.to_le_bytes());
+        out
+    }
+
     /// The chunks in file order.
     pub fn chunks(&self) -> Vec<(ChunkId, Vec<u8>)> {
         let mut chunks = vec![
@@ -139,9 +162,17 @@ impl Builder {
         chunks.extend(self.individuals.iter().map(|i| (ChunkId::CRET, i.to_bytes().to_vec())));
         chunks.extend(self.visitors.iter().map(|i| (ChunkId::PERS, i.to_bytes().to_vec())));
         chunks.extend(
+            self.rizzo_records
+                .iter()
+                .map(|&(id, flags)| (ChunkId::RIZZ, Self::rizz_body(id, flags))),
+        );
+        chunks.extend(
             self.species.iter().map(|(k, w, s)| (ChunkId::NSPC, Self::species_body(*k, *w, s))),
         );
         chunks.extend(self.emails.iter().map(|(m, d)| (ChunkId::EML, Self::email_body(*m, d))));
+        chunks.extend(
+            self.legacy_emails.iter().map(|&m| (ChunkId::MAIL, Self::legacy_email_body(m))),
+        );
         let graph: Vec<u8> = self.graph.iter().flat_map(|v| v.to_le_bytes()).collect();
         chunks.push((ChunkId::GRAF, graph));
         chunks

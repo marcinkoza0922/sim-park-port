@@ -206,3 +206,42 @@ fn email_status_words() {
     assert!(e.read() && e.accepted());
     assert_eq!((e.entry(), e.date.as_str()), (Some(2), "Jan. '01"));
 }
+
+#[test]
+fn parses_retail_padding_rizz_and_legacy_mail_chunks() {
+    let b = Builder {
+        map_padding: 0x1d3a,
+        rizzo_records: vec![(2002, [0, 1, 0, 1]), (2105, [1, 1, 0, 1])],
+        emails: vec![(16093, b"May. '00".to_vec())],
+        legacy_emails: vec![16046, 16075],
+        ..Builder::default()
+    };
+    let data = b.build();
+    let p = Park::parse(&data).unwrap();
+    assert_eq!(p.to_bytes(), data);
+    assert_eq!(p.rizzo_records.len(), 2);
+    assert_eq!(p.rizzo_records[0].line_id, 2002);
+    assert_eq!(p.rizzo_records[0].flags, [0, 1, 0, 1]);
+    assert_eq!(p.rizzo_records[1].line_id, 2105);
+    assert_eq!(p.emails.len(), 3);
+    assert_eq!((p.emails[0].entry(), p.emails[0].date.as_str()), (Some(93), "May. '00"));
+    assert_eq!((p.emails[1].entry(), p.emails[1].date.as_str()), (Some(46), ""));
+    assert_eq!((p.emails[2].entry(), p.emails[2].date.as_str()), (Some(75), ""));
+
+    // Wrong sizes and out-of-order RIZZ / MAIL are still rejected.
+    RizzoRecord::parse(&[0; 7]).unwrap_err();
+    Email::parse_legacy(&[0; 15]).unwrap_err();
+    let mut late_rizz =
+        Builder { species: vec![(1, 3, vec![0, 1, 2])], ..Builder::default() }.chunks();
+    let graf = late_rizz.pop().unwrap();
+    late_rizz.push((ChunkId::RIZZ, Builder::rizz_body(2002, [0, 1, 0, 1])));
+    late_rizz.push(graf);
+    let refs: Vec<(ChunkId, &[u8])> = late_rizz.iter().map(|(i, d)| (*i, d.as_slice())).collect();
+    Park::parse(&container::write(build::form_size(&refs), &refs)).unwrap_err();
+
+    let mut early_mail =
+        Builder { species: vec![(1, 3, vec![0, 1, 2])], ..Builder::default() }.chunks();
+    early_mail.insert(3, (ChunkId::MAIL, Builder::legacy_email_body(16046)));
+    let refs: Vec<(ChunkId, &[u8])> = early_mail.iter().map(|(i, d)| (*i, d.as_slice())).collect();
+    Park::parse(&container::write(build::form_size(&refs), &refs)).unwrap_err();
+}
